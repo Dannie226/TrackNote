@@ -36,10 +36,10 @@ struct Matrix2 {
      */
     double* GetPointer();
 
+    Matrix2& operator*=(double s);
     Matrix2& operator+=(const Matrix2& m);
     Matrix2& operator-=(const Matrix2& m);
     Matrix2& operator*=(const Matrix2& m);
-    Matrix2& operator*=(double s);
 
     /*
      * Gets row i of the matrix.
@@ -57,7 +57,16 @@ struct Matrix2 {
      */
     Vector2 GetColumn(size_t i);
 
+    /*
+     * Computes the determinant of the matrix
+     */
     double Determinant();
+
+    /*
+     * Computes the inverse of the matrix.
+     * If the matrix is non-invertible, then
+     * the matrix is unchanged
+     */
     void Invert();
 };
 

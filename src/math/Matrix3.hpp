@@ -2,6 +2,7 @@
 
 #include <cstddef>
 
+#include "Vector2.hpp"
 #include "Vector3.hpp"
 
 struct Matrix3 {
@@ -69,6 +70,27 @@ struct Matrix3 {
      * the matrix is unchanged
      */
     void Invert();
+
+    /*
+     * Turns this matrix into a translation matrix
+     */
+    void MakeTranslation(Vector2 p);
+
+    /*
+     * Turns this matrix into a scale matrix
+     */
+    void MakeScale(Vector2 s);
+
+    /*
+     * Turns this matrix into a rotation matrix
+     */
+    void MakeRotation(double a);
+
+    /*
+     * Turn this matrix into an orthographic
+     * projection matrix
+     */
+    void MakeOrthographic(double top, double bottom, double left, double right);
 };
 
 Matrix3 operator+(const Matrix3& a, const Matrix3& b);

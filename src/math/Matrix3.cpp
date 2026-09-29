@@ -1,5 +1,6 @@
 #include "./Matrix3.hpp"
 #include "Vector3.hpp"
+#include <cmath>
 
 Matrix3::Matrix3(): elements {
     1.0, 0.0, 0.0,
@@ -157,6 +158,46 @@ void Matrix3::Invert() {
     elements[8] =  c22 * det;
 
     return;
+}
+
+void Matrix3::MakeTranslation(Vector2 p) {
+    *this = Matrix3(
+        1.0, 0.0, p.x,
+        0.0, 1.0, p.y,
+        0.0, 0.0, 1.0
+    );
+}
+
+void Matrix3::MakeScale(Vector2 s) {
+    *this = Matrix3(
+        s.x, 0.0, 0.0,
+        0.0, s.y, 0.0,
+        0.0, 0.0, 1.0
+    );
+}
+
+void Matrix3::MakeRotation(double a) {
+    double c = std::cos(a), s = std::sin(a);
+
+    *this = Matrix3(
+          c,  -s, 0.0,
+          s,   c, 0.0,
+        0.0, 0.0, 1.0
+    );
+}
+
+void Matrix3::MakeOrthographic(double top, double bottom, double left, double right) {
+    double xs = 2.0 / (right - left);
+    double ys = 2.0 / (top - bottom);
+
+    double xt = -(left + right) / (right - left);
+    double yt = -(top + bottom) / (top - bottom);
+
+    *this = Matrix3(
+         xs, 0.0, xt,
+        0.0,  ys, yt,
+        0.0, 0.0, 1.0
+    );
 }
 
 Matrix3 operator+(const Matrix3& a, const Matrix3& b) {

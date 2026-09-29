@@ -1,11 +1,22 @@
 #include "./Matrix2.hpp"
 
-Matrix2::Matrix2(): elements { 1.0, 0.0, 0.0, 1.0 } { }
-Matrix2::Matrix2(double v): elements { v, 0.0, 0.0, v } { }
+Matrix2::Matrix2(): elements {
+    1.0, 0.0,
+    0.0, 1.0
+} { }
+
+Matrix2::Matrix2(double v): elements {
+    v, 0.0,
+    0.0, v
+} { }
+
 Matrix2::Matrix2(
         double m00, double m01,
         double m10, double m11
-): elements { m00, m10, m01, m11 } {}
+): elements {
+    m00, m10,
+    m01, m11
+} {}
 
 const double* Matrix2::GetPointer() const {
     return elements;

@@ -43,13 +43,13 @@ Vector3& Vector3::operator/=(double s) {
 double Vector3::operator[](size_t i) const {
     switch (i) {
         case 0:
-            return this->x;
+            return x;
 
         case 1:
-            return this->y;
+            return y;
 
         case 2:
-            return this->z;
+            return z;
 
         default:
             throw std::invalid_argument("Operator index must be 0, 1, or 2");
@@ -59,13 +59,13 @@ double Vector3::operator[](size_t i) const {
 double& Vector3::operator[](size_t i) {
     switch (i) {
         case 0:
-            return this->x;
+            return x;
 
         case 1:
-            return this->y;
+            return y;
 
         case 2:
-            return this->z;
+            return z;
 
         default:
             throw std::invalid_argument("Operator index must be 0, 1, or 2");
@@ -73,7 +73,7 @@ double& Vector3::operator[](size_t i) {
 }
 
 void Vector3::Normalize() {
-    double l = this->Length();
+    double l = Length();
 
     if (l == 0.0) {
         l = 1.0 / l;
@@ -93,7 +93,7 @@ double Vector3::Length() const {
 }
 
 double Vector3::Dot(Vector3 v) const {
-    return this->x * v.x + this->y * v.y + this->z * v.z;
+    return x * v.x + y * v.y + z * v.z;
 }
 
 Vector3 Vector3::Cross(Vector3 b) const {

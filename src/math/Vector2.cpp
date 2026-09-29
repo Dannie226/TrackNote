@@ -43,10 +43,10 @@ Vector2& Vector2::operator/=(double s) {
 double Vector2::operator[](size_t i) const {
     switch (i) {
         case 0:
-            return this->x;
+            return x;
 
         case 1:
-            return this->y;
+            return y;
 
         default:
             throw std::invalid_argument("Operator index must be 0 or 1");
@@ -56,10 +56,10 @@ double Vector2::operator[](size_t i) const {
 double& Vector2::operator[](size_t i) {
     switch (i) {
         case 0:
-            return this->x;
+            return x;
 
         case 1:
-            return this->y;
+            return y;
 
         default:
             throw std::invalid_argument("Operator index must be 0 or 1");
@@ -67,7 +67,7 @@ double& Vector2::operator[](size_t i) {
 }
 
 void Vector2::Normalize() {
-    double l = this->Length();
+    double l = Length();
 
     if (l == 0.0) {
         l = 1.0 / l;
@@ -87,11 +87,11 @@ double Vector2::Length() const {
 }
 
 double Vector2::Dot(Vector2 v) const {
-    return this->x * v.x + this->y * v.y;
+    return x * v.x + y * v.y;
 }
 
 double Vector2::Cross(Vector2 v) const {
-    return this->x * v.y - this->y * v.x;
+    return x * v.y - y * v.x;
 }
 
 bool Vector2::IsNear(Vector2 b, double distance) {

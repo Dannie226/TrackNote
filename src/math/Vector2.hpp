@@ -25,13 +25,8 @@ struct Vector2 {
     Vector2& operator-=(Vector2 v);
     Vector2& operator*=(double s);
     Vector2& operator/=(double s);
+    double operator[](size_t i) const;
     double& operator[](size_t i);
-
-    /*
-     * Returns a normalized version of the given
-     * vector
-     */
-    Vector2 Normalized() const;
 
     /*
      * Normalizes the vector
@@ -62,6 +57,20 @@ struct Vector2 {
      * the two vectors
      */
     double Cross(Vector2 v) const;
+
+    /*
+     * Returns whether the two vectors are
+     * within distance of eachother (spherical.
+     * exclusive)
+     */
+    bool IsNear(Vector2 b, double distance);
+
+    /*
+     * Returns whether the two vectors have all
+     * components different by at most distance
+     * (exclusive)
+     */
+    bool IsNearBox(Vector2 b, double distance);
 };
 
 Vector2 operator+(Vector2 a, Vector2 b);

@@ -36,9 +36,9 @@ struct Matrix2 {
      */
     double* GetPointer();
 
-    Matrix2& operator*=(double s);
     Matrix2& operator+=(const Matrix2& m);
     Matrix2& operator-=(const Matrix2& m);
+    Matrix2& operator*=(double s);
     Matrix2& operator*=(const Matrix2& m);
 
     /*

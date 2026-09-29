@@ -54,8 +54,8 @@ Matrix2& Matrix2::operator*=(const Matrix2& m) {
     double a00 = elements[0], a01 = elements[2],
            a10 = elements[1], a11 = elements[3];
 
-    double b00 = elements[0], b01 = elements[2],
-           b10 = elements[1], b11 = elements[3];
+    double b00 = m.elements[0], b01 = m.elements[2],
+           b10 = m.elements[1], b11 = m.elements[3];
 
     elements[0] = a00 * b00 + a01 * b10;
     elements[2] = a00 * b01 + a01 * b11;
@@ -112,8 +112,8 @@ void Matrix2::Invert() {
     det = 1.0 / det;
 
     elements[0] = a11 * det;
-    elements[1] = a01 * det;
-    elements[2] = a10 * det;
+    elements[1] = a10 * det;
+    elements[2] = a01 * det;
     elements[3] = a00 * det;
 
     return;

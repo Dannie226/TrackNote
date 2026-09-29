@@ -12,13 +12,13 @@ struct Vector3 {
 
     /*
      * Gets a pointer to the first element of the vector.
-     * Can be treated as a two element array of doubles
+     * Can be treated as a three element array of doubles
      */
     const double* GetPointer() const;
 
     /*
      * Gets a pointer to the first element of the vector.
-     * Can be treated as a two element array of doubles
+     * Can be treated as a three element array of doubles
      */
     double* GetPointer();
 

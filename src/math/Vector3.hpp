@@ -57,7 +57,7 @@ struct Vector3 {
      * Computes the cross product of
      * the two vectors
      */
-    double Cross(Vector3 v) const;
+    Vector3 Cross(Vector3 v) const;
 
     /*
      * Returns whether the two vectors are

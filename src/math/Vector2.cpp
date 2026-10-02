@@ -2,19 +2,15 @@
 #include <cmath>
 #include <stdexcept>
 
-Vector2::Vector2(): x(0.0), y(0.0) {}
+Vector2::Vector2() : x(0.0), y(0.0) {}
 
-Vector2::Vector2(double v): x(v), y(v) {}
+Vector2::Vector2(double v) : x(v), y(v) {}
 
-Vector2::Vector2(double x, double y): x(x), y(y) {}
+Vector2::Vector2(double x, double y) : x(x), y(y) {}
 
-const double* Vector2::GetPointer() const {
-    return &x;
-}
+const double* Vector2::GetPointer() const { return &x; }
 
-double* Vector2::GetPointer() {
-    return &x;
-}
+double* Vector2::GetPointer() { return &x; }
 
 Vector2& Vector2::operator+=(Vector2 v) {
     *this = *this + v;
@@ -42,27 +38,27 @@ Vector2& Vector2::operator/=(double s) {
 
 double Vector2::operator[](size_t i) const {
     switch (i) {
-        case 0:
-            return x;
+    case 0:
+        return x;
 
-        case 1:
-            return y;
+    case 1:
+        return y;
 
-        default:
-            throw std::invalid_argument("Operator index must be 0 or 1");
+    default:
+        throw std::invalid_argument("Operator index must be 0 or 1");
     }
 }
 
 double& Vector2::operator[](size_t i) {
     switch (i) {
-        case 0:
-            return x;
+    case 0:
+        return x;
 
-        case 1:
-            return y;
+    case 1:
+        return y;
 
-        default:
-            throw std::invalid_argument("Operator index must be 0 or 1");
+    default:
+        throw std::invalid_argument("Operator index must be 0 or 1");
     }
 }
 
@@ -78,21 +74,13 @@ void Vector2::Normalize() {
     }
 }
 
-double Vector2::LengthSq() const {
-    return Dot(*this);
-}
+double Vector2::LengthSq() const { return Dot(*this); }
 
-double Vector2::Length() const {
-    return std::sqrt(LengthSq());
-}
+double Vector2::Length() const { return std::sqrt(LengthSq()); }
 
-double Vector2::Dot(Vector2 v) const {
-    return x * v.x + y * v.y;
-}
+double Vector2::Dot(Vector2 v) const { return x * v.x + y * v.y; }
 
-double Vector2::Cross(Vector2 v) const {
-    return x * v.y - y * v.x;
-}
+double Vector2::Cross(Vector2 v) const { return x * v.y - y * v.x; }
 
 bool Vector2::IsNear(Vector2 b, double distance) {
     return (*this - b).LengthSq() < distance * distance;
@@ -111,14 +99,8 @@ Vector2 operator-(Vector2 a, Vector2 b) {
     return Vector2(a.x - b.x, a.y - b.y);
 }
 
-Vector2 operator*(Vector2 a, double s) {
-    return Vector2(a.x * s, a.y * s);
-}
+Vector2 operator*(Vector2 a, double s) { return Vector2(a.x * s, a.y * s); }
 
-Vector2 operator/(Vector2 a, double s) {
-    return Vector2(a.x / s, a.y / s);
-}
+Vector2 operator/(Vector2 a, double s) { return Vector2(a.x / s, a.y / s); }
 
-bool operator==(Vector2 a, Vector2 b) {
-    return a.x == b.x && a.y == b.y;
-}
+bool operator==(Vector2 a, Vector2 b) { return a.x == b.x && a.y == b.y; }

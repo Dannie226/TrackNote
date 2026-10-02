@@ -17,10 +17,7 @@ struct Matrix2 {
      * order, stored internally in column
      * major order
      */
-    Matrix2(
-        double m00, double m01,
-        double m10, double m11
-    );
+    Matrix2(double m00, double m01, double m10, double m11);
 
     /*
      * Gets the pointer to the first element in the matrix.

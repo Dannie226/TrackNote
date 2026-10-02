@@ -2,19 +2,15 @@
 #include <cmath>
 #include <stdexcept>
 
-Vector3::Vector3(): x(0.0), y(0.0), z(0.0) {}
+Vector3::Vector3() : x(0.0), y(0.0), z(0.0) {}
 
-Vector3::Vector3(double v): x(v), y(v), z(v) {}
+Vector3::Vector3(double v) : x(v), y(v), z(v) {}
 
-Vector3::Vector3(double x, double y, double z): x(x), y(y), z(z) {}
+Vector3::Vector3(double x, double y, double z) : x(x), y(y), z(z) {}
 
-const double* Vector3::GetPointer() const {
-    return &x;
-}
+const double* Vector3::GetPointer() const { return &x; }
 
-double* Vector3::GetPointer() {
-    return &x;
-}
+double* Vector3::GetPointer() { return &x; }
 
 Vector3& Vector3::operator+=(Vector3 v) {
     *this = *this + v;
@@ -42,33 +38,33 @@ Vector3& Vector3::operator/=(double s) {
 
 double Vector3::operator[](size_t i) const {
     switch (i) {
-        case 0:
-            return x;
+    case 0:
+        return x;
 
-        case 1:
-            return y;
+    case 1:
+        return y;
 
-        case 2:
-            return z;
+    case 2:
+        return z;
 
-        default:
-            throw std::invalid_argument("Operator index must be 0, 1, or 2");
+    default:
+        throw std::invalid_argument("Operator index must be 0, 1, or 2");
     }
 }
 
 double& Vector3::operator[](size_t i) {
     switch (i) {
-        case 0:
-            return x;
+    case 0:
+        return x;
 
-        case 1:
-            return y;
+    case 1:
+        return y;
 
-        case 2:
-            return z;
+    case 2:
+        return z;
 
-        default:
-            throw std::invalid_argument("Operator index must be 0, 1, or 2");
+    default:
+        throw std::invalid_argument("Operator index must be 0, 1, or 2");
     }
 }
 
@@ -84,17 +80,11 @@ void Vector3::Normalize() {
     }
 }
 
-double Vector3::LengthSq() const {
-    return Dot(*this);
-}
+double Vector3::LengthSq() const { return Dot(*this); }
 
-double Vector3::Length() const {
-    return std::sqrt(LengthSq());
-}
+double Vector3::Length() const { return std::sqrt(LengthSq()); }
 
-double Vector3::Dot(Vector3 v) const {
-    return x * v.x + y * v.y + z * v.z;
-}
+double Vector3::Dot(Vector3 v) const { return x * v.x + y * v.y + z * v.z; }
 
 Vector3 Vector3::Cross(Vector3 b) const {
     Vector3 a = *this;
@@ -113,7 +103,8 @@ Vector3 Vector3::Cross(Vector3 b) const {
     | bx  by  bz |
 
     Determinant:
-    ii * (ay * bz - by * az) + jj * (bx * az - ax * bz) + kk * (ax * by - bx * ay)
+    ii * (ay * bz - by * az) + jj * (bx * az - ax * bz) + kk * (ax * by - bx *
+    ay)
      */
 
     r.x = a.y * b.z - b.y * a.z;
@@ -129,7 +120,8 @@ bool Vector3::IsNear(Vector3 b, double distance) {
 
 bool Vector3::IsNearBox(Vector3 b, double distance) {
     Vector3 d = *this - b;
-    return std::abs(d.x) < distance && std::abs(d.y) < distance && std::abs(d.z) < distance;
+    return std::abs(d.x) < distance && std::abs(d.y) < distance &&
+           std::abs(d.z) < distance;
 }
 
 Vector3 operator+(Vector3 a, Vector3 b) {

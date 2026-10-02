@@ -1,26 +1,17 @@
 #include "./Camera.hpp"
 
-Camera::Camera(Vector2 position, Vector2 size): position(position), size(size) { }
+Camera::Camera(Vector2 position, Vector2 size)
+    : position(position), size(size) {}
 
-Vector2 Camera::GetSize() const {
-    return size;
-}
+Vector2 Camera::GetSize() const { return size; }
 
-void Camera::SetSize(Vector2 size) {
-    this->size = size;
-}
+void Camera::SetSize(Vector2 size) { this->size = size; }
 
-Vector2 Camera::GetPosition() const {
-    return position;
-}
+Vector2 Camera::GetPosition() const { return position; }
 
-void Camera::SetPosition(Vector2 pos) {
-    position = pos;
-}
+void Camera::SetPosition(Vector2 pos) { position = pos; }
 
-void Camera::MoveCamera(Vector2 offset) {
-    position += offset;
-}
+void Camera::MoveCamera(Vector2 offset) { position += offset; }
 
 Matrix3 Camera::GetViewProjectionMatrix() const {
     double top = position.y - size.y / 2;

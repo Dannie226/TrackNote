@@ -1,9 +1,9 @@
 #include "math/Matrix3.hpp"
 #include "math/Vector2.hpp"
-#pragma 
+#pragma
 
 class Camera {
-public:
+  public:
     Camera(Vector2 position, Vector2 size);
 
     Vector2 GetSize() const;
@@ -21,7 +21,8 @@ public:
      * in the world
      */
     Vector2 LocalToWorldSpace(Vector2 local) const;
-private:
+
+  private:
     Vector2 position;
     Vector2 size;
 };

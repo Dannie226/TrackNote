@@ -10,11 +10,18 @@ class StrokeDrawer {
         uint8_t r;
         uint8_t g;
         uint8_t b;
+
+        Color() : r(0), g(0), b(0) {}
+        Color(uint8_t r, uint8_t g, uint8_t b) : r(r), g(g), b(b) {}
     };
 
     struct Vertex {
         Vector2 position;
         Color color;
+
+        Vertex() : position(), color() {}
+        Vertex(Vector2 position, Color color)
+            : position(position), color(color) {}
     };
 
     StrokeDrawer();
@@ -33,7 +40,7 @@ class StrokeDrawer {
 
     Vector2 prev;
     Vector2 prevDir;
-    double strokeHalfWidth;
+    double strokeHalfWidth = 0.0;
     Color strokeColor;
-    DrawingState state;
+    DrawingState state = NotDrawing;
 };

@@ -74,6 +74,12 @@ void Vector2::Normalize() {
     }
 }
 
+void Vector2::Perp() {
+    double tmp = x;
+    x = -y;
+    y = tmp;
+}
+
 double Vector2::LengthSq() const { return Dot(*this); }
 
 double Vector2::Length() const { return std::sqrt(LengthSq()); }

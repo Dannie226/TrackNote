@@ -34,6 +34,12 @@ struct Vector2 {
     void Normalize();
 
     /*
+     * Sets the vector to its perpendicular
+     * vector in the counter-clockwise direction
+     */
+    void Perp();
+
+    /*
      * Computes the squared length of the
      * vector.
      * Is less expensive to compute if the actual

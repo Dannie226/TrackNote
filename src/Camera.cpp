@@ -33,3 +33,17 @@ Vector2 Camera::LocalToWorldSpace(Vector2 local) const {
 
     return local + position;
 }
+
+void Camera::ZoomAroundPoint(Vector2 local, double widthDelta) {
+    double width = size.x;
+    double height = size.y;
+    double invAspect = height / width;
+
+    local *= 0.5;
+
+    position.x -= widthDelta * 0.5 * local.x;
+    position.y += widthDelta * 0.5 * invAspect * local.y;
+
+    size.x += widthDelta;
+    size.y += widthDelta * invAspect;
+}

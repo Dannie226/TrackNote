@@ -1,34 +1,29 @@
 cmake_minimum_required(VERSION 3.20)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 project(TrackNote)
 
-set(CMAKE_CXX_STANDARD 17)
 
 add_subdirectory(libraries/glfw)
+add_subdirectory(libraries/imgui)
+add_subdirectory(libraries/glad)
 
 add_executable(TrackNote
         src/main.cpp
 
         src/input/InputManager.cpp
         src/input/InputManager.h
-
-        libraries/imgui/imgui.cpp
-        libraries/imgui/imgui_draw.cpp
-        libraries/imgui/imgui_tables.cpp
-        libraries/imgui/imgui_widgets.cpp
-
-        libraries/imgui/backends/imgui_impl_glfw.cpp
-        libraries/imgui/backends/imgui_impl_opengl3.cpp
 )
 
 target_include_directories(TrackNote PRIVATE
-        libraries/imgui
-        libraries/imgui/backends
+    $<TARGET_PROPERTY:glfw,INTERFACE_INCLUDE_DIRECTORIES>
+    $<TARGET_PROPERTY:glad,INTERFACE_INCLUDE_DIRECTORIES>
+    $<TARGET_PROPERTY:imgui,INTERFACE_INCLUDE_DIRECTORIES>
 )
-
-find_package(OpenGL REQUIRED)
 
 target_link_libraries(TrackNote PRIVATE
         glfw
-        OpenGL::GL
+        imgui
+        glad
 )

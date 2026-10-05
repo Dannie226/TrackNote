@@ -1,6 +1,7 @@
 # Linux Building
 
 /build
+/compile_commands.json
 
 # CLion
 

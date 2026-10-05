@@ -4,16 +4,15 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 project(TrackNote)
 
-
 add_subdirectory(libraries/glfw)
 add_subdirectory(libraries/imgui)
 add_subdirectory(libraries/glad)
 
 add_executable(TrackNote
-        src/main.cpp
+    src/main.cpp
 
-        src/input/InputManager.cpp
-        src/input/InputManager.h
+    src/input/InputManager.cpp
+    src/input/InputManager.h
 )
 
 target_include_directories(TrackNote PRIVATE
@@ -27,3 +26,7 @@ target_link_libraries(TrackNote PRIVATE
         imgui
         glad
 )
+
+if (CMAKE_SYSTEM_NAME STREQUAL Linux)
+    add_subdirectory(src/linux_trackpad_poll)
+endif()

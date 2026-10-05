@@ -2,7 +2,6 @@
 
 #include "math/Vector2.hpp"
 #include <cstddef>
-#include <string>
 #include <vector>
 
 /*
@@ -39,17 +38,11 @@ class GestureMatcher {
     struct Result {
         Type type = Type::None;
         size_t fingers = 0;
-        // 0.0 to 1.0, rating of how well it matches the gesture type
+        // 0.0 to 1.0, statistical likelyhood of matching the gesture type
         double score = 0.0;
         Vector2 translation;
         double scale = 1.0;
         double rotation = 0.0;
-    };
-
-    struct TemplateMatch {
-        // Empty if nothing matched above minScore
-        std::string name;
-        double score = 0.0;
     };
 
     GestureMatcher();
@@ -63,37 +56,8 @@ class GestureMatcher {
     Result Classify(Points& a, Points& b);
     Result Classify(Points& a, Points& b, Points& c);
 
-    /*
-     * Stores a custom gesture. Matching ignores position and size
-     * but keeps direction and aspect ratio
-     */
-    void AddTemplate(std::string& name, Points& a);
-    void AddTemplate(std::string& name, Points& a, Points& b);
-    void AddTemplate(std::string& name, Points& a, Points& b, Points& c);
-
-    /*
-     * Finds the best matching template.
-     * Returns an empty name if the best score is below minScore
-     */
-    TemplateMatch MatchTemplate(Points& a, double minScore = 0.0) ;
-    TemplateMatch MatchTemplate(Points& a, Points& b, double minScore = 0.0) ;
-    TemplateMatch MatchTemplate(Points& a, Points& b, Points& c, double minScore = 0.0) ;
-
   private:
-    struct Template {
-        std::string name;
-        size_t fingers = 0;
-        Points path;
-    };
-
     Result ClassifyFingers(Points** fingers, size_t count);
 
-    void AddTemplateFingers(std::string& name, Points** fingers, size_t count);
-
-    TemplateMatch MatchTemplateFingers(Points** fingers, size_t count, double minScore);
-
-    Points NormalizePath(Points& a, Points& b, Points& c);
-
     Config config;
-    std::vector<Template> templates;
 };

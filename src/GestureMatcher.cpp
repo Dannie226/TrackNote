@@ -92,41 +92,6 @@ GestureMatcher::Result GestureMatcher::Classify(Points& a,
     return ClassifyFingers(fingers, 3);
 }
 
-void GestureMatcher::AddTemplate(std::string& name, Points& a) {
-    Points* fingers[] = {&a};
-    AddTemplateFingers(name, fingers, 1);
-}
-
-void GestureMatcher::AddTemplate(std::string& name, Points& a,
-                                 Points& b) {
-    Points* fingers[] = {&a, &b};
-    AddTemplateFingers(name, fingers, 2);
-}
-
-void GestureMatcher::AddTemplate(std::string& name, Points& a,
-                                 Points& b, Points& c) {
-    Points* fingers[] = {&a, &b, &c};
-    AddTemplateFingers(name, fingers, 3);
-}
-
-GestureMatcher::TemplateMatch GestureMatcher::MatchTemplate(
-    Points& a, double minScore) {
-    Points* fingers[] = {&a};
-    return MatchTemplateFingers(fingers, 1, minScore);
-}
-
-GestureMatcher::TemplateMatch GestureMatcher::MatchTemplate(
-    Points& a, Points& b, double minScore) {
-    Points* fingers[] = {&a, &b};
-    return MatchTemplateFingers(fingers, 2, minScore);
-}
-
-GestureMatcher::TemplateMatch GestureMatcher::MatchTemplate(
-    Points& a, Points& b, Points& c, double minScore) {
-    Points* fingers[] = {&a, &b, &c};
-    return MatchTemplateFingers(fingers, 3, minScore);
-}
-
 GestureMatcher::Result GestureMatcher::ClassifyFingers(
     Points** fingers, size_t count) {
     Result result;

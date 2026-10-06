@@ -316,3 +316,8 @@ void write_device_updates(header_func write_header, const device *device) {
     }
   }
 }
+
+void write_device_info(device *d) {
+  write_string(d->name, d->name_len);
+  write_int32(d->slot_count);
+}

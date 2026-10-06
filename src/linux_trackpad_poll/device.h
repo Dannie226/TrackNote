@@ -28,6 +28,8 @@ typedef void (*header_func)();
 
 int scan_for_devices(device **devices, size_t *num_devices);
 int read_absolute_input(device *device, struct timespec select_time);
+
 void write_device_updates(header_func write_header, const device *device);
+void write_device_info(device *d);
 
 #endif

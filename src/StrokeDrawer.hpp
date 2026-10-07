@@ -1,20 +1,12 @@
 #pragma once
 
+#include "math/Color.hpp"
 #include "math/Vector2.hpp"
 #include <cstdint>
 #include <vector>
 
 class StrokeDrawer {
   public:
-    struct Color {
-        uint8_t r;
-        uint8_t g;
-        uint8_t b;
-
-        Color() : r(0), g(0), b(0) {}
-        Color(uint8_t r, uint8_t g, uint8_t b) : r(r), g(g), b(b) {}
-    };
-
     struct Vertex {
         Vector2 position;
         Color color;

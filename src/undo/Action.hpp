@@ -27,8 +27,6 @@ struct EllipseData {
     EllipseData() {}
 };
 
-using Action = std::variant<std::monostate, DrawnStrokeData, UndrawnStrokeData,
-                            BoxData, EllipseData>;
 struct MoveData {
     Vector2 positionDelta;
 };
@@ -40,4 +38,24 @@ struct ResizeData {
 struct RecolorData {
     Color previous;
     Color current;
+};
+
+/*
+ * Forward declarations so I can use Action in
+ * group data
+ */
+struct GroupData;
+struct Action;
+
+using ActionData =
+    std::variant<std::monostate, StrokeData, BoxData, EllipseData, MoveData,
+                 ResizeData, RecolorData, GroupData>;
+
+struct GroupData {
+    std::vector<Action> actions;
+};
+
+struct Action {
+    uint64_t item_id;
+    ActionData data;
 };

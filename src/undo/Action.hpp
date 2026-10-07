@@ -56,6 +56,8 @@ struct GroupData {
 };
 
 struct Action {
+    Action() : item_id(0), data(std::monostate{}) {}
+
     uint64_t item_id;
     ActionData data;
 };

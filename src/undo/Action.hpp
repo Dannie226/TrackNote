@@ -7,16 +7,16 @@
 #include <vector>
 
 struct DrawnStrokeData {
+    double strokeWidth;
     size_t firstTriangle;
     size_t triangleCount;
     size_t firstPoint;
     size_t pointCount;
-    double strokeWidth;
 };
 
 struct UndrawnStrokeData {
-    std::vector<Vector2> points;
     double strokeWidth;
+    std::vector<Vector2> points;
     Color strokeColor;
 };
 

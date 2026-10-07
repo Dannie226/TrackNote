@@ -16,7 +16,11 @@ class UndoTree {
     };
 
     UndoTree();
-    ~UndoTree();
+    UndoTree(const UndoTree&) = delete;
+    UndoTree(UndoTree&&) = delete;
+
+    UndoTree& operator=(const UndoTree&) = delete;
+    UndoTree& operator=(UndoTree&&) = delete;
 
     /*
      * Adds an action to the tree

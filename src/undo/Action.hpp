@@ -29,3 +29,15 @@ struct EllipseData {
 
 using Action = std::variant<std::monostate, DrawnStrokeData, UndrawnStrokeData,
                             BoxData, EllipseData>;
+struct MoveData {
+    Vector2 positionDelta;
+};
+
+struct ResizeData {
+    Vector2 sizeDelta;
+};
+
+struct RecolorData {
+    Color previous;
+    Color current;
+};

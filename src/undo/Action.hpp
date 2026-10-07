@@ -57,6 +57,7 @@ struct GroupData {
 
 struct Action {
     Action() : item_id(0), data(std::monostate{}) {}
+    Action(const Action& other) = delete;
 
     uint64_t item_id;
     ActionData data;

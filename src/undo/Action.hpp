@@ -16,13 +16,15 @@ struct StrokeData {
 };
 
 struct BoxData {
-    double x, y, width, height;
-    BoxData() : x(0), y(0), width(0), height(0) {}
+    Vector2 position;
+    Vector2 size;
+    BoxData() {}
 };
 
 struct EllipseData {
-    double x, y, width, height;
-    EllipseData() : x(0), y(0), width(0), height(0) {}
+    Vector2 position;
+    Vector2 size;
+    EllipseData() {}
 };
 
 using Action = std::variant<std::monostate, DrawnStrokeData, UndrawnStrokeData,

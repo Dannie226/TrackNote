@@ -8,8 +8,20 @@
 
 template <typename T> class Span {
   public:
+    Span() : _data(nullptr), _length(0) {}
     Span(const std::vector<T>& vertices, size_t start, size_t length)
-        : _data(vertices.data() + start), _length(length) {}
+        : _data(nullptr), _length(0) {
+        if (start >= vertices.size()) {
+            throw std::out_of_range("Start is out of range of vector");
+        }
+
+        if (start + length > vertices.size()) {
+            throw std::out_of_range("End is out of range of vector");
+        }
+
+        _data = vertices.data();
+        _length = length;
+    }
 
     const T& operator[](size_t index) const {
         if (index >= _length) {
@@ -63,11 +75,6 @@ class StrokeDrawer {
             : position(position), color(color) {}
     };
 
-    struct StrokeCounts {
-        size_t vertexCount;
-        size_t triangleCount;
-    };
-
     StrokeDrawer();
 
     bool IsDrawing() const { return state != NotDrawing; };
@@ -78,7 +85,7 @@ class StrokeDrawer {
      * point that get's added to a circle, right at the
      * center
      */
-    static constexpr size_t GetCirclePointCount();
+    static constexpr size_t GetCirclePointCount() { return 8; }
 
     /*
      * Starts a stroke and returns the current number
@@ -89,10 +96,10 @@ class StrokeDrawer {
     /*
      * Adds another point to the stroke, adding it's vertices
      * and triangles to the buffers
-     * Returns the number of vertices added and the number of
-     * triangles added.
+     * Returns the number of triangles added to the buffer
+     * There are always 5 vertices added to the buffer
      */
-    StrokeCounts AddPoint(Vector2 nextPoint);
+    size_t AddPoint(Vector2 nextPoint);
 
     /*
      * Finishes a stroke and returns a span of
@@ -105,12 +112,11 @@ class StrokeDrawer {
      *
      * The number of vertices added to the stroke
      * will be
-     * (n - 1) * 5 if n > 0
-     * 1+GetCirclePointCount() if n = 0
+     * (n - 1) * 5 if n > 1
+     * 1+GetCirclePointCount() if n = 1
      *
      * The number of triangles added to the stroke will be
-     * GetCirclePointCount() if n = 0
-     * 2 if n = 1
+     * GetCirclePointCount() if n = 1
      * 2 + 3 * (n - 2) if n >= 2
      */
     Span<Vector2> FinishStroke();

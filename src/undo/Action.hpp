@@ -1,9 +1,9 @@
 #pragma once
 
+#include "../math/Color.hpp"
 #include "../math/Vector2.hpp"
 
-#include <cstdint>
-#include <utility>
+#include <variant>
 #include <vector>
 
 struct DrawnStrokeData {
@@ -17,9 +17,7 @@ struct DrawnStrokeData {
 struct UndrawnStrokeData {
     std::vector<Vector2> points;
     double strokeWidth;
-    uint8_t r;
-    uint8_t g;
-    uint8_t b;
+    Color strokeColor;
 };
 
 struct BoxData {
@@ -31,3 +29,6 @@ struct EllipseData {
     double x, y, width, height;
     EllipseData() : x(0), y(0), width(0), height(0) {}
 };
+
+using Action = std::variant<std::monostate, DrawnStrokeData, UndrawnStrokeData,
+                            BoxData, EllipseData>;

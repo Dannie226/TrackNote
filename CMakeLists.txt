@@ -27,6 +27,21 @@ target_link_libraries(TrackNote PRIVATE
         glad
 )
 
+# Plain C++ tool logic (story 9), kept out of the app target so tests
+# can link it without a window
+add_library(tracknote_tools STATIC
+    src/math/Color.cpp
+    src/tools/ColorOptions.cpp
+)
+
+target_include_directories(tracknote_tools PUBLIC src)
+
+enable_testing()
+
+add_executable(ColorOptionsTests tests/ColorOptionsTests.cpp)
+target_link_libraries(ColorOptionsTests PRIVATE tracknote_tools)
+add_test(NAME ColorOptionsTests COMMAND ColorOptionsTests)
+
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)
     add_subdirectory(src/linux_trackpad_poll)
 endif()

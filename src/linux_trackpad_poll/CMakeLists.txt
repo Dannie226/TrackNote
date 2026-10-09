@@ -5,6 +5,8 @@ add_executable(linux_poll)
 target_sources(
     linux_poll PRIVATE
     poll.c
+    device.c
+    write.c
 )
 
 set_target_properties(linux_poll PROPERTIES

@@ -15,6 +15,8 @@ add_executable(TrackNote
         src/input/InputManager.h
         src/drawing/DrawingController.cpp
         src/drawing/DrawingController.h
+        src/WindowsTrackpad/WindowsTouchpadReader.cpp
+        src/WindowsTrackpad/WindowsTouchpadReader.h
 )
 
 target_include_directories(TrackNote PRIVATE
@@ -27,6 +29,7 @@ target_link_libraries(TrackNote PRIVATE
         glfw
         imgui
         glad
+        hid
 )
 
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)

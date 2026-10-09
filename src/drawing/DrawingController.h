@@ -5,6 +5,7 @@
 #ifndef TRACKNOTE_DRAWINGCONTROLLER_H
 #define TRACKNOTE_DRAWINGCONTROLLER_H
 
+#pragma once
 #include <vector>
 
 struct Point {

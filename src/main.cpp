@@ -8,8 +8,8 @@
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
 
-#include "drawing/DrawingController.h"
-#include "input/InputManager.h"
+#include "Drawing/DrawingController.h"
+#include "Input/InputManager.h"
 
 #include <vector>
 

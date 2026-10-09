@@ -5,6 +5,7 @@
 #ifndef TRACKNOTE_INPUTMANAGER_H
 #define TRACKNOTE_INPUTMANAGER_H
 
+#pragma once
 #include <GLFW/glfw3.h>
 
 enum class InputType {

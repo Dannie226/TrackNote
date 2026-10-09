@@ -72,6 +72,50 @@ class UndoTree {
     bool CanUndo() const;
     bool CanRedo() const;
 
+    /*
+     * Does a preorder traversal of the tree
+     * This traverses the full tree, including actions that are not
+     * currently applied.
+     * The template is a function template, it takes a node pointer
+     * to the node that is being traversed over, it takes a depth
+     * argument, saying how far down the tree you are, and it takes
+     * an index argument telling you which child of the parent the
+     * node currently is.
+     * For the root node, depth is 0 and index is 0.
+     */
+    template <typename F> void TraverseFullTree(F traverseFunction) {
+        struct TraverseInfo {
+            Node* n;
+            size_t depth;
+            size_t index;
+        };
+
+        if (root == nullptr) {
+            return;
+        }
+
+        // Create traversal stack
+        // I just don't like using recursion when I can just not
+        std::vector<TraverseInfo> children;
+
+        // Reserve a bit of memory so it hopefully won't allocate
+        // as many times.
+        children.reserve(root->children.size());
+
+        children.emplace(root, 0, 0);
+
+        while (!children.empty()) {
+            TraverseInfo info = children.back();
+            children.pop_back();
+
+            traverseFunction(info.n, info.depth, info.index);
+
+            for (size_t i = info.n->children.size(); i > 0; i--) {
+                children.push(info.n->children[i - 1], info.depth + 1, i - 1);
+            }
+        }
+    }
+
   private:
     Node* root;
     Node* current;

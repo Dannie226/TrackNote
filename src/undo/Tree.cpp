@@ -2,7 +2,7 @@
 #include <algorithm>
 #include <stdexcept>
 
-UndoTree::UndoTree() : current(nullptr), nextItemId(1) {}
+UndoTree::UndoTree() : root(nullptr), current(nullptr), nextItemId(1) {}
 
 UndoTree::~UndoTree() {
     std::vector<Node*> children;

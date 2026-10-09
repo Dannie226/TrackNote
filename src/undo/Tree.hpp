@@ -116,6 +116,34 @@ class UndoTree {
         }
     }
 
+    /*
+     * Traverses only the portion of the tree that is
+     * currently active
+     * The template is a function template, it takes a node pointer
+     * to the node that is being traversed over and an index of how
+     * far down the tree it is.
+     * The root node is at index 0
+     */
+    template <typename F> void TraverseCurrentTree(F traverseFunction) {
+        if (root == nullptr) {
+            return;
+        }
+
+        Node* head = root;
+        size_t i = 0;
+
+        while (head != nullptr) {
+            traverseFunction(head, i);
+            i++;
+
+            if (head->nextAction == head->children.size()) {
+                head = nullptr;
+            } else {
+                head = head->children[head->nextAction];
+            }
+        }
+    }
+
   private:
     Node* root;
     Node* current;

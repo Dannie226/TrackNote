@@ -10,7 +10,7 @@ class UndoTree {
         size_t redoIndex;
         size_t nextAction;
         Node* parentRef;
-        std::vector<Node> children;
+        std::vector<Node*> children;
 
         Node() : redoIndex(0), nextAction(0), parentRef(nullptr) {}
         Node(Action a, Node* parent)
@@ -19,6 +19,7 @@ class UndoTree {
     };
 
     UndoTree();
+    ~UndoTree();
     UndoTree(const UndoTree&) = delete;
     UndoTree(UndoTree&&) = delete;
 
@@ -54,6 +55,8 @@ class UndoTree {
      */
     const Action& Redo();
 
+    Node* GetRoot() { return root; }
+
     /*
      * Goes to a specific node in the tree, putting actions for
      * undoing and redoing in the provided vectors.
@@ -70,7 +73,7 @@ class UndoTree {
     bool CanRedo() const;
 
   private:
-    Node root;
+    Node* root;
     Node* current;
 
     uint64_t nextItemId;

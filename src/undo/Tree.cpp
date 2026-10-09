@@ -4,18 +4,40 @@
 
 UndoTree::UndoTree() : current(nullptr), nextItemId(1) {}
 
+UndoTree::~UndoTree() {
+    std::vector<Node*> children;
+
+    if (root == nullptr) {
+        return;
+    }
+
+    children.push_back(root);
+
+    while (!children.empty()) {
+        Node* c = children.back();
+        children.pop_back();
+
+        for (auto ch : c->children) {
+            children.push_back(ch);
+        }
+
+        delete c;
+    }
+}
+
 void UndoTree::AddAction(Action a) {
     if (current == nullptr) {
-        current = &root;
-        root.action = std::move(a);
+        root = new Node(std::move(a), nullptr);
+        current = root;
         return;
     } else {
         size_t childIndex = current->children.size();
-        current->children.emplace_back(std::move(a), current);
+        Node* newNode = new Node(std::move(a), current);
+        current->children.emplace_back(newNode);
 
         current->nextAction = childIndex;
         current->redoIndex = childIndex + 1;
-        current = &current->children[childIndex];
+        current = current->children[childIndex];
     }
 }
 
@@ -56,7 +78,7 @@ const Action& UndoTree::Redo() {
         throw std::logic_error("No redo action exists");
     }
 
-    Node* next = &current->children[redoIndex];
+    Node* next = current->children[redoIndex];
     current->nextAction = redoIndex;
     current->redoIndex = childSize;
 
@@ -87,7 +109,7 @@ void UndoTree::GotoNode(Node* node, std::vector<const Action*>& undos,
     // remove the common ancestors
     std::reverse(redos.begin(), redos.end());
 
-    if (redos[0] != &root.action) {
+    if (redos[0] != &root->action) {
         throw std::invalid_argument("Node is not in this tree");
     }
 
@@ -135,19 +157,19 @@ void UndoTree::GotoNode(Node* node, std::vector<const Action*>& undos,
         size_t s = lca->children.size();
 
         if (lca->redoIndex != s) {
-            if (&lca->children[lca->redoIndex].action == p) {
+            if (&lca->children[lca->redoIndex]->action == p) {
                 lca->nextAction = lca->redoIndex;
                 lca->redoIndex = s;
             }
         }
 
         for (size_t i = 0; i < s; i++) {
-            Node& c = lca->children[i];
+            Node* c = lca->children[i];
 
-            if (p == &c.action) {
+            if (p == &c->action) {
                 lca->nextAction = i;
                 lca->redoIndex = s;
-                lca = &c;
+                lca = c;
                 break;
             }
         }

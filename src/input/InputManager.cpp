@@ -59,7 +59,7 @@ float InputManager::getDY() {
 }
 
 bool InputManager::isMouseDown() {
-
+    
     return mouseDown;
 
 }

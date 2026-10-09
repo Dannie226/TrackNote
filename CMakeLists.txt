@@ -9,10 +9,12 @@ add_subdirectory(libraries/imgui)
 add_subdirectory(libraries/glad)
 
 add_executable(TrackNote
-    src/main.cpp
+        src/main.cpp
 
-    src/input/InputManager.cpp
-    src/input/InputManager.h
+        src/input/InputManager.cpp
+        src/input/InputManager.h
+        src/drawing/DrawingController.cpp
+        src/drawing/DrawingController.h
 )
 
 target_include_directories(TrackNote PRIVATE

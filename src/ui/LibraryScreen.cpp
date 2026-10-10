@@ -3,6 +3,7 @@
 #include "imgui.h"
 
 #include <algorithm>
+#include <cmath>
 
 static constexpr float kSidebarWidth = 210.0f;
 static constexpr float kCardWidth = 220.0f;
@@ -12,6 +13,9 @@ static constexpr float kPad = 10.0f;
 
 static const ImU32 kNameBarColor = IM_COL32(44, 52, 68, 255);
 static const ImU32 kMutedText = IM_COL32(110, 116, 128, 255);
+static const ImU32 kGold = IM_COL32(245, 185, 40, 255);
+static constexpr float kStarRadius = 8.0f;
+static constexpr float kPi = 3.14159265f;
 
 static std::string FormatAge(int64_t seconds) {
     if (seconds < 60) {
@@ -34,14 +38,54 @@ static std::string JoinTags(const NoteSummary& note) {
     return out;
 }
 
+// ImGui only fills convex shapes, so a filled star is a fan of triangles
+static void DrawStar(ImDrawList* draw, ImVec2 center, float radius,
+                     ImU32 color, bool filled) {
+    ImVec2 points[10];
+    for (int i = 0; i < 10; i++) {
+        float angle = -kPi / 2 + i * kPi / 5;
+        float r = i % 2 == 0 ? radius : radius * 0.45f;
+        points[i] = ImVec2(center.x + std::cos(angle) * r,
+                           center.y + std::sin(angle) * r);
+    }
+    for (int i = 0; filled && i < 10; i++) {
+        draw->AddTriangleFilled(center, points[i], points[(i + 1) % 10],
+                                color);
+    }
+    if (!filled) {
+        draw->AddPolyline(points, 10, color, ImDrawFlags_Closed, 1.5f);
+    }
+}
+
+// An empty star while hovering, a gold one once favorited.
+// Returns true when clicked
+static bool StarButton(ImVec2 center, bool favorite, bool show,
+                       ImU32 emptyColor) {
+    ImVec2 size(2 * kStarRadius + 4, 2 * kStarRadius + 4);
+    ImGui::SetCursorScreenPos(
+        ImVec2(center.x - size.x / 2, center.y - size.y / 2));
+    bool clicked = ImGui::InvisibleButton("star", size);
+    if (favorite || show || ImGui::IsItemHovered()) {
+        DrawStar(ImGui::GetWindowDrawList(), center, kStarRadius,
+                 favorite ? kGold : emptyColor, favorite);
+    }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip(favorite ? "Remove from favorites"
+                                   : "Add to favorites");
+    }
+    return clicked;
+}
+
 static void DrawNoteCard(App& app, const NoteSummary& note) {
     ImGui::PushID(note.id.c_str());
     ImVec2 min = ImGui::GetCursorScreenPos();
     ImVec2 max(min.x + kCardWidth, min.y + kCardHeight);
+    ImGui::BeginGroup();
+    ImGui::SetNextItemAllowOverlap(); // lets the star take its own clicks
     if (ImGui::InvisibleButton("card", ImVec2(kCardWidth, kCardHeight))) {
         app.OpenNote(note.id);
     }
-    bool hovered = ImGui::IsItemHovered();
+    bool hovered = ImGui::IsMouseHoveringRect(min, max);
 
     ImDrawList* draw = ImGui::GetWindowDrawList();
     float barTop = max.y - kNameBarHeight;
@@ -60,13 +104,21 @@ static void DrawNoteCard(App& app, const NoteSummary& note) {
     draw->AddText(ImVec2(min.x + kPad, barTop - lineHeight - kPad), kMutedText,
                   edited.c_str());
 
-    // Long titles are cut at the card edge
-    ImGui::PushClipRect(ImVec2(min.x, barTop), ImVec2(max.x - 2 * kPad, max.y),
-                        true);
+    // Long titles are cut before the star
+    float starX = max.x - kPad - kStarRadius;
+    ImGui::PushClipRect(ImVec2(min.x, barTop),
+                        ImVec2(starX - kStarRadius - 4, max.y), true);
     draw->AddText(
         ImVec2(min.x + kPad, barTop + (kNameBarHeight - lineHeight) / 2),
         IM_COL32_WHITE, note.title.c_str());
     ImGui::PopClipRect();
+
+    // White outline stands out against the dark name bar
+    if (StarButton(ImVec2(starX, barTop + kNameBarHeight / 2), note.favorite,
+                   hovered, IM_COL32_WHITE)) {
+        app.library.ToggleFavorite(note.id);
+    }
+    ImGui::EndGroup();
     ImGui::PopID();
 }
 
@@ -91,11 +143,13 @@ static void DrawNoteGrid(App& app,
 
 static void DrawNoteList(App& app,
                          const std::vector<const NoteSummary*>& notes) {
-    if (!ImGui::BeginTable("notes", 3,
+    if (!ImGui::BeginTable("notes", 4,
                            ImGuiTableFlags_RowBg |
                                ImGuiTableFlags_BordersInnerH)) {
         return;
     }
+    ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed,
+                            2 * kStarRadius + 4);
     ImGui::TableSetupColumn("Title", ImGuiTableColumnFlags_WidthStretch);
     ImGui::TableSetupColumn("Tags");
     ImGui::TableSetupColumn("Edited");
@@ -105,8 +159,20 @@ static void DrawNoteList(App& app,
         ImGui::PushID(note->id.c_str());
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
+        ImVec2 cell = ImGui::GetCursorScreenPos();
+        float rowHeight = ImGui::GetTextLineHeight();
+        bool rowHovered = ImGui::IsMouseHoveringRect(
+            ImVec2(cell.x, cell.y),
+            ImVec2(cell.x + ImGui::GetWindowWidth(), cell.y + rowHeight));
+        if (StarButton(ImVec2(cell.x + kStarRadius + 2, cell.y + rowHeight / 2),
+                       note->favorite, rowHovered, kMutedText)) {
+            app.library.ToggleFavorite(note->id);
+        }
+
+        ImGui::TableNextColumn();
         if (ImGui::Selectable(note->title.c_str(), false,
-                              ImGuiSelectableFlags_SpanAllColumns)) {
+                              ImGuiSelectableFlags_SpanAllColumns |
+                                  ImGuiSelectableFlags_AllowOverlap)) {
             app.OpenNote(note->id);
         }
         ImGui::TableNextColumn();
@@ -134,6 +200,7 @@ static void DrawFolderTree(App& app, const std::string& parentId) {
                                       folder->name.c_str());
         if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) {
             query.folderId = folder->id;
+            query.view = LibraryView::All;
         }
         if (open) {
             DrawFolderTree(app, folder->id);
@@ -147,8 +214,27 @@ static void DrawSidebar(App& app) {
     ImGui::TextUnformatted("TrackNote");
     ImGui::Separator();
 
+    // Quick filters across the whole library
+    ImGui::TextDisabled("Views");
+    if (ImGui::Selectable("All notes", query.view == LibraryView::All)) {
+        query.view = LibraryView::All;
+        query.folderId.clear();
+    }
+    if (ImGui::Selectable("    Favorites",
+                          query.view == LibraryView::Favorites)) {
+        query.view = LibraryView::Favorites;
+        query.folderId.clear();
+    }
+    ImVec2 itemMin = ImGui::GetItemRectMin();
+    DrawStar(ImGui::GetWindowDrawList(),
+             ImVec2(itemMin.x + kStarRadius,
+                    itemMin.y + ImGui::GetItemRectSize().y / 2),
+             kStarRadius - 1, kGold, true);
+    ImGui::Separator();
+
     ImGui::TextDisabled("Folders");
-    if (ImGui::Selectable("Library", query.folderId.empty())) {
+    if (ImGui::Selectable("Library", query.view == LibraryView::All &&
+                                         query.folderId.empty())) {
         query.folderId.clear();
     }
     DrawFolderTree(app, "");
@@ -315,7 +401,8 @@ void DrawLibraryScreen(App& app) {
     ImGui::Separator();
 
     ImGui::BeginChild("notes");
-    if (app.libraryUi.query.search.empty()) {
+    if (app.libraryUi.query.search.empty() &&
+        app.libraryUi.query.view == LibraryView::All) {
         DrawSubfolders(app);
     }
     if (notes.empty()) {

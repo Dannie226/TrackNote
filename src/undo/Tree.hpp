@@ -81,7 +81,8 @@ class UndoTree {
      * argument, saying how far down the tree you are, and it takes
      * an index argument telling you which child of the parent the
      * node currently is.
-     * For the root node, depth is 0 and index is 0.
+     * For the root node, depth is 0 and index is 0, and root is an
+     * empty action
      */
     template <typename F> void TraverseFullTree(F traverseFunction) {
         struct TraverseInfo {
@@ -123,7 +124,7 @@ class UndoTree {
      * The template is a function template, it takes a node pointer
      * to the node that is being traversed over and an index of how
      * far down the tree it is.
-     * The root node is at index 0
+     * The root node is at index 0, and is an empty action
      */
     template <typename F> void TraverseCurrentTree(F traverseFunction) {
         if (root == nullptr) {
@@ -133,15 +134,15 @@ class UndoTree {
         Node* head = root;
         size_t i = 0;
 
-        while (head != nullptr) {
+        while (true) {
             traverseFunction(head, i);
             i++;
 
             if (head->nextAction == head->children.size()) {
-                head = nullptr;
-            } else {
-                head = head->children[head->nextAction];
+                break;
             }
+
+            head = head->children[head->nextAction];
         }
     }
 

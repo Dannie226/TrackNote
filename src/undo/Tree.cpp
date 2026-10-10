@@ -1,15 +1,15 @@
 #include "Tree.hpp"
 #include <algorithm>
 #include <stdexcept>
+#include <variant>
 
-UndoTree::UndoTree() : root(nullptr), current(nullptr), nextItemId(1) {}
+UndoTree::UndoTree() : root(nullptr), current(nullptr), nextItemId(1) {
+    root = new Node(std::move(Action(0, std::monostate{})), nullptr);
+    current = root;
+}
 
 UndoTree::~UndoTree() {
     std::vector<Node*> children;
-
-    if (root == nullptr) {
-        return;
-    }
 
     children.push_back(root);
 
@@ -26,34 +26,24 @@ UndoTree::~UndoTree() {
 }
 
 void UndoTree::AddAction(Action a) {
-    if (current == nullptr) {
-        root = new Node(std::move(a), nullptr);
-        current = root;
-        return;
-    } else {
-        size_t childIndex = current->children.size();
-        Node* newNode = new Node(std::move(a), current);
-        current->children.emplace_back(newNode);
+    size_t childIndex = current->children.size();
+    Node* newNode = new Node(std::move(a), current);
+    current->children.emplace_back(newNode);
 
-        current->nextAction = childIndex;
-        current->redoIndex = childIndex + 1;
-        current = current->children[childIndex];
-    }
+    current->nextAction = childIndex;
+    current->redoIndex = childIndex + 1;
+    current = current->children[childIndex];
 }
 
 size_t UndoTree::GetItemID() { return nextItemId++; }
 
-bool UndoTree::CanUndo() const { return current == nullptr; }
+bool UndoTree::CanUndo() const { return current != root; }
 bool UndoTree::CanRedo() const {
-    if (current == nullptr) {
-        return false;
-    }
-
     return current->redoIndex != current->children.size();
 }
 
 const Action& UndoTree::Undo() {
-    if (current == nullptr) {
+    if (current == root) {
         throw std::logic_error("Undo tree is empty");
     }
 
@@ -67,10 +57,6 @@ const Action& UndoTree::Undo() {
 }
 
 const Action& UndoTree::Redo() {
-    if (current == nullptr) {
-        throw std::logic_error("Undo tree is empty");
-    }
-
     size_t redoIndex = current->redoIndex;
     size_t childSize = current->children.size();
 

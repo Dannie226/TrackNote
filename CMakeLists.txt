@@ -10,6 +10,9 @@ add_subdirectory(libraries/glad)
 
 add_executable(TrackNote
     src/main.cpp
+    src/ui/App.cpp
+    src/ui/LibraryScreen.cpp
+    src/ui/EditorScreen.cpp
 
     src/input/InputManager.cpp
     src/input/InputManager.h
@@ -25,6 +28,7 @@ target_link_libraries(TrackNote PRIVATE
         glfw
         imgui
         glad
+        tracknote_library
 )
 
 # Plain C++ tool logic (story 9), kept out of the app target so tests

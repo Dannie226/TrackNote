@@ -12,6 +12,8 @@ struct LibraryUi {
     LibraryQuery query;
     char search[128] = "";
     bool grid = true;
+    char newFolderName[64] = "";
+    bool newFolderError = false;
 };
 
 /*

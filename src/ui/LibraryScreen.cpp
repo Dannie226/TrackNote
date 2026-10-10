@@ -118,9 +118,113 @@ static void DrawNoteList(App& app,
     ImGui::EndTable();
 }
 
-static void DrawSidebar(App&) {
+static void DrawFolderTree(App& app, const std::string& parentId) {
+    LibraryQuery& query = app.libraryUi.query;
+    for (const Folder* folder : app.library.ChildFolders(parentId)) {
+        ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow |
+                                   ImGuiTreeNodeFlags_SpanAvailWidth;
+        if (app.library.ChildFolders(folder->id).empty()) {
+            flags |= ImGuiTreeNodeFlags_Leaf;
+        }
+        if (folder->id == query.folderId) {
+            flags |= ImGuiTreeNodeFlags_Selected;
+        }
+
+        bool open = ImGui::TreeNodeEx(folder->id.c_str(), flags, "%s",
+                                      folder->name.c_str());
+        if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) {
+            query.folderId = folder->id;
+        }
+        if (open) {
+            DrawFolderTree(app, folder->id);
+            ImGui::TreePop();
+        }
+    }
+}
+
+static void DrawSidebar(App& app) {
+    LibraryQuery& query = app.libraryUi.query;
     ImGui::TextUnformatted("TrackNote");
     ImGui::Separator();
+
+    ImGui::TextDisabled("Folders");
+    if (ImGui::Selectable("Library", query.folderId.empty())) {
+        query.folderId.clear();
+    }
+    DrawFolderTree(app, "");
+}
+
+// The path to the open folder, each part clickable
+static void DrawBreadcrumbs(App& app) {
+    LibraryQuery& query = app.libraryUi.query;
+    if (ImGui::SmallButton("Library")) {
+        query.folderId.clear();
+    }
+    for (const Folder* folder : app.library.FolderPath(query.folderId)) {
+        ImGui::SameLine();
+        ImGui::TextDisabled(">");
+        ImGui::SameLine();
+        ImGui::PushID(folder->id.c_str());
+        if (ImGui::SmallButton(folder->name.c_str())) {
+            query.folderId = folder->id;
+        }
+        ImGui::PopID();
+    }
+}
+
+static void DrawSubfolders(App& app) {
+    LibraryQuery& query = app.libraryUi.query;
+    std::vector<const Folder*> folders =
+        app.library.ChildFolders(query.folderId);
+    int columns = GridColumns();
+    for (size_t i = 0; i < folders.size(); i++) {
+        if (i % columns != 0) {
+            ImGui::SameLine();
+        }
+        std::string label = "[ ] " + folders[i]->name + "  (" +
+                            std::to_string(app.library.CountNotes(
+                                folders[i]->id)) +
+                            ")##" + folders[i]->id;
+        if (ImGui::Button(label.c_str(), ImVec2(kCardWidth, 0))) {
+            query.folderId = folders[i]->id;
+        }
+    }
+    if (!folders.empty()) {
+        ImGui::Spacing();
+    }
+}
+
+static void DrawNewFolderPopup(App& app) {
+    LibraryUi& ui = app.libraryUi;
+    if (!ImGui::BeginPopup("new-folder")) {
+        return;
+    }
+    if (ImGui::IsWindowAppearing()) {
+        ImGui::SetKeyboardFocusHere();
+    }
+    bool enter = ImGui::InputTextWithHint("##name", "Folder name",
+                                          ui.newFolderName,
+                                          sizeof(ui.newFolderName),
+                                          ImGuiInputTextFlags_EnterReturnsTrue);
+    if (ImGui::Button("Create") || enter) {
+        std::string id =
+            app.library.CreateFolder(ui.newFolderName, ui.query.folderId);
+        ui.newFolderError = id.empty();
+        if (!id.empty()) {
+            ui.query.folderId = id;
+            ui.newFolderName[0] = '\0';
+            ImGui::CloseCurrentPopup();
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel")) {
+        ImGui::CloseCurrentPopup();
+    }
+    if (ui.newFolderError) {
+        ImGui::TextColored(ImVec4(0.8f, 0.2f, 0.2f, 1.0f),
+                           "Name is empty or already used here");
+    }
+    ImGui::EndPopup();
 }
 
 static void DrawToolbar(App& app) {
@@ -157,6 +261,13 @@ static void DrawToolbar(App& app) {
     }
 
     ImGui::SameLine();
+    if (ImGui::Button("New Folder")) {
+        ui.newFolderError = false;
+        ImGui::OpenPopup("new-folder");
+    }
+    DrawNewFolderPopup(app);
+
+    ImGui::SameLine();
     if (ImGui::Button("New Note")) {
         std::string id = app.library.CreateNote(ui.query.folderId, app.now);
         if (!id.empty()) {
@@ -173,6 +284,7 @@ void DrawLibraryScreen(App& app) {
 
     ImGui::SameLine();
     ImGui::BeginGroup();
+    DrawBreadcrumbs(app);
     DrawToolbar(app);
 
     std::vector<const NoteSummary*> notes =
@@ -181,6 +293,9 @@ void DrawLibraryScreen(App& app) {
     ImGui::Separator();
 
     ImGui::BeginChild("notes");
+    if (app.libraryUi.query.search.empty()) {
+        DrawSubfolders(app);
+    }
     if (notes.empty()) {
         ImGui::TextDisabled("No notes here yet");
     } else if (app.libraryUi.grid) {

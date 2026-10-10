@@ -1,0 +1,66 @@
+#pragma once
+
+#include "model/NoteSource.hpp"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+enum class SortKey : uint8_t { Edited, Opened, Created, Name, Tag };
+
+struct LibraryQuery {
+    std::string folderId; // this folder and everything under it
+    std::string tag;      // empty means any tag
+    std::string search;   // title or tag, ignoring case
+    SortKey sortKey = SortKey::Edited;
+    bool reversed = false;
+};
+
+/*
+ * The notes and folders the library screen shows.
+ * Has no UI code so any NoteSource can feed it
+ */
+class Library {
+  public:
+    /*
+     * The source must outlive the library
+     */
+    void Load(NoteSource& source);
+
+    /*
+     * Dates sort newest first, names and tags A to Z
+     */
+    std::vector<const NoteSummary*> Query(const LibraryQuery& query) const;
+
+    NoteSummary* FindNote(const std::string& id);
+    const Folder* FindFolder(const std::string& id) const;
+
+    /*
+     * Folders directly inside parentId, sorted by name
+     */
+    std::vector<const Folder*> ChildFolders(const std::string& parentId) const;
+
+    /*
+     * Root to folderId, for breadcrumbs. Empty for the root
+     */
+    std::vector<const Folder*> FolderPath(const std::string& folderId) const;
+
+    int CountNotes(const std::string& folderId) const;
+
+    /*
+     * Returns the new id, or empty if the name is blank or taken
+     */
+    std::string CreateFolder(const std::string& name,
+                             const std::string& parentId);
+    std::string CreateNote(const std::string& folderId, int64_t now);
+
+    void MarkOpened(const std::string& id, int64_t now);
+
+  private:
+    bool InFolder(const std::string& folderId,
+                  const std::string& ancestorId) const;
+
+    NoteSource* source = nullptr;
+    std::vector<Folder> folders;
+    std::vector<NoteSummary> notes;
+};

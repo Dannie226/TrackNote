@@ -1,0 +1,111 @@
+// Library display, sorting, and folders
+
+#include "./Check.hpp"
+#include "library/Library.hpp"
+
+static const int64_t kNow = 1'760'000'000;
+
+static std::vector<std::string> Titles(const Library& library,
+                                       const LibraryQuery& query) {
+    std::vector<std::string> out;
+    for (const NoteSummary* note : library.Query(query)) {
+        out.push_back(note->title);
+    }
+    return out;
+}
+
+static void TestFolderShowsSubfolders() {
+    MockNoteSource source(kNow);
+    Library library;
+    library.Load(source);
+
+    LibraryQuery query;
+    CHECK(library.Query(query).size() == 12);
+
+    // CS 307 holds 3 notes and its Labs subfolder holds 2 more
+    query.folderId = "f-cs307";
+    CHECK(library.Query(query).size() == 5);
+    CHECK(library.CountNotes("f-courses") == 8);
+}
+
+static void TestBreadcrumbPath() {
+    MockNoteSource source(kNow);
+    Library library;
+    library.Load(source);
+
+    auto path = library.FolderPath("f-cs307-labs");
+    CHECK(path.size() == 3);
+    CHECK(path[0]->name == "Courses" && path[2]->name == "Labs");
+    CHECK(library.FolderPath("").empty());
+
+    auto children = library.ChildFolders("f-courses");
+    CHECK(children.size() == 3 && children[0]->name == "Calculus");
+}
+
+static void TestSearchIgnoresCase() {
+    MockNoteSource source(kNow);
+    Library library;
+    library.Load(source);
+
+    LibraryQuery query;
+    query.search = "database";
+    CHECK(library.Query(query).size() == 4);
+
+    query.search = "math"; // only a tag matches
+    CHECK(Titles(library, query) ==
+          std::vector<std::string>{"Calculus IV - Triple Integrals"});
+}
+
+static void TestSortKeys() {
+    MockNoteSource source(kNow);
+    Library library;
+    library.Load(source);
+
+    LibraryQuery query;
+    query.folderId = "f-cs307-labs";
+    query.sortKey = SortKey::Name;
+    CHECK(Titles(library, query) ==
+          (std::vector<std::string>{"CS 307 - Database Schemas LAB",
+                                    "CS 307 - Database Schemas PSO"}));
+
+    query.reversed = true;
+    CHECK(Titles(library, query).front() == "CS 307 - Database Schemas PSO");
+
+    query = {};
+    query.sortKey = SortKey::Edited;
+    CHECK(Titles(library, query).front() == "Organic Chemistry II Synthesis");
+
+    query.sortKey = SortKey::Created;
+    CHECK(Titles(library, query).front() == "Trackpad Research Log");
+
+    query.sortKey = SortKey::Tag;
+    CHECK(library.Query(query).front()->tags.front() == "Art");
+}
+
+static void TestCreateFolderAndNote() {
+    MockNoteSource source(kNow);
+    Library library;
+    library.Load(source);
+
+    std::string id = library.CreateFolder("Physics", "f-courses");
+    CHECK(!id.empty());
+    CHECK(library.CreateFolder("physics", "f-courses").empty());
+    CHECK(library.CreateFolder("   ", "").empty());
+
+    std::string noteId = library.CreateNote(id, kNow);
+    LibraryQuery query;
+    query.folderId = id;
+    CHECK(library.Query(query).size() == 1);
+
+    library.MarkOpened(noteId, kNow + 5);
+    CHECK(library.FindNote(noteId)->openedAt == kNow + 5);
+}
+
+int main() {
+    TestFolderShowsSubfolders();
+    TestBreadcrumbPath();
+    TestSearchIgnoresCase();
+    TestSortKeys();
+    TestCreateFolderAndNote();
+    return CheckResult("LibraryTests");
+}

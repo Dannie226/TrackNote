@@ -42,6 +42,18 @@ add_executable(ColorOptionsTests tests/ColorOptionsTests.cpp)
 target_link_libraries(ColorOptionsTests PRIVATE tracknote_tools)
 add_test(NAME ColorOptionsTests COMMAND ColorOptionsTests)
 
+# Notes, folders, and library queries. No UI code
+add_library(tracknote_library STATIC
+    src/model/MockNoteSource.cpp
+    src/library/Library.cpp
+)
+
+target_include_directories(tracknote_library PUBLIC src)
+
+add_executable(LibraryTests tests/LibraryTests.cpp)
+target_link_libraries(LibraryTests PRIVATE tracknote_library)
+add_test(NAME LibraryTests COMMAND LibraryTests)
+
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)
     add_subdirectory(src/linux_trackpad_poll)
 endif()

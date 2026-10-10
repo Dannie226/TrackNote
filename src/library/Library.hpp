@@ -7,7 +7,7 @@
 #include <vector>
 
 // Quick filters for the library sidebar
-enum class LibraryView : uint8_t { All, Favorites, Shared };
+enum class LibraryView : uint8_t { All, Favorites, Recent, Shared };
 
 enum class SortKey : uint8_t { Edited, Opened, Created, Name, Tag };
 
@@ -18,6 +18,7 @@ struct LibraryQuery {
     std::string search;   // title or tag, ignoring case
     SortKey sortKey = SortKey::Edited;
     bool reversed = false;
+    int64_t now = 0; // used by the Recent view
 };
 
 /*
@@ -26,6 +27,9 @@ struct LibraryQuery {
  */
 class Library {
   public:
+    // Notes edited within this window show in the Recent view
+    static constexpr int64_t kRecentWindow = 7 * 24 * 60 * 60;
+
     /*
      * The source must outlive the library
      */
@@ -69,7 +73,7 @@ class Library {
     void ToggleFavorite(const std::string& id);
 
   private:
-    bool InView(const NoteSummary& note, LibraryView view) const;
+    bool InView(const NoteSummary& note, const LibraryQuery& query) const;
     bool InFolder(const std::string& folderId,
                   const std::string& ancestorId) const;
 

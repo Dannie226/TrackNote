@@ -145,6 +145,24 @@ static void TestOwnership() {
     CHECK(library.Query(query).size() == 3);
 }
 
+static void TestRecent() {
+    MockNoteSource source(kNow);
+    Library library;
+    library.Load(source);
+
+    LibraryQuery query;
+    query.view = LibraryView::Recent;
+    query.now = kNow;
+    CHECK(library.Query(query).size() == 5); // edited in the last week
+
+    query.now = kNow + 365 * 24 * 60 * 60;
+    CHECK(library.Query(query).empty());
+
+    std::string id = library.CreateNote("", query.now);
+    CHECK(library.Query(query).size() == 1 &&
+          library.Query(query)[0]->id == id);
+}
+
 int main() {
     TestFolderShowsSubfolders();
     TestBreadcrumbPath();
@@ -153,5 +171,6 @@ int main() {
     TestCreateFolderAndNote();
     TestFavorites();
     TestOwnership();
+    TestRecent();
     return CheckResult("LibraryTests");
 }

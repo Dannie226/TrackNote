@@ -230,6 +230,13 @@ static void DrawSidebar(App& app) {
              ImVec2(itemMin.x + kStarRadius,
                     itemMin.y + ImGui::GetItemRectSize().y / 2),
              kStarRadius - 1, kGold, true);
+    if (ImGui::Selectable("Recently edited",
+                          query.view == LibraryView::Recent)) {
+        query.view = LibraryView::Recent;
+        query.folderId.clear();
+        query.sortKey = SortKey::Edited;
+        query.reversed = false;
+    }
     ImGui::Separator();
 
     ImGui::TextDisabled("Folders");
@@ -395,6 +402,7 @@ void DrawLibraryScreen(App& app) {
     DrawBreadcrumbs(app);
     DrawToolbar(app);
 
+    app.libraryUi.query.now = app.now;
     std::vector<const NoteSummary*> notes =
         app.library.Query(app.libraryUi.query);
     ImGui::TextDisabled("%zu notes", notes.size());

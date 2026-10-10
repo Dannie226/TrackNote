@@ -52,6 +52,10 @@ public:
         return *this;
     }
 
+    bool operator==(const SharedRef<T>& other) const {
+        return _data == other._data;
+    }
+
     bool Empty() const { return _data == nullptr; }
     operator bool() const { return !Empty(); }
 
@@ -71,8 +75,20 @@ public:
         return _data->weakCount;
     }
 
-    const T* Data() const { return &_data->data; }
-    T* Data() { return &_data->data; }
+    const T* Data() const {
+        if (_data == nullptr) {
+            return nullptr;
+        }
+
+        return &_data->data;
+    }
+    T* Data() {
+        if (_data == nullptr) {
+            return nullptr;
+        }
+
+        return &_data->data;
+    }
 
     const T& operator*() const { return *Data(); }
     T& operator*() { return *Data(); }
@@ -189,8 +205,20 @@ public:
         return *this;
     }
 
+    bool operator==(const WeakRef<T>& other) const {
+        return _data == other._data;
+    }
+
     bool Empty() const { return _data == nullptr || _data->refCount == 0; }
     operator bool() const { return Empty(); }
+
+    const T* Data() const {
+        if (_data == nullptr) {
+            return nullptr;
+        }
+
+        return &_data->data;
+    }
 
     size_t WeakCount() const {
         if (_data == nullptr) {

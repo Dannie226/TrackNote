@@ -1,25 +1,25 @@
 #pragma once
 
+#include "../ref/SharedRef.hpp"
 #include "./Action.hpp"
 
 class UndoTree {
-  public:
+public:
     struct Node {
-      public:
-        Action action;
+    public:
+        SharedRef<Action> action;
         size_t redoIndex;
         size_t nextAction;
-        Node* parentRef;
-        std::vector<Node*> children;
+        WeakRef<Node> parentRef;
+        std::vector<SharedRef<Node>> children;
 
-        Node() : redoIndex(0), nextAction(0), parentRef(nullptr) {}
-        Node(Action a, Node* parent)
-            : action(std::move(a)), redoIndex(0), nextAction(0),
-              parentRef(parent) {}
+        Node() : redoIndex(0), nextAction(0), parentRef() {}
+        Node(Action a, const SharedRef<Node>& parent)
+            : action(std::move(MakeShared<Action>(std::move(a)))), redoIndex(0),
+              nextAction(0), parentRef(parent) {}
     };
 
     UndoTree();
-    ~UndoTree();
     UndoTree(const UndoTree&) = delete;
     UndoTree(UndoTree&&) = delete;
 
@@ -43,19 +43,15 @@ class UndoTree {
 
     /*
      * Undoes an action, and returns the action that was undone
-     * The reference to the action remains valid until a call to
-     * AddAction
      */
-    const Action& Undo();
+    SharedRef<Action> Undo();
 
     /*
      * Redoes an action, and returns the action that was redone
-     * The reference to the action remains valid until a call to
-     * AddAction
      */
-    const Action& Redo();
+    SharedRef<Action> Redo();
 
-    Node* GetRoot() { return root; }
+    SharedRef<Node> GetRoot() { return root; }
 
     /*
      * Goes to a specific node in the tree, putting actions for
@@ -66,8 +62,8 @@ class UndoTree {
      * The pointers to the actions remain valid until a call to
      * AddAction
      */
-    void GotoNode(Node* node, std::vector<const Action*>& undos,
-                  std::vector<const Action*>& redos);
+    void GotoNode(SharedRef<Node> node, std::vector<SharedRef<Action>>& undos,
+                  std::vector<SharedRef<Action>>& redos);
 
     bool CanUndo() const;
     bool CanRedo() const;
@@ -76,7 +72,7 @@ class UndoTree {
      * Does a preorder traversal of the tree
      * This traverses the full tree, including actions that are not
      * currently applied.
-     * The template is a function template, it takes a node pointer
+     * The template is a function template, it takes a shared reference
      * to the node that is being traversed over, it takes a depth
      * argument, saying how far down the tree you are, and it takes
      * an index argument telling you which child of the parent the
@@ -84,16 +80,13 @@ class UndoTree {
      * For the root node, depth is 0 and index is 0, and root is an
      * empty action
      */
-    template <typename F> void TraverseFullTree(F traverseFunction) {
+    template <typename F>
+    void TraverseFullTree(F traverseFunction) {
         struct TraverseInfo {
-            Node* n;
+            SharedRef<Node> n;
             size_t depth;
             size_t index;
         };
-
-        if (root == nullptr) {
-            return;
-        }
 
         // Create traversal stack
         // I just don't like using recursion when I can just not
@@ -103,7 +96,7 @@ class UndoTree {
         // as many times.
         children.reserve(root->children.size());
 
-        children.emplace(root, 0, 0);
+        children.emplace_back(root, 0, 0);
 
         while (!children.empty()) {
             TraverseInfo info = children.back();
@@ -112,7 +105,8 @@ class UndoTree {
             traverseFunction(info.n, info.depth, info.index);
 
             for (size_t i = info.n->children.size(); i > 0; i--) {
-                children.push(info.n->children[i - 1], info.depth + 1, i - 1);
+                children.emplace_back(info.n->children[i - 1], info.depth + 1,
+                                      i - 1);
             }
         }
     }
@@ -121,17 +115,14 @@ class UndoTree {
      * Traverses only the portion of the tree that is
      * currently active
      * Starts at the root node, and ends at the current node
-     * The template is a function template, it takes a node pointer
+     * The template is a function template, it takes a shared reference
      * to the node that is being traversed over and an index of how
      * far down the tree it is.
      * The root node is at index 0, and is an empty action
      */
-    template <typename F> void TraverseCurrentTree(F traverseFunction) {
-        if (root == nullptr) {
-            return;
-        }
-
-        Node* head = root;
+    template <typename F>
+    void TraverseCurrentTree(F traverseFunction) {
+        SharedRef<Node> head = root;
         size_t i = 0;
 
         while (true) {
@@ -155,24 +146,26 @@ class UndoTree {
      * far up the tree it is.
      * The current node is at index 0
      */
-    template <typename F> void TraverseCurrentTreeBackward(F traverseFunction) {
-        if (current == nullptr) {
+    template <typename F>
+    void TraverseCurrentTreeBackward(F traverseFunction) {
+        SharedRef<Node> tail = current;
+
+        if (!tail) {
             return;
         }
 
-        Node* tail = current;
         size_t i = 0;
 
-        while (tail != nullptr) {
+        while (tail) {
             traverseFunction(tail, i);
             i++;
-            tail = tail->parentRef;
+            tail = tail->parentRef.Lock();
         }
     }
 
-  private:
-    Node* root;
-    Node* current;
+private:
+    SharedRef<Node> root;
+    SharedRef<Node> current;
 
     uint64_t nextItemId;
 };

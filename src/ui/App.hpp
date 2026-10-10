@@ -2,6 +2,7 @@
 
 #include "editor/Canvas.hpp"
 #include "library/Library.hpp"
+#include "tools/ColorOptions.hpp"
 
 #include <cstdint>
 #include <map>
@@ -25,6 +26,7 @@ struct EditorUi {
     Tool tool = Tool::Pen;
     Color color = Color(0x1F2937);
     float width = 4.0f;
+    RecentColors recentColors;
     std::map<std::string, Canvas> canvases; // by note id, kept until exit
 };
 

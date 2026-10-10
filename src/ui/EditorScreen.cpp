@@ -27,6 +27,96 @@ static void DrawToolButtons(EditorUi& ui) {
 
     ImGui::SetNextItemWidth(140.0f);
     ImGui::SliderFloat("Size", &ui.width, 1.0f, 30.0f, "%.0f px");
+    ImGui::SameLine();
+    ImGui::Spacing();
+    ImGui::SameLine();
+}
+
+static ImVec4 ToImVec4(Color color) {
+    return ImVec4(color.GetFloatR(), color.GetFloatG(), color.GetFloatB(),
+                  color.GetFloatA());
+}
+
+// Returns true when clicked
+static bool Swatch(const char* id, Color color, bool selected) {
+    bool clicked = ImGui::ColorButton(id, ToImVec4(color),
+                                      ImGuiColorEditFlags_AlphaPreviewHalf,
+                                      ImVec2(22, 22));
+    if (selected) {
+        ImGui::GetWindowDrawList()->AddRect(
+            ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
+            IM_COL32(80, 100, 230, 255), 0.0f, 0, 2.0f);
+    }
+    return clicked;
+}
+
+// Hue comes from ImGui's picker, then shade and opacity go through
+// ColorOptions so the result stays a Color
+static void DrawColorPopup(EditorUi& ui) {
+    if (!ImGui::BeginPopup("color")) {
+        return;
+    }
+    float rgb[3] = {ui.color.GetFloatR(), ui.color.GetFloatG(),
+                    ui.color.GetFloatB()};
+    if (ImGui::ColorPicker3("##picker", rgb,
+                            ImGuiColorEditFlags_NoSidePreview)) {
+        ui.color = Color(static_cast<uint8_t>(rgb[0] * 255 + 0.5f),
+                         static_cast<uint8_t>(rgb[1] * 255 + 0.5f),
+                         static_cast<uint8_t>(rgb[2] * 255 + 0.5f), ui.color.a);
+    }
+
+    float shade = ColorToHsv(ui.color).v;
+    ImGui::SetNextItemWidth(200.0f);
+    if (ImGui::SliderFloat("Shade", &shade, 0.0f, 1.0f, "%.2f")) {
+        ui.color = WithShade(ui.color, shade);
+    }
+    float opacity = GetOpacity(ui.color);
+    ImGui::SetNextItemWidth(200.0f);
+    if (ImGui::SliderFloat("Opacity", &opacity, 0.05f, 1.0f, "%.2f")) {
+        ui.color = WithOpacity(ui.color, opacity);
+    }
+
+    const std::vector<Color>& recent = ui.recentColors.GetColors();
+    ImGui::TextDisabled(recent.empty() ? "No recent colors" : "Recent");
+    for (size_t i = 0; i < recent.size(); i++) {
+        ImGui::PushID(static_cast<int>(i));
+        if (i > 0) {
+            ImGui::SameLine();
+        }
+        if (Swatch("##recent", recent[i], false)) {
+            ui.color = recent[i];
+        }
+        ImGui::PopID();
+    }
+    ImGui::EndPopup();
+}
+
+static void DrawColorButtons(EditorUi& ui) {
+    static const Color kPalette[] = {
+        Color(0x1F2937), Color(0x2563EB), Color(0xDC2626),
+        Color(0x16A34A), Color(0xFACC15), Color(0x9333EA)};
+
+    for (int i = 0; i < IM_ARRAYSIZE(kPalette); i++) {
+        ImGui::PushID(i);
+        // Keep the chosen opacity when picking a palette color
+        Color color = WithOpacity(kPalette[i], GetOpacity(ui.color));
+        if (Swatch("##palette", color, SameColor(color, ui.color))) {
+            ui.color = color;
+        }
+        ImGui::PopID();
+        ImGui::SameLine();
+    }
+
+    ImGui::TextDisabled("Current");
+    ImGui::SameLine();
+    if (Swatch("Current color, click for more", ui.color, false)) {
+        ImGui::OpenPopup("color");
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("More colors")) {
+        ImGui::OpenPopup("color");
+    }
+    DrawColorPopup(ui);
 }
 
 static void DrawStroke(ImDrawList* draw, ImVec2 origin, const Stroke& stroke) {
@@ -92,6 +182,7 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas) {
             canvas.EraseAt(point, eraserRadius);
         } else if (!canvas.IsDrawing()) {
             canvas.BeginStroke(ui.tool, ui.color, ui.width, point);
+            ui.recentColors.Add(ui.color);
         } else {
             canvas.AddPoint(point);
         }
@@ -129,6 +220,7 @@ void DrawEditorScreen(App& app) {
 
     EditorUi& ui = app.editorUi;
     DrawToolButtons(ui);
+    DrawColorButtons(ui);
     ImGui::Separator();
 
     // TODO: load and render strokes through StrokeDrawer and save them

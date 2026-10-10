@@ -16,16 +16,16 @@ std::vector<Folder> MockNoteSource::LoadFolders() {
 }
 
 std::vector<NoteSummary> MockNoteSource::LoadNotes() {
-    // id, title, folder, tags, created, edited, opened
+    // id, title, folder, tags, created, edited, opened, favorite
     return {
         {"n1", "Organic Chemistry II Synthesis", "f-chem", {"Research"},
-         now - 40 * kDay, now - 2 * kHour, now - kHour},
+         now - 40 * kDay, now - 2 * kHour, now - kHour, true},
         {"n2", "CS 307 - Database Schemas", "f-cs307", {"CS 307"},
          now - 20 * kDay, now - 5 * kHour, now - 2 * kDay},
         {"n3", "CS 307 - System Architecture", "f-cs307", {"CS 307", "STEM"},
-         now - 30 * kDay, now - 6 * kHour, now - 6 * kHour},
+         now - 30 * kDay, now - 6 * kHour, now - 6 * kHour, true},
         {"n4", "Calculus IV - Triple Integrals", "f-calc", {"Calculus", "Math"},
-         now - 15 * kDay, now - kDay, now - kDay},
+         now - 15 * kDay, now - kDay, now - kDay, true},
         {"n5", "User Journey Map", "f-research", {"Research", "Personal"},
          now - 12 * kDay, now - 10 * kDay, now - 3 * kDay},
         {"n6", "Journal Entry #76", "f-personal", {"Personal"},

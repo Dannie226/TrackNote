@@ -101,11 +101,36 @@ static void TestCreateFolderAndNote() {
     CHECK(library.FindNote(noteId)->openedAt == kNow + 5);
 }
 
+static void TestFavorites() {
+    MockNoteSource source(kNow);
+    Library library;
+    library.Load(source);
+
+    LibraryQuery query;
+    query.view = LibraryView::Favorites;
+    CHECK(library.Query(query).size() == 3);
+
+    library.ToggleFavorite("n12");
+    CHECK(library.FindNote("n12")->favorite);
+    CHECK(library.Query(query).size() == 4);
+
+    library.ToggleFavorite("n12");
+    library.ToggleFavorite("n1");
+    CHECK(library.Query(query).size() == 2);
+
+    // Favorites still respect the folder and search
+    query.folderId = "f-cs307";
+    CHECK(Titles(library, query) ==
+          std::vector<std::string>{"CS 307 - System Architecture"});
+    library.ToggleFavorite("missing"); // no crash
+}
+
 int main() {
     TestFolderShowsSubfolders();
     TestBreadcrumbPath();
     TestSearchIgnoresCase();
     TestSortKeys();
     TestCreateFolderAndNote();
+    TestFavorites();
     return CheckResult("LibraryTests");
 }

@@ -38,6 +38,16 @@ static bool MatchesSearch(const NoteSummary& note, const std::string& search) {
     return false;
 }
 
+static bool InView(const NoteSummary& note, LibraryView view) {
+    switch (view) {
+    case LibraryView::All:
+        return true;
+    case LibraryView::Favorites:
+        return note.favorite;
+    }
+    return true;
+}
+
 void Library::Load(NoteSource& source) {
     this->source = &source;
     folders = source.LoadFolders();
@@ -61,6 +71,7 @@ Library::Query(const LibraryQuery& query) const {
     std::vector<const NoteSummary*> out;
     for (const NoteSummary& note : notes) {
         if (InFolder(note.folderId, query.folderId) &&
+            InView(note, query.view) &&
             (query.tag.empty() || HasTag(note, query.tag)) &&
             MatchesSearch(note, query.search)) {
             out.push_back(&note);
@@ -168,6 +179,13 @@ std::string Library::CreateNote(const std::string& folderId, int64_t now) {
 void Library::MarkOpened(const std::string& id, int64_t now) {
     if (NoteSummary* note = FindNote(id)) {
         note->openedAt = now;
+        source->SaveNote(*note);
+    }
+}
+
+void Library::ToggleFavorite(const std::string& id) {
+    if (NoteSummary* note = FindNote(id)) {
+        note->favorite = !note->favorite;
         source->SaveNote(*note);
     }
 }

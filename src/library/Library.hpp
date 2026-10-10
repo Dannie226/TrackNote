@@ -6,10 +6,14 @@
 #include <string>
 #include <vector>
 
+// Quick filters for the library sidebar
+enum class LibraryView : uint8_t { All, Favorites };
+
 enum class SortKey : uint8_t { Edited, Opened, Created, Name, Tag };
 
 struct LibraryQuery {
     std::string folderId; // this folder and everything under it
+    LibraryView view = LibraryView::All;
     std::string tag;      // empty means any tag
     std::string search;   // title or tag, ignoring case
     SortKey sortKey = SortKey::Edited;
@@ -55,6 +59,7 @@ class Library {
     std::string CreateNote(const std::string& folderId, int64_t now);
 
     void MarkOpened(const std::string& id, int64_t now);
+    void ToggleFavorite(const std::string& id);
 
   private:
     bool InFolder(const std::string& folderId,

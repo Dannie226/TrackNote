@@ -15,6 +15,7 @@ struct NoteSummary {
     int64_t createdAt = 0; // unix seconds
     int64_t editedAt = 0;
     int64_t openedAt = 0;
+    bool favorite = false;
 };
 
 struct Folder {

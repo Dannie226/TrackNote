@@ -30,6 +30,7 @@ target_link_libraries(TrackNote PRIVATE
         imgui
         glad
         hid
+        comctl32
 )
 
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)

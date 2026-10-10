@@ -26,7 +26,7 @@ class WindowsTouchpadReader
     bool init(HWND hwnd);
     void handleRaw(HRAWINPUT raw);
 
-    const std::map<int, Contact>& contacts() const
+    const std::map<int, Contact>& getContacts() const
     {
 
         return contact_points;

@@ -10,10 +10,10 @@ extern "C" {
 }
 #include <hidsdi.h>
 
-static const u_short kPageDigitizer = 0x0D;
-static const u_short kContactID = 0x51;
-static const u_short kTipSwitch = 0x42;
-static const u_short kContactCount = 0x54;
+static const u_short kPageDigitizer = 0x0D; // look for touchpad data
+static const u_short kContactID = 0x51; // labels for fingers for tracking
+static const u_short kTipSwitch = 0x42; // is something touching
+static const u_short kContactCount = 0x54; // how many fingers are touching
 
 bool WindowsTouchpadReader::init(HWND hwnd)
 {

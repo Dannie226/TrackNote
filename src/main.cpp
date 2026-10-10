@@ -1,8 +1,10 @@
 //
 // Created by mt917 on 10/4/2026.
 //
+#define GLFW_EXPOSE_NATIVE_WIN32
 #include <glad/gl.h>
 #include <GLFW/glfw3.h>
+#include <GLFW/glfw3native.h>
 
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
@@ -12,6 +14,25 @@
 #include "Input/InputManager.h"
 
 #include <vector>
+
+#include <windows.h>
+#include <commctrl.h>
+
+#include "WindowsTrackpad/WindowsTouchpadReader.h"
+
+static LRESULT CALLBACK TouchpadSubclass(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR ref)
+{
+
+    if (msg == WM_INPUT)
+    {
+
+        ((WindowsTouchpadReader*)ref)->handleRaw((HRAWINPUT)lParam);
+
+    }
+
+    return DefSubclassProc(hwnd, msg, wParam, lParam);
+
+}
 
 int main() {
 
@@ -58,37 +79,114 @@ int main() {
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init("#version 130");
 
+    WindowsTouchpadReader touchpadReader;
+    HWND hwnd = glfwGetWin32Window(window);
+    touchpadReader.init(hwnd);
+
+    SetWindowSubclass(hwnd, TouchpadSubclass, 1, (DWORD_PTR)&touchpadReader);
+
+    int activeID = -1;
+    bool waitForRelease = false;
+
     while (!glfwWindowShouldClose(window))
     {
         glfwPollEvents();
-
-        inputManager.update();
-
-        if (inputManager.isMouseDown()) {
-
-            if (!draw) {
-
-                drawingController.startStroke(inputManager.getX(), inputManager.getY());
-                draw = true;
-
-            } else {
-
-                drawingController.addPoint(inputManager.getX(), inputManager.getY());
-
-            }
-
-        } else if (draw) {
-
-            drawingController.endStroke();
-            draw = false;
-
-        }
 
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
 
         inputManager.update();
+
+        int width;
+        int height;
+
+        glfwGetWindowSize(window, &width, &height);
+
+        auto mapToCanvas = [&](float nx, float ny)
+        {
+
+            return ImVec2(nx * width, ny * height);
+
+        };
+
+        const auto& contacts = touchpadReader.getContacts();
+
+        if ((activeID != -1) &&
+            (contacts.find(activeID) == contacts.end()))
+        {
+
+            activeID = -1;
+            waitForRelease = true;
+
+        }
+
+        if ((activeID == -1) && !waitForRelease && !contacts.empty())
+        {
+
+            activeID = contacts.begin()->first;
+
+        }
+
+        if (contacts.empty())
+        {
+
+            waitForRelease = false;
+
+        }
+
+        bool touchDown = activeID != -1;
+        bool mouseDown = inputManager.isMouseDown();
+
+        bool inputDown = touchDown || mouseDown;
+
+        float inX = 0;
+        float inY = 0;
+
+        if (touchDown)
+        {
+
+            const Contact& contact = contacts.at(activeID);
+            ImVec2 pos = mapToCanvas(contact.x, contact.y);
+            inX = pos.x;
+            inY = pos.y;
+
+        } else
+        {
+
+            inX = inputManager.getX();
+            inY = inputManager.getY();
+
+        }
+
+        if (inputDown)
+        {
+
+            if (!draw)
+            {
+
+                if (touchDown || !ImGui::GetIO().WantCaptureMouse)
+                {
+
+                    drawingController.startStroke(inX, inY);
+                    draw = true;
+
+                }
+
+            } else
+            {
+
+                drawingController.addPoint(inX, inY);
+
+            }
+
+        } else if (draw)
+        {
+
+            drawingController.endStroke();
+            draw = false;
+
+        }
 
         ImDrawList* drawList = ImGui::GetBackgroundDrawList();
 
@@ -144,9 +242,6 @@ int main() {
 
         ImGui::End();
         ImGui::Render();
-
-        int width, height;
-        glfwGetWindowSize(window, &width, &height);
 
         glViewport(0, 0, width, height);
         glClearColor(1.0, 1.0, 1.0, 1.0);

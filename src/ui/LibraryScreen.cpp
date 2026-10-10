@@ -141,6 +141,21 @@ static void DrawToolbar(App& app) {
         ui.grid = false;
     }
 
+    // Sort by date opened, date created, tag, or name
+    static const char* kSortNames[] = {"Date edited", "Date opened",
+                                       "Date created", "Name", "Tag"};
+    int sortKey = static_cast<int>(ui.query.sortKey);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(140.0f);
+    if (ImGui::Combo("##sort", &sortKey, kSortNames,
+                     IM_ARRAYSIZE(kSortNames))) {
+        ui.query.sortKey = static_cast<SortKey>(sortKey);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(ui.query.reversed ? "Reversed" : "Default order")) {
+        ui.query.reversed = !ui.query.reversed;
+    }
+
     ImGui::SameLine();
     if (ImGui::Button("New Note")) {
         std::string id = app.library.CreateNote(ui.query.folderId, app.now);

@@ -34,10 +34,11 @@ class GestureMatcher {
     using Points = std::vector<Sample>;
 
     struct Touch {
-        int slot = 0;
-        int id = 0;
+        // Unique per finger when down
+        int id;
+        bool down;
         Vector2 position;
-    }
+    };
 
     enum class Type {
         // Nothing recognized yet, or no fingers down
@@ -133,11 +134,10 @@ class GestureMatcher {
 
     // Fingers given to Feed()
     struct Finger {
-        int slot;
         int id;
         Vector2 position;
         Points track;
-    }
+    };
 
     struct State {
         bool active = false;

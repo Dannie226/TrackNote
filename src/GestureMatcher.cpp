@@ -67,6 +67,82 @@ void GestureMatcher::Reset() {
     state = State();
 }
 
+void GestureMatcher::Clear() {
+    state = State();
+    fingers.clear();
+}
+
+size_t GestureMatcher::FingerCount() const {
+    return fingers.size();
+}
+
+GestureMatcher::Result GestureMatcher::Feed(
+        double time, const std::vector<Touch>& touches) {
+
+    // Sync active fingers whenever an update happens
+    for (const Touch& t : touches) {
+
+        auto it = fingers.begin();
+        while (it != fingers.end() && it->slot != t.slot) ++it;
+
+        if (t.trackingId < 0) {
+            if (it != fingers.end()) {
+                fingers.erase(it);
+            }
+            continue;
+        }
+
+        // A different tracking id in the same slot is a new touch
+        if (it != fingers.end() && it->trackingId != t.trackingId) {
+            fingers.erase(it);
+            it = fingers.end();
+        }
+
+        // Finger was erased
+        if (it == fingers.end()) {
+            fingers.push_back(Finger{t.slot, t.trackingId, Vector2(), {}});
+            it = fingers.end() - 1;
+        }
+
+        it->position = t.position;
+    }
+
+
+    // Every report gives every finger a sample. A finger that did not move repeats its position
+    for (Finger& f : fingers) {
+        Sample sample;
+        sample.position = f.position;
+        sample.time = time;
+
+        if (!f.track.empty() && sample.time < f.track.back().time) {
+            sample.time = f.track.back().time;
+        }
+
+        f.track.push_back(sample);
+
+        if (f.track.size() > maxSamples) {
+            f.track.erase(f.track.begin(), f.track.end() - maxSamples);
+        }
+    }
+
+    switch (fingers.size()) {
+        case 2:
+            return Update(fingers[0].track, fingers[1].track);
+         case 3: 
+            return Update(fingers[0].track, fingers[1].track, fingers[2].track);
+         // Gesture stopped
+         default: {
+            Reset();
+            Result result;
+            result.fingers = fingers.size();
+            return result;
+         }
+
+    }
+}
+
+
+
 GestureMatcher::Result GestureMatcher::Update(const Points& a) {
     const Points* fingers[] = {&a};
     return UpdateFingers(fingers, 1);

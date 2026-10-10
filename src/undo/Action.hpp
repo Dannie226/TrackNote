@@ -56,13 +56,15 @@ struct GroupData {
 };
 
 struct Action {
-    Action() : item_id(0), data(std::monostate{}) {}
+    Action() : itemId(0), data(std::monostate{}) {}
+    Action(uint64_t itemId, ActionData data)
+        : itemId(itemId), data(std::move(data)) {}
     Action(const Action& other) = delete;
     Action(Action&& other) = default;
 
     Action& operator=(const Action& other) = delete;
     Action& operator=(Action&& other) = default;
 
-    uint64_t item_id;
+    uint64_t itemId;
     ActionData data;
 };

@@ -152,6 +152,28 @@ static void DrawSidebar(App& app) {
         query.folderId.clear();
     }
     DrawFolderTree(app, "");
+
+    // The user chooses where to look for notes
+    ImGui::Separator();
+    ImGui::TextDisabled("Notes folder");
+    LibraryUi& ui = app.libraryUi;
+    ImGui::SetNextItemWidth(-1.0f);
+    bool enter = ImGui::InputTextWithHint(
+        "##folder", "/path/to/notes", ui.notesFolder, sizeof(ui.notesFolder),
+        ImGuiInputTextFlags_EnterReturnsTrue);
+    if (ImGui::Button("Open") || enter) {
+        app.UseNotesFolder(ui.notesFolder);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Sample notes")) {
+        app.UseSampleNotes();
+    }
+    if (!ui.notesFolderError.empty()) {
+        ImGui::PushTextWrapPos();
+        ImGui::TextColored(ImVec4(0.8f, 0.2f, 0.2f, 1.0f), "%s",
+                           ui.notesFolderError.c_str());
+        ImGui::PopTextWrapPos();
+    }
 }
 
 // The path to the open folder, each part clickable

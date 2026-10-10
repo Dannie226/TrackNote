@@ -8,7 +8,7 @@
 
 #include "ui/App.hpp"
 
-int main() {
+int main(int argc, char** argv) {
     if (!glfwInit()) {
         return -1;
     }
@@ -45,7 +45,8 @@ int main() {
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init(glslVersion);
 
-    App app;
+    // Optional argument: the folder to load notes from
+    App app(argc > 1 ? argv[1] : "");
 
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();

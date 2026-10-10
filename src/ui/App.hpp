@@ -14,6 +14,8 @@ struct LibraryUi {
     bool grid = true;
     char newFolderName[64] = "";
     bool newFolderError = false;
+    char notesFolder[512] = "";
+    std::string notesFolderError;
 };
 
 /*
@@ -21,7 +23,10 @@ struct LibraryUi {
  * function so screens stay independent of each other
  */
 struct App {
-    App();
+    /*
+     * An empty folder shows the sample notes
+     */
+    explicit App(const std::string& notesFolder);
 
     std::unique_ptr<NoteSource> source;
     Library library;
@@ -33,6 +38,13 @@ struct App {
     int64_t now = 0; // unix seconds, refreshed every frame
 
     void OpenNote(const std::string& id);
+
+    /*
+     * Returns false and keeps the current notes if the folder
+     * doesn't exist
+     */
+    bool UseNotesFolder(const std::string& path);
+    void UseSampleNotes();
 
     /*
      * Draws the whole window for this frame

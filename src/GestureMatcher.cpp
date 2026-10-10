@@ -1,26 +1,28 @@
 #include "./GestureMatcher.hpp"
 #include <algorithm>
-#include <array>
 #include <cmath>
 
 namespace {
 
-double pi = 3.14159265358979323846;
+constexpr double pi = 3.14159265358979323846;
+constexpr double eps = 1e-9;
 
 using Points = GestureMatcher::Points;
-using Fingers = Points**
+using Sample = GestureMatcher::Sample;
+using Fingers = const Points* const*;
 
+// Wraps an angle into [-pi, pi]
 double NormalizeAngle(double a) {
     a = std::fmod(a, 2.0 * pi);
     if (a > pi) {
         a -= 2.0 * pi;
-    } else {
+    } else if (a < -pi) {
         a += 2.0 * pi;
     }
     return a;
 }
 
-Vector2 Centroid(Points& points) {
+Vector2 Centroid(const std::vector<Vector2>& points) {
     Vector2 sum;
     for (const Vector2& p : points) {
         sum += p;
@@ -28,9 +30,9 @@ Vector2 Centroid(Points& points) {
     return points.empty() ? sum : sum / (double)points.size();
 }
 
-bool AllHavePoints(Fingers& fingers, size_t count) {
+bool AllHavePoints(Fingers fingers, size_t count) {
     if (count == 0) {
-	    return false;
+        return false;
     }
     for (size_t i = 0; i < count; i++) {
         if (fingers[i]->empty()) {
@@ -41,31 +43,18 @@ bool AllHavePoints(Fingers& fingers, size_t count) {
 }
 
 /*
- * Positions of every finger at the first or last point, plus
- * their centroid and average distance from it
+ * Position of a finger at time t: its latest sample at or before t. Times
+ * before its first sample use the first sample. Nothing is interpolated,
+ * tracks are expected to have a sample for every finger at every update.
  */
-struct Snapshot {
-    Points points;
-    Vector2 center;
-    double spread = 0.0;
-};
+Vector2 PositionAt(const Points& track, double t) {
+    auto after = std::upper_bound(
+        track.begin(), track.end(), t,
+        [](double v, const Sample& s) { return v < s.time; });
 
-Snapshot TakeSnapshot(Fingers& fingers, size_t count, bool atStart) {
-    Snapshot s;
-    for (size_t i = 0; i < count; i++) {
-        s.points.push_back(atStart ? fingers[i]->front() : fingers[i]->back());
-    }
-
-    s.center = Centroid(s.points);
-
-    for (Vector2& p : s.points) {
-        s.spread += (p - s.center).Length();
-    }
-    s.spread /= (double)s.points.size();
-
-    return s;
+    return after == track.begin() ? track.front().position
+                                  : (after - 1)->position;
 }
-
 
 } // namespace
 
@@ -74,102 +63,220 @@ GestureMatcher::GestureMatcher() {}
 
 GestureMatcher::GestureMatcher(Config cfg) : config(cfg) {}
 
-GestureMatcher::Result GestureMatcher::Classify(Points& a) {
-    Points* fingers[] = {&a};
-    return ClassifyFingers(fingers, 1);
+void GestureMatcher::Reset() {
+    state = State();
 }
 
-GestureMatcher::Result GestureMatcher::Classify(Points& a,
-                                                Points& b) {
-    Points* fingers[] = {&a, &b};
-    return ClassifyFingers(fingers, 2);
+GestureMatcher::Result GestureMatcher::Update(const Points& a) {
+    const Points* fingers[] = {&a};
+    return UpdateFingers(fingers, 1);
 }
 
-GestureMatcher::Result GestureMatcher::Classify(Points& a,
-                                                Points& b,
-                                                Points& c) {
-    Points* fingers[] = {&a, &b, &c};
-    return ClassifyFingers(fingers, 3);
+GestureMatcher::Result GestureMatcher::Update(const Points& a,
+                                              const Points& b) {
+    const Points* fingers[] = {&a, &b};
+    return UpdateFingers(fingers, 2);
 }
 
-GestureMatcher::Result GestureMatcher::ClassifyFingers(
-    Points** fingers, size_t count) {
-    Result result;
+GestureMatcher::Result GestureMatcher::Update(const Points& a,
+                                              const Points& b,
+                                              const Points& c) {
+    const Points* fingers[] = {&a, &b, &c};
+    return UpdateFingers(fingers, 3);
+}
 
-    if (!AllHavePoints(fingers, count)) {
-        return result;
+/*
+ * Positions of every finger at one instant, plus
+ * their centroid and average distance from it
+ */
+GestureMatcher::Frame GestureMatcher::TakeFrame(const Points* const* fingers,
+                                                size_t count, double t) {
+    Frame f;
+    for (size_t i = 0; i < count; i++) {
+        f.points.push_back(PositionAt(*fingers[i], t));
     }
 
-    result.fingers = count;
+    f.center = Centroid(f.points);
 
-    Snapshot start = TakeSnapshot(fingers, count, true);
-    Snapshot end = TakeSnapshot(fingers, count, false);
+    for (Vector2& p : f.points) {
+        f.spread += (p - f.center).Length();
+    }
+    f.spread /= (double)f.points.size();
 
-    Vector2 delta = end.center - start.center;
-    double move = delta.Length();
+    return f;
+}
 
-    // Spread ratio is above 1 when fingers move apart
-    double ratio = 1.0;
-    double rotation = 0.0;
-
-    if (start.spread > 0 && end.spread > 0) {
-        ratio = end.spread / start.spread;
-
-        // Average angle change of each finger around the centroid.
-        double sum = 0.0;
-        size_t used = 0;
-
-        for (size_t i = 0; i < count; i++) {
-            Vector2 s = start.points[i] - start.center;
-            Vector2 e = end.points[i] - end.center;
-            // TODO: 0.25 is not mathematical, needs to be tuned
-            if (s.Length() < 0.25 * start.spread ||
-                e.Length() < 0.25 * end.spread) {
-                continue;
-            }
-
-            sum += NormalizeAngle(std::atan2(e.y, e.x) - std::atan2(s.y, s.x));
-            used++;
-        }
-
-        if (used > 0) {
-            rotation = sum / (double)used;
-        }
+/*
+ * Average angle change of each finger around the centroid between two
+ * frames. Frames are close in time so the change is always small and
+ * never aliases.
+ */
+double GestureMatcher::FrameRotation(const Frame& a, const Frame& b) {
+    if (a.spread <= eps || b.spread <= eps) {
+        return 0.0;
     }
 
-    result.translation = delta;
-    result.scale = ratio;
-    result.rotation = rotation;
+    double sum = 0.0;
+    size_t used = 0;
 
+    for (size_t i = 0; i < a.points.size(); i++) {
+        Vector2 s = a.points[i] - a.center;
+        Vector2 e = b.points[i] - b.center;
+        // TODO: 0.25 is not mathematical, needs to be tuned
+        if (s.Length() < 0.25 * a.spread || e.Length() < 0.25 * b.spread) {
+            continue;
+        }
+
+        sum += NormalizeAngle(std::atan2(e.y, e.x) - std::atan2(s.y, s.x));
+        used++;
+    }
+
+    return used > 0 ? sum / (double)used : 0.0;
+}
+
+bool GestureMatcher::TryLock() {
     // Each measurement normalized so 1.0 is the threshold to count as a gesture
-    double moveN = move / config.swipeDistance;
-    double pinchN = std::abs(std::log(ratio)) / std::log(config.pinchRatio);
-    double rotateN = std::abs(rotation) / config.rotateAngle;
+    double moveN = state.accTranslation.Length() / config.scrollDistance;
+    double pinchN = std::abs(state.accLogScale) / std::log(config.pinchRatio);
+    double rotateN = std::abs(state.accRotation) / config.rotateAngle;
 
-    if (std::max({moveN, pinchN, rotateN}) < 1.0) {
-        return result;
+    double max = std::max({moveN, pinchN, rotateN});
+    if (max < 1.0) {
+        return false;
     }
 
     // Highest gesture over the threshold is the one recognized
-    double total = moveN + pinchN + rotateN;
-    double max;
-
     if (moveN >= pinchN && moveN >= rotateN) {
-        max = moveN;
-        if (std::abs(delta.x) > std::abs(delta.y)) {
-            result.type = delta.x > 0 ? Type::SwipeRight : Type::SwipeLeft;
-        } else {
-            result.type = delta.y > 0 ? Type::SwipeUp : Type::SwipeDown;
-        }
+        state.locked = Type::Scroll;
     } else if (pinchN >= rotateN) {
-        max = pinchN;
-        result.type = ratio > 1.0 ? Type::PinchOut : Type::PinchIn;
+        state.locked = Type::Pinch;
     } else {
-        max = rotateN;
-        result.type = rotation > 0.0 ? Type::RotateCounterClockwise
-                                     : Type::RotateClockwise;
+        state.locked = Type::Rotate;
     }
 
-    result.score = max / total;
+    state.score = max / (moveN + pinchN + rotateN);
+    return true;
+}
+
+GestureMatcher::Result GestureMatcher::UpdateFingers(
+    const Points* const* fingers, size_t count) {
+    // Fingers lifted, the gesture is over
+    if (!AllHavePoints(fingers, count)) {
+        Reset();
+        return Result();
+    }
+
+    if (state.active && state.count != count) {
+        Reset();
+    }
+
+    // Only the window where every finger is down is comparable
+    double t0 = fingers[0]->front().time;
+    double t1 = fingers[0]->back().time;
+    for (size_t i = 1; i < count; i++) {
+        t0 = std::max(t0, fingers[i]->front().time);
+        t1 = std::min(t1, fingers[i]->back().time);
+    }
+
+    if (t1 < t0) {
+        Reset();
+        return Result();
+    }
+
+    // Time went backward, or there is a gap in the data: new gesture
+    if (state.active && (t1 < state.lastTime || t0 > state.lastTime)) {
+        Reset();
+    }
+
+    if (!state.active) {
+        if (count > 1 && t1 - t0 < config.minOverlap) {
+            return Result();
+        }
+        state.active = true;
+        state.count = count;
+        state.startTime = t0;
+        state.lastTime = t0;
+        state.prev = TakeFrame(fingers, count, t0);
+    }
+
+    // Change over this update
+    Vector2 dTranslation;
+    double dLogScale = 0.0;
+    double dRotation = 0.0;
+
+    // Each sample of the first finger newer than the last update is a frame
+    const Points& lead = *fingers[0];
+    auto next = std::upper_bound(
+        lead.begin(), lead.end(), state.lastTime,
+        [](double v, const Sample& s) { return v < s.time; });
+
+    double newest = state.lastTime;
+
+    for (; next != lead.end() && next->time <= t1; ++next) {
+        Frame cur = TakeFrame(fingers, count, next->time);
+        newest = next->time;
+
+        Vector2 ft = cur.center - state.prev.center;
+        double fl = 0.0;
+        if (state.prev.spread > eps && cur.spread > eps) {
+            fl = std::log(cur.spread / state.prev.spread);
+        }
+        double fr = FrameRotation(state.prev, cur);
+
+        state.accTranslation += ft;
+        state.accLogScale += fl;
+        state.accRotation += fr;
+
+        dTranslation += ft;
+        dLogScale += fl;
+        dRotation += fr;
+
+        state.prev = cur;
+
+        // On the frame it locks, report everything so far so no
+        // movement is lost to the recognition delay
+        if (state.locked == Type::None && TryLock()) {
+            dTranslation = state.accTranslation;
+            dLogScale = state.accLogScale;
+            dRotation = state.accRotation;
+        }
+    }
+
+    double dt = newest - state.lastTime;
+    state.lastTime = newest;
+
+    Result result;
+    result.type = state.locked;
+    result.fingers = count;
+    result.score = state.score;
+    result.duration = state.lastTime - state.startTime;
+    result.center = state.prev.center;
+    result.totalTranslation = state.accTranslation;
+    result.totalScale = std::exp(state.accLogScale);
+    result.totalRotation = state.accRotation;
+
+    switch (state.locked) {
+    case Type::Scroll:
+        result.translation = dTranslation;
+        if (dt > 0.0) {
+            result.velocity = dTranslation / dt;
+        }
+        break;
+    case Type::Pinch:
+        result.scale = std::exp(dLogScale);
+        if (dt > 0.0) {
+            result.scaleRate = dLogScale / dt;
+        }
+        break;
+    case Type::Rotate:
+        result.rotation = dRotation;
+        if (dt > 0.0) {
+            result.angularVelocity = dRotation / dt;
+        }
+        break;
+    case Type::None:
+        break;
+    }
+
     return result;
 }

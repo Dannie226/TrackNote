@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 
 static constexpr float kSidebarWidth = 210.0f;
 static constexpr float kCardWidth = 220.0f;
@@ -76,6 +77,32 @@ static bool StarButton(ImVec2 center, bool favorite, bool show,
     return clicked;
 }
 
+static std::string Initials(const std::string& name) {
+    std::string out;
+    for (size_t i = 0; i < name.size() && out.size() < 2; i++) {
+        if (name[i] != ' ' && (i == 0 || name[i - 1] == ' ')) {
+            out += name[i];
+        }
+    }
+    return out;
+}
+
+// A colored circle with the owner's initials. The color comes
+// from the owner id so each person keeps the same one
+static void DrawAvatar(ImDrawList* draw, ImVec2 center, float radius,
+                       const Person& owner) {
+    static const ImU32 kColors[] = {
+        IM_COL32(231, 111, 81, 255), IM_COL32(42, 157, 143, 255),
+        IM_COL32(94, 96, 206, 255), IM_COL32(233, 150, 58, 255)};
+    ImU32 color = kColors[std::hash<std::string>{}(owner.id) % 4];
+    draw->AddCircleFilled(center, radius, color);
+
+    std::string initials = Initials(owner.name);
+    ImVec2 size = ImGui::CalcTextSize(initials.c_str());
+    draw->AddText(ImVec2(center.x - size.x / 2, center.y - size.y / 2),
+                  IM_COL32_WHITE, initials.c_str());
+}
+
 static void DrawNoteCard(App& app, const NoteSummary& note) {
     ImGui::PushID(note.id.c_str());
     ImVec2 min = ImGui::GetCursorScreenPos();
@@ -100,6 +127,14 @@ static void DrawNoteCard(App& app, const NoteSummary& note) {
 
     draw->AddText(ImVec2(min.x + kPad, min.y + kPad), kMutedText,
                   JoinTags(note).c_str());
+    if (app.library.IsShared(note)) {
+        float radius = 12.0f;
+        DrawAvatar(draw, ImVec2(max.x - kPad - radius, min.y + kPad + radius),
+                   radius, note.owner);
+        draw->AddText(ImVec2(min.x + kPad, min.y + kPad + lineHeight + 4),
+                      kMutedText, ("Owner: " + note.owner.name).c_str());
+    }
+
     std::string edited = "Edited " + FormatAge(app.now - note.editedAt);
     draw->AddText(ImVec2(min.x + kPad, barTop - lineHeight - kPad), kMutedText,
                   edited.c_str());
@@ -143,7 +178,7 @@ static void DrawNoteGrid(App& app,
 
 static void DrawNoteList(App& app,
                          const std::vector<const NoteSummary*>& notes) {
-    if (!ImGui::BeginTable("notes", 4,
+    if (!ImGui::BeginTable("notes", 5,
                            ImGuiTableFlags_RowBg |
                                ImGuiTableFlags_BordersInnerH)) {
         return;
@@ -153,6 +188,7 @@ static void DrawNoteList(App& app,
     ImGui::TableSetupColumn("Title", ImGuiTableColumnFlags_WidthStretch);
     ImGui::TableSetupColumn("Tags");
     ImGui::TableSetupColumn("Edited");
+    ImGui::TableSetupColumn("Owner");
     ImGui::TableHeadersRow();
 
     for (const NoteSummary* note : notes) {
@@ -179,6 +215,9 @@ static void DrawNoteList(App& app,
         ImGui::TextUnformatted(JoinTags(*note).c_str());
         ImGui::TableNextColumn();
         ImGui::TextUnformatted(FormatAge(app.now - note->editedAt).c_str());
+        ImGui::TableNextColumn();
+        ImGui::TextUnformatted(
+            app.library.IsShared(*note) ? note->owner.name.c_str() : "Me");
         ImGui::PopID();
     }
     ImGui::EndTable();
@@ -236,6 +275,11 @@ static void DrawSidebar(App& app) {
         query.folderId.clear();
         query.sortKey = SortKey::Edited;
         query.reversed = false;
+    }
+    if (ImGui::Selectable("Shared with me",
+                          query.view == LibraryView::Shared)) {
+        query.view = LibraryView::Shared;
+        query.folderId.clear();
     }
     ImGui::Separator();
 

@@ -3,6 +3,12 @@
 static constexpr int64_t kHour = 60 * 60;
 static constexpr int64_t kDay = 24 * kHour;
 
+static const Person kAlice{"u-alice", "Alice Smith"};
+static const Person kBob{"u-bob", "Bob Jones"};
+static const Person kCarol{"u-carol", "Carol Brown"};
+
+Person MockNoteSource::GetCurrentUser() const { return kAlice; }
+
 std::vector<Folder> MockNoteSource::LoadFolders() {
     return {
         {"f-courses", "Courses", ""},
@@ -17,7 +23,7 @@ std::vector<Folder> MockNoteSource::LoadFolders() {
 
 std::vector<NoteSummary> MockNoteSource::LoadNotes() {
     // id, title, folder, tags, created, edited, opened, favorite
-    return {
+    std::vector<NoteSummary> notes = {
         {"n1", "Organic Chemistry II Synthesis", "f-chem", {"Research"},
          now - 40 * kDay, now - 2 * kHour, now - kHour, true},
         {"n2", "CS 307 - Database Schemas", "f-cs307", {"CS 307"},
@@ -43,6 +49,14 @@ std::vector<NoteSummary> MockNoteSource::LoadNotes() {
         {"n12", "Trackpad Research Log", "", {"Research"}, now - 5 * kDay,
          now - 4 * kDay, now - 4 * kDay},
     };
+
+    for (NoteSummary& note : notes) {
+        note.owner = kAlice;
+    }
+    notes[1].owner = kBob;
+    notes[7].owner = kCarol;
+    notes[9].owner = kBob;
+    return notes;
 }
 
 Folder MockNoteSource::CreateFolder(const std::string& name,
@@ -57,5 +71,6 @@ NoteSummary MockNoteSource::CreateNote(const std::string& folderId,
     note.title = "Untitled Note";
     note.folderId = folderId;
     note.createdAt = note.editedAt = note.openedAt = now;
+    note.owner = GetCurrentUser();
     return note;
 }

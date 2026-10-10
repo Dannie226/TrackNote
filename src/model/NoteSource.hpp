@@ -14,6 +14,12 @@ class NoteSource {
   public:
     virtual ~NoteSource() = default;
 
+    /*
+     * Whoever is using the app. Notes owned by anyone else are
+     * shared with them
+     */
+    virtual Person GetCurrentUser() const = 0;
+
     virtual std::vector<Folder> LoadFolders() = 0;
     virtual std::vector<NoteSummary> LoadNotes() = 0;
 
@@ -39,6 +45,7 @@ class MockNoteSource : public NoteSource {
   public:
     explicit MockNoteSource(int64_t now) : now(now) {}
 
+    Person GetCurrentUser() const override;
     std::vector<Folder> LoadFolders() override;
     std::vector<NoteSummary> LoadNotes() override;
     Folder CreateFolder(const std::string& name,

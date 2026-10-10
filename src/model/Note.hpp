@@ -4,6 +4,11 @@
 #include <string>
 #include <vector>
 
+struct Person {
+    std::string id;
+    std::string name;
+};
+
 /*
  * What the library shows about a note, without loading its strokes
  */
@@ -16,6 +21,7 @@ struct NoteSummary {
     int64_t editedAt = 0;
     int64_t openedAt = 0;
     bool favorite = false;
+    Person owner;
 };
 
 struct Folder {

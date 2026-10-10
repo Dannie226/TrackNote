@@ -7,7 +7,7 @@
 #include <vector>
 
 // Quick filters for the library sidebar
-enum class LibraryView : uint8_t { All, Favorites };
+enum class LibraryView : uint8_t { All, Favorites, Shared };
 
 enum class SortKey : uint8_t { Edited, Opened, Created, Name, Tag };
 
@@ -30,6 +30,13 @@ class Library {
      * The source must outlive the library
      */
     void Load(NoteSource& source);
+
+    const Person& GetCurrentUser() const { return user; }
+
+    /*
+     * True when someone else owns the note
+     */
+    bool IsShared(const NoteSummary& note) const;
 
     /*
      * Dates sort newest first, names and tags A to Z
@@ -62,10 +69,12 @@ class Library {
     void ToggleFavorite(const std::string& id);
 
   private:
+    bool InView(const NoteSummary& note, LibraryView view) const;
     bool InFolder(const std::string& folderId,
                   const std::string& ancestorId) const;
 
     NoteSource* source = nullptr;
+    Person user;
     std::vector<Folder> folders;
     std::vector<NoteSummary> notes;
 };

@@ -125,6 +125,26 @@ static void TestFavorites() {
     library.ToggleFavorite("missing"); // no crash
 }
 
+static void TestOwnership() {
+    MockNoteSource source(kNow);
+    Library library;
+    library.Load(source);
+
+    CHECK(library.GetCurrentUser().name == "Alice Smith");
+    CHECK(!library.IsShared(*library.FindNote("n1")));
+    CHECK(library.IsShared(*library.FindNote("n2")));
+    CHECK(library.FindNote("n2")->owner.name == "Bob Jones");
+
+    LibraryQuery query;
+    query.view = LibraryView::Shared;
+    CHECK(library.Query(query).size() == 3);
+
+    // New notes belong to the current user
+    std::string id = library.CreateNote("", kNow);
+    CHECK(!library.IsShared(*library.FindNote(id)));
+    CHECK(library.Query(query).size() == 3);
+}
+
 int main() {
     TestFolderShowsSubfolders();
     TestBreadcrumbPath();
@@ -132,5 +152,6 @@ int main() {
     TestSortKeys();
     TestCreateFolderAndNote();
     TestFavorites();
+    TestOwnership();
     return CheckResult("LibraryTests");
 }

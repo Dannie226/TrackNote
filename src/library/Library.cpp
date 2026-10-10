@@ -38,20 +38,27 @@ static bool MatchesSearch(const NoteSummary& note, const std::string& search) {
     return false;
 }
 
-static bool InView(const NoteSummary& note, LibraryView view) {
+void Library::Load(NoteSource& source) {
+    this->source = &source;
+    user = source.GetCurrentUser();
+    folders = source.LoadFolders();
+    notes = source.LoadNotes();
+}
+
+bool Library::IsShared(const NoteSummary& note) const {
+    return note.owner.id != user.id;
+}
+
+bool Library::InView(const NoteSummary& note, LibraryView view) const {
     switch (view) {
     case LibraryView::All:
         return true;
     case LibraryView::Favorites:
         return note.favorite;
+    case LibraryView::Shared:
+        return IsShared(note);
     }
     return true;
-}
-
-void Library::Load(NoteSource& source) {
-    this->source = &source;
-    folders = source.LoadFolders();
-    notes = source.LoadNotes();
 }
 
 bool Library::InFolder(const std::string& folderId,

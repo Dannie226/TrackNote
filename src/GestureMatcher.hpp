@@ -33,6 +33,12 @@ class GestureMatcher {
 
     using Points = std::vector<Sample>;
 
+    struct Touch {
+        int slot = 0;
+        int id = 0;
+        Vector2 position;
+    }
+
     enum class Type {
         // Nothing recognized yet, or no fingers down
         None,
@@ -94,6 +100,13 @@ class GestureMatcher {
     GestureMatcher();
     explicit GestureMatcher(Config config);
 
+
+    /*
+     * Gives platform independent data to the GestureMatcher
+     * Feeds one poll from the trackpad and returns the current gesture.
+     */
+    Result Feed(double time, const std::vector<Touch>& touches);
+
     /*
      * Feeds the latest tracks. Returns Type::None until a gesture locks,
      * then the type and what changed since the last call.
@@ -101,6 +114,12 @@ class GestureMatcher {
     Result Update(const Points& a);
     Result Update(const Points& a, const Points& b);
     Result Update(const Points& a, const Points& b, const Points& c);
+
+    // Reset current gesture and the fingers 
+    void Clear();
+
+    // Fingers currently down
+    size_t FingerCount() const;
 
     // Forgets the current gesture
     void Reset();
@@ -111,6 +130,14 @@ class GestureMatcher {
         Vector2 center;
         double spread = 0.0;
     };
+
+    // Fingers given to Feed()
+    struct Finger {
+        int slot;
+        int id;
+        Vector2 position;
+        Points track;
+    }
 
     struct State {
         bool active = false;
@@ -134,7 +161,10 @@ class GestureMatcher {
     static Frame TakeFrame(const Points* const* fingers, size_t count,
                            double t);
     static double FrameRotation(const Frame& a, const Frame& b);
-
+    
+    static constexpr size_t maxSamples = 256;
+    // In touch order for Feed()
+    std::vector<Finger> fingers;
     Config config;
     State state;
 };

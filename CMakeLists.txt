@@ -31,11 +31,13 @@ target_link_libraries(TrackNote PRIVATE
         tracknote_library
 )
 
-# Plain C++ tool logic (story 9), kept out of the app target so tests
+# Plain C++ tool logic, kept out of the app target so tests
 # can link it without a window
 add_library(tracknote_tools STATIC
     src/math/Color.cpp
     src/tools/ColorOptions.cpp
+    src/tools/Tool.cpp
+    src/editor/Canvas.cpp
 )
 
 target_include_directories(tracknote_tools PUBLIC src)
@@ -45,6 +47,10 @@ enable_testing()
 add_executable(ColorOptionsTests tests/ColorOptionsTests.cpp)
 target_link_libraries(ColorOptionsTests PRIVATE tracknote_tools)
 add_test(NAME ColorOptionsTests COMMAND ColorOptionsTests)
+
+add_executable(ToolTests tests/ToolTests.cpp)
+target_link_libraries(ToolTests PRIVATE tracknote_tools)
+add_test(NAME ToolTests COMMAND ToolTests)
 
 # Notes, folders, and library queries. No UI code
 add_library(tracknote_library STATIC

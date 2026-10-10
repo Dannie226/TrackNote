@@ -29,6 +29,7 @@ target_link_libraries(TrackNote PRIVATE
         imgui
         glad
         tracknote_library
+        tracknote_tools
 )
 
 # Plain C++ tool logic, kept out of the app target so tests

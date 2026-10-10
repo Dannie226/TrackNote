@@ -1,8 +1,10 @@
 #pragma once
 
+#include "editor/Canvas.hpp"
 #include "library/Library.hpp"
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 
@@ -16,6 +18,14 @@ struct LibraryUi {
     bool newFolderError = false;
     char notesFolder[512] = "";
     std::string notesFolderError;
+};
+
+// What the editor toolbar controls
+struct EditorUi {
+    Tool tool = Tool::Pen;
+    Color color = Color(0x1F2937);
+    float width = 4.0f;
+    std::map<std::string, Canvas> canvases; // by note id, kept until exit
 };
 
 /*
@@ -34,6 +44,7 @@ struct App {
     Screen screen = Screen::Library;
     std::string openNoteId;
     LibraryUi libraryUi;
+    EditorUi editorUi;
 
     int64_t now = 0; // unix seconds, refreshed every frame
 

@@ -2,6 +2,8 @@
 
 #include "imgui.h"
 
+#include <algorithm>
+
 static ImU32 ToImColor(Color color, uint8_t alpha) {
     return IM_COL32(color.r, color.g, color.b, alpha);
 }
@@ -100,6 +102,17 @@ static void DrawColorPopup(EditorUi& ui) {
     ImGui::EndPopup();
 }
 
+static void EditColor(const char* label, Color& color) {
+    float rgba[4] = {color.GetFloatR(), color.GetFloatG(), color.GetFloatB(),
+                     color.GetFloatA()};
+    if (ImGui::ColorEdit4(label, rgba, ImGuiColorEditFlags_AlphaBar)) {
+        color = Color(static_cast<uint8_t>(rgba[0] * 255 + 0.5f),
+                      static_cast<uint8_t>(rgba[1] * 255 + 0.5f),
+                      static_cast<uint8_t>(rgba[2] * 255 + 0.5f),
+                      static_cast<uint8_t>(rgba[3] * 255 + 0.5f));
+    }
+}
+
 static void DrawColorButtons(EditorUi& ui) {
     static const Color kPalette[] = {
         Color(0x1F2937), Color(0x2563EB), Color(0xDC2626),
@@ -140,9 +153,19 @@ static void DrawStroke(ImDrawList* draw, ImVec2 origin, const Stroke& stroke) {
         for (const InkPoint& p : ink) {
             points.push_back(at(p));
         }
-        draw->AddPolyline(points.data(), static_cast<int>(points.size()),
-                          ToImColor(stroke.color, ink[0].alpha),
-                          ImDrawFlags_Closed, ink[0].width);
+        const ShapeParams& shape = *stroke.shape;
+        // Fill first so the border sits on top
+        if (shape.filled) {
+            draw->AddConcavePolyFilled(points.data(),
+                                       static_cast<int>(points.size()),
+                                       ToImColor(shape.fillColor,
+                                                 shape.fillColor.a));
+        }
+        if (shape.borderWidth > 0.0f) {
+            draw->AddPolyline(points.data(), static_cast<int>(points.size()),
+                              ToImColor(stroke.color, ink[0].alpha),
+                              ImDrawFlags_Closed, ink[0].width);
+        }
     } else if (ink.size() == 1) {
         draw->AddCircleFilled(at(ink[0]), ink[0].width / 2,
                               ToImColor(stroke.color, ink[0].alpha));
@@ -271,6 +294,18 @@ static void DrawShapeWindow(EditorUi& ui, Canvas& canvas) {
     } else if (shape.kind == ShapeKind::Star) {
         ImGui::SliderInt("Points", &shape.points, 3, 12);
         ImGui::SliderFloat("Inner", &shape.innerRatio, 0.1f, 0.95f, "%.2f");
+    }
+
+    ImGui::Separator();
+    EditColor("Border", shape.borderColor);
+    // No border is only allowed with a fill or the shape is invisible
+    float minBorder = shape.filled ? 0.0f : 1.0f;
+    shape.borderWidth = std::max(shape.borderWidth, minBorder);
+    ImGui::SliderFloat("Thickness", &shape.borderWidth, minBorder, 30.0f,
+                       "%.0f px");
+    ImGui::Checkbox("Fill", &shape.filled);
+    if (shape.filled) {
+        EditColor("Fill color", shape.fillColor);
     }
 
     if (ImGui::Button("Add shape")) {

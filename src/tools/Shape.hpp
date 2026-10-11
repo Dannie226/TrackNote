@@ -38,6 +38,11 @@ struct ShapeParams {
     float rotation = 0.0f;   // degrees, clockwise
     int points = 5;          // polygon sides or star points
     float innerRatio = 0.5f; // star inner radius as a part of the outer
+
+    Color borderColor = Color(0, 0, 0);
+    float borderWidth = 2.0f; // 0 leaves only the fill
+    bool filled = false;
+    Color fillColor = Color(0xBFDBFE);
 };
 
 /*

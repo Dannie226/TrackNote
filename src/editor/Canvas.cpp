@@ -27,12 +27,10 @@ void Canvas::AddPoint(InputPoint point) {
 }
 
 void Canvas::EndStroke() { drawing = false; }
-static const Color kShapeColor(0, 0, 0);
-constexpr float kShapeWidth = 2.0f;
 constexpr float kMinShapeSize = 3.0f;
 
 static Stroke MakeShapeStroke(const ShapeParams& params) {
-    Stroke stroke{Tool::Pen, kShapeColor, kShapeWidth,
+    Stroke stroke{Tool::Pen, params.borderColor, params.borderWidth,
                   ShapeOutline(params), {}, params};
     stroke.ink =
         ShapeStroke(stroke.tool, stroke.color, stroke.width, stroke.input);
@@ -81,8 +79,25 @@ static float DistanceToSegment(InputPoint p, const InkPoint& a,
     return std::hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
 }
 
+static bool Inside(const std::vector<InkPoint>& outline, InputPoint p) {
+    bool inside = false;
+    for (size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++) {
+        const InkPoint& a = outline[i];
+        const InkPoint& b = outline[j];
+        if ((a.y > p.y) != (b.y > p.y) &&
+            p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) {
+            inside = !inside;
+        }
+    }
+    return inside;
+}
+
 static bool Touches(const Stroke& stroke, InputPoint point, float radius) {
     const std::vector<InkPoint>& ink = stroke.ink;
+    // lets filled shape be erased from anywhere inside it
+    if (stroke.shape && stroke.shape->filled && Inside(ink, point)) {
+        return true;
+    }
     for (size_t i = 0; i < ink.size(); i++) {
         const InkPoint& next = stroke.shape
                                    ? ink[(i + 1) % ink.size()]

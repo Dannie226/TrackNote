@@ -6,23 +6,32 @@ static ImU32 ToImColor(Color color, uint8_t alpha) {
     return IM_COL32(color.r, color.g, color.b, alpha);
 }
 
-// One button per tool, the active one highlighted
+// Returns true when clicked. The active tool is highlighted
+static bool ToolButton(const char* label, bool active) {
+    if (active) {
+        ImGui::PushStyleColor(ImGuiCol_Button,
+                              ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+    }
+    bool clicked = ImGui::Button(label);
+    if (active) {
+        ImGui::PopStyleColor();
+    }
+    ImGui::SameLine();
+    return clicked;
+}
+
+// One button per tool, then one that opens the shapes popout
 static void DrawToolButtons(EditorUi& ui) {
     for (int i = 0; i < kToolCount; i++) {
         Tool tool = static_cast<Tool>(i);
-        bool active = ui.tool == tool;
-        if (active) {
-            ImGui::PushStyleColor(ImGuiCol_Button,
-                                  ImGui::GetStyleColorVec4(
-                                      ImGuiCol_ButtonActive));
-        }
-        if (ImGui::Button(ToolName(tool))) {
+        if (ToolButton(ToolName(tool), !ui.shapeTool && ui.tool == tool)) {
             ui.tool = tool;
+            ui.shapeTool = false;
         }
-        if (active) {
-            ImGui::PopStyleColor();
-        }
-        ImGui::SameLine();
+    }
+    if (ToolButton("Shapes", ui.shapeTool)) {
+        ui.shapeTool = true;
+        ui.showShapes = true;
     }
 
     ImGui::SetNextItemWidth(140.0f);
@@ -126,7 +135,15 @@ static void DrawStroke(ImDrawList* draw, ImVec2 origin, const Stroke& stroke) {
         return ImVec2(origin.x + p.x, origin.y + p.y);
     };
 
-    if (ink.size() == 1) {
+    if (stroke.shape) {
+        std::vector<ImVec2> points;
+        for (const InkPoint& p : ink) {
+            points.push_back(at(p));
+        }
+        draw->AddPolyline(points.data(), static_cast<int>(points.size()),
+                          ToImColor(stroke.color, ink[0].alpha),
+                          ImDrawFlags_Closed, ink[0].width);
+    } else if (ink.size() == 1) {
         draw->AddCircleFilled(at(ink[0]), ink[0].width / 2,
                               ToImColor(stroke.color, ink[0].alpha));
     } else if (style.speedWidth || style.taper) {
@@ -178,7 +195,13 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas) {
     float eraserRadius = ui.width * 2;
 
     if (ImGui::IsItemActive()) {
-        if (ui.tool == Tool::Eraser) {
+        if (ui.shapeTool) {
+            if (!canvas.IsShaping()) {
+                canvas.BeginShape(ui.shape, point);
+            } else {
+                canvas.DragShape(point);
+            }
+        } else if (ui.tool == Tool::Eraser) {
             canvas.EraseAt(point, eraserRadius);
         } else if (!canvas.IsDrawing()) {
             canvas.BeginStroke(ui.tool, ui.color, ui.width, point);
@@ -188,6 +211,8 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas) {
         }
     } else if (canvas.IsDrawing()) {
         canvas.EndStroke();
+    } else if (canvas.IsShaping()) {
+        canvas.EndShape();
     }
 
     ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -203,10 +228,56 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas) {
         }
     }
 
-    if (ui.tool == Tool::Eraser && ImGui::IsItemHovered()) {
+    if (!ui.shapeTool && ui.tool == Tool::Eraser && ImGui::IsItemHovered()) {
         draw->AddCircle(mouse, eraserRadius, IM_COL32(120, 120, 120, 255));
     }
     draw->PopClipRect();
+}
+
+// currently barebones ui, param shapes still works but needs the move/resizing feature to be useful
+static void DrawShapeWindow(EditorUi& ui, Canvas& canvas) {
+    if (!ui.showShapes) {
+        return;
+    }
+    ImGui::SetNextWindowSize(ImVec2(260, 0), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Shapes", &ui.showShapes)) {
+        ImGui::End();
+        return;
+    }
+
+    ShapeParams& shape = ui.shape;
+    int kind = static_cast<int>(shape.kind);
+    for (int i = 0; i < kShapeKindCount; i++) {
+        if (i % 2 == 1) {
+            ImGui::SameLine(120.0f);
+        }
+        ImGui::RadioButton(ShapeName(static_cast<ShapeKind>(i)), &kind, i);
+    }
+    shape.kind = static_cast<ShapeKind>(kind);
+
+    ImGui::Separator();
+    ImGui::DragFloat("X", &shape.x, 1.0f);
+    ImGui::DragFloat("Y", &shape.y, 1.0f);
+    if (LocksAspect(shape.kind)) {
+        ImGui::DragFloat("Size", &shape.width, 1.0f, 1.0f, 5000.0f);
+    } else {
+        ImGui::DragFloat("Width", &shape.width, 1.0f, 1.0f, 5000.0f);
+        ImGui::DragFloat("Height", &shape.height, 1.0f, 1.0f, 5000.0f);
+    }
+    ImGui::DragFloat("Rotation", &shape.rotation, 1.0f, -360.0f, 360.0f,
+                     "%.0f deg");
+    if (shape.kind == ShapeKind::Polygon) {
+        ImGui::SliderInt("Sides", &shape.points, 3, 12);
+    } else if (shape.kind == ShapeKind::Star) {
+        ImGui::SliderInt("Points", &shape.points, 3, 12);
+        ImGui::SliderFloat("Inner", &shape.innerRatio, 0.1f, 0.95f, "%.2f");
+    }
+
+    if (ImGui::Button("Add shape")) {
+        canvas.AddShape(shape);
+    }
+    ImGui::TextDisabled("Or drag on the canvas with Shapes on");
+    ImGui::End();
 }
 
 void DrawEditorScreen(App& app) {
@@ -225,5 +296,7 @@ void DrawEditorScreen(App& app) {
 
     // TODO: load and render strokes through StrokeDrawer and save them
     // in the note file
-    DrawCanvas(ui, ui.canvases[note->id]);
+    Canvas& canvas = ui.canvases[note->id];
+    DrawCanvas(ui, canvas);
+    DrawShapeWindow(ui, canvas);
 }

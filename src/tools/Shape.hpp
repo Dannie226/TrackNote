@@ -1,0 +1,55 @@
+#pragma once
+
+#include "tools/Tool.hpp"
+
+#include <cstdint>
+#include <vector>
+
+enum class ShapeKind : uint8_t {
+    Rectangle,
+    Square,
+    Ellipse,
+    Circle,
+    Triangle,
+    Polygon,
+    Star
+};
+
+constexpr int kShapeKindCount = 7;
+
+const char* ShapeName(ShapeKind kind);
+
+/*
+ * Squares and circles keep their width and height equal
+ */
+bool LocksAspect(ShapeKind kind);
+
+/*
+ * Everything needed to rebuild a shape. Position is the center of the
+ * shape in canvas coordinates, and the shape is stretched to fill
+ * width by height before it is rotated
+ */
+struct ShapeParams {
+    ShapeKind kind = ShapeKind::Rectangle;
+    float x = 0.0f;
+    float y = 0.0f;
+    float width = 100.0f;
+    float height = 100.0f;
+    float rotation = 0.0f;   // degrees, clockwise
+    int points = 5;          // polygon sides or star points
+    float innerRatio = 0.5f; // star inner radius as a part of the outer
+};
+
+/*
+ * Corners of the shape in order, as a closed outline. The last point
+ * joins back to the first
+ */
+std::vector<InputPoint> ShapeOutline(const ShapeParams& params);
+
+/*
+ * Takes the kind and settings from base and fits the shape to the box
+ * dragged from start to end. Squares and circles use the longer side
+ * and grow in the direction of the drag
+ */
+ShapeParams ShapeFromDrag(const ShapeParams& base, InputPoint start,
+                          InputPoint end);

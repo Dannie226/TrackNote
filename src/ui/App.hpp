@@ -26,6 +26,9 @@ struct EditorUi {
     Tool tool = Tool::Pen;
     Color color = Color(0x1F2937);
     float width = 4.0f;
+    bool shapeTool = false;
+    bool showShapes = false;
+    ShapeParams shape = {ShapeKind::Rectangle, 200.0f, 200.0f};
     RecentColors recentColors;
     std::map<std::string, Canvas> canvases; // by note id, kept until exit
 };

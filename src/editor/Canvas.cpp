@@ -27,6 +27,47 @@ void Canvas::AddPoint(InputPoint point) {
 }
 
 void Canvas::EndStroke() { drawing = false; }
+static const Color kShapeColor(0, 0, 0);
+constexpr float kShapeWidth = 2.0f;
+constexpr float kMinShapeSize = 3.0f;
+
+static Stroke MakeShapeStroke(const ShapeParams& params) {
+    Stroke stroke{Tool::Pen, kShapeColor, kShapeWidth,
+                  ShapeOutline(params), {}, params};
+    stroke.ink =
+        ShapeStroke(stroke.tool, stroke.color, stroke.width, stroke.input);
+    return stroke;
+}
+
+void Canvas::AddShape(const ShapeParams& params) {
+    strokes.push_back(MakeShapeStroke(params));
+}
+
+void Canvas::BeginShape(const ShapeParams& base, InputPoint start) {
+    shapeBase = base;
+    shapeStart = start;
+    strokes.push_back(MakeShapeStroke(ShapeFromDrag(base, start, start)));
+    shaping = true;
+}
+
+void Canvas::DragShape(InputPoint point) {
+    if (!shaping) {
+        return;
+    }
+    strokes.back() = MakeShapeStroke(ShapeFromDrag(shapeBase, shapeStart, point));
+}
+
+void Canvas::EndShape() {
+    if (!shaping) {
+        return;
+    }
+    shaping = false;
+
+    const ShapeParams& params = *strokes.back().shape;
+    if (std::max(params.width, params.height) < kMinShapeSize) {
+        strokes.pop_back();
+    }
+}
 
 static float DistanceToSegment(InputPoint p, const InkPoint& a,
                                const InkPoint& b) {
@@ -43,7 +84,9 @@ static float DistanceToSegment(InputPoint p, const InkPoint& a,
 static bool Touches(const Stroke& stroke, InputPoint point, float radius) {
     const std::vector<InkPoint>& ink = stroke.ink;
     for (size_t i = 0; i < ink.size(); i++) {
-        const InkPoint& next = ink[std::min(i + 1, ink.size() - 1)];
+        const InkPoint& next = stroke.shape
+                                   ? ink[(i + 1) % ink.size()]
+                                   : ink[std::min(i + 1, ink.size() - 1)];
         if (DistanceToSegment(point, ink[i], next) <=
             radius + ink[i].width / 2) {
             return true;

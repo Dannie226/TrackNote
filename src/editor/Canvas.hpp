@@ -1,7 +1,9 @@
 #pragma once
 
+#include "tools/Shape.hpp"
 #include "tools/Tool.hpp"
 
+#include <optional>
 #include <vector>
 
 struct Stroke {
@@ -10,6 +12,7 @@ struct Stroke {
     float width;
     std::vector<InputPoint> input;
     std::vector<InkPoint> ink;
+    std::optional<ShapeParams> shape;
 };
 
 /*
@@ -22,6 +25,12 @@ class Canvas {
     void AddPoint(InputPoint point);
     void EndStroke();
     bool IsDrawing() const { return drawing; }
+    
+    void AddShape(const ShapeParams& params);
+    void BeginShape(const ShapeParams& base, InputPoint start);
+    void DragShape(InputPoint point);
+    void EndShape();
+    bool IsShaping() const { return shaping; }
 
     /*
      * Removes every stroke that passes within radius of the point
@@ -34,4 +43,8 @@ class Canvas {
   private:
     std::vector<Stroke> strokes;
     bool drawing = false;
+
+    bool shaping = false;
+    ShapeParams shapeBase;
+    InputPoint shapeStart{};
 };

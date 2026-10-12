@@ -1,0 +1,83 @@
+cmake_minimum_required(VERSION 3.20)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+project(TrackNote)
+
+add_subdirectory(libraries/glfw)
+add_subdirectory(libraries/imgui)
+add_subdirectory(libraries/glad)
+
+add_executable(TrackNote
+    src/main.cpp
+    src/ui/App.cpp
+    src/ui/LibraryScreen.cpp
+    src/ui/EditorScreen.cpp
+    src/ui/ExportMenu.cpp
+
+    src/input/InputManager.cpp
+    src/input/InputManager.h
+
+    src/ui/ScreenCapture.cpp
+
+    src/files/export/ExportController.cpp
+    src/files/export/ExportPath.cpp
+    src/files/export/PdfExport.cpp
+)
+
+target_include_directories(TrackNote PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/glfw/deps
+    $<TARGET_PROPERTY:glfw,INTERFACE_INCLUDE_DIRECTORIES>
+    $<TARGET_PROPERTY:glad,INTERFACE_INCLUDE_DIRECTORIES>
+    $<TARGET_PROPERTY:imgui,INTERFACE_INCLUDE_DIRECTORIES>
+)
+
+target_link_libraries(TrackNote PRIVATE
+        glfw
+        imgui
+        glad
+        tracknote_library
+        tracknote_tools
+)
+
+# Plain C++ tool logic, kept out of the app target so tests
+# can link it without a window
+add_library(tracknote_tools STATIC
+    src/math/Color.cpp
+    src/tools/ColorOptions.cpp
+    src/tools/Tool.cpp
+    src/tools/Shape.cpp
+    src/editor/Canvas.cpp
+)
+
+target_include_directories(tracknote_tools PUBLIC src)
+
+enable_testing()
+
+add_executable(ColorOptionsTests tests/ColorOptionsTests.cpp)
+target_link_libraries(ColorOptionsTests PRIVATE tracknote_tools)
+add_test(NAME ColorOptionsTests COMMAND ColorOptionsTests)
+
+add_executable(ToolTests tests/ToolTests.cpp)
+target_link_libraries(ToolTests PRIVATE tracknote_tools)
+add_test(NAME ToolTests COMMAND ToolTests)
+# Notes, folders, and library queries. No UI code
+add_library(tracknote_library STATIC
+    src/model/MockNoteSource.cpp
+    src/model/DiskNoteSource.cpp
+    src/library/Library.cpp
+)
+
+target_include_directories(tracknote_library PUBLIC src)
+
+add_executable(LibraryTests tests/LibraryTests.cpp)
+target_link_libraries(LibraryTests PRIVATE tracknote_library)
+add_test(NAME LibraryTests COMMAND LibraryTests)
+
+add_executable(DiskNoteSourceTests tests/DiskNoteSourceTests.cpp)
+target_link_libraries(DiskNoteSourceTests PRIVATE tracknote_library)
+add_test(NAME DiskNoteSourceTests COMMAND DiskNoteSourceTests)
+
+if (CMAKE_SYSTEM_NAME STREQUAL Linux)
+    add_subdirectory(src/linux_trackpad_poll)
+endif()

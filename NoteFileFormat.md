@@ -85,8 +85,12 @@ An action is stored as the following:<br>
 2) A 64-bit index detailing which child is the active child in the tree. If the
 active index is equal to the number of children, that means tree traversal for
 returning to the saved state can be stopped.
-3) A length detailing the number of children this node has
-4) A list of the offsets at which you can find the information for the child
+3) A 64-bit index detailing which child is the child to be redone to. This is
+saved so if an undo or redo happens, that can be recovered
+4) A 64-bit number detailing the item this action applies to. This is done so
+that if a thing gets created, it can be moved and resized using the same id.
+5) A length detailing the number of children this node has
+6) A list of the offsets at which you can find the information for the child
 actions
 
 Notes:
@@ -96,7 +100,14 @@ Notes:
 #### Actions
 
 Actions are stored in the tree using a 16-bit unsigned integer
-detailing the type of action it is.
+detailing the type of action it is and have a 64-bit id associated
+with them. When doing a creation action, you should get a new id,
+and set that with the action when inserting it into the undo tree.
+From then on, you can associate movements, resizing, deletion, etc.
+with that item id.<br>
+The action is stored as the action number then the item id. These
+are not explicitly laid out in the following sections, except to
+detail what the action number is.
 
 ##### Stroke Drawing
 

@@ -6,7 +6,9 @@ File Format General Info
 1) All numbers are stored in Little Endian byte order
 2) Unless otherwise stated, all offsets are offsets within it's
 segment's data buffer.
-3) Magic numbers are all stored as 32-bit unsigned integers
+3) Magic numbers are all stored as 32-bit unsigned integers (In little endian,
+meaning that if you look at the file in a text editor, you will see NKRT at the
+beginning of the file)
 4) All offsets and lengths are 64-bit unsigned integers
 5) Unless otherwise stated, offsets and lengths detail numbers of bytes
 6) double means an IEEE 754 double precision floating point number

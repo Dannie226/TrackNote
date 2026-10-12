@@ -32,9 +32,9 @@ otherwise.
 This segment has a magic number of 0x54524B44 (TRKD), and details
 offsets for where you can find the relevant other segments in the
 file. For this segment, all offsets are offsets within the file
-itself, not within it's data buffer. This segment is also guaranteed
-to be immediately after the magic of the file, with no padding in
-the middle.<br>
+itself, not within this segments data buffer. This segment is also
+guaranteed to be immediately after the magic of the file, with no
+padding between the file magic, and the directory segment header<br>
 
 This stores an array of the following data:
 1) The magic number of the segment this entry points to
@@ -51,7 +51,7 @@ hold an entry for itself).
 
 ### Metadata Segment
 
-This segment has a magic number of 0x54524b4d (TRKM), and just
+This segment has a magic number of 0x54524B4D (TRKM), and just
 holds a buffer of data that can be anything. The format here doesn't
 state any specific format for the metadata, it can be application specific.
 It is recommended that if you do store application specific metadata in the

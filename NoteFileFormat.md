@@ -14,6 +14,10 @@ beginning of the file)
 6) double means an IEEE 754 double precision floating point number
 7) If a length is not explicitly denoted, that means it isn't stored
 
+Note: If a segment says it holds only an array, it is not required to give the
+length of the array because you can loop until you have read the full data
+segment, and so all the segments that store only an array do not do this.
+
 ## Magic
 As with most binary file formats, this file has a magic
 number right at the start that is 0x54524B4E (TRKN).

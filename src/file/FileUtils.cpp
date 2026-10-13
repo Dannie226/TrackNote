@@ -1,91 +1,114 @@
 #include "./FileUtils.hpp"
 #include <cstring>
+#include <fstream>
 
-void write_u8(std::ostream &f, uint8_t v) {
-  f.write(reinterpret_cast<char *>(&v), 1);
+void write_u8(std::ostream& f, uint8_t v) {
+    f.write(reinterpret_cast<char*>(&v), 1);
 }
 
-void write_u16(std::ostream &f, uint8_t v) {
-  uint8_t buf[2] = {0};
+void write_u16(std::ostream& f, uint8_t v) {
+    uint8_t buf[2] = {0};
 
-  buf[0] = ((v >> 0x00) & 0xFF);
-  buf[1] = ((v >> 0x08) & 0xFF);
+    buf[0] = ((v >> 0x00) & 0xFF);
+    buf[1] = ((v >> 0x08) & 0xFF);
 
-  f.write(reinterpret_cast<char *>(buf), 2);
+    f.write(reinterpret_cast<char*>(buf), 2);
 }
 
-void write_u32(std::ostream &f, uint32_t v) {
-  uint8_t buf[4] = {0};
-  buf[0] = ((v >> 0x00) & 0xFF);
-  buf[1] = ((v >> 0x08) & 0xFF);
-  buf[2] = ((v >> 0x10) & 0xFF);
-  buf[3] = ((v >> 0x18) & 0xFF);
+void write_u32(std::ostream& f, uint32_t v) {
+    uint8_t buf[4] = {0};
+    buf[0] = ((v >> 0x00) & 0xFF);
+    buf[1] = ((v >> 0x08) & 0xFF);
+    buf[2] = ((v >> 0x10) & 0xFF);
+    buf[3] = ((v >> 0x18) & 0xFF);
 
-  f.write(reinterpret_cast<char *>(buf), 4);
+    f.write(reinterpret_cast<char*>(buf), 4);
 }
 
-void write_u64(std::ostream &f, uint64_t v) {
-  uint8_t buf[8] = {0};
-  buf[0] = ((v >> 0x00) & 0xFF);
-  buf[1] = ((v >> 0x08) & 0xFF);
-  buf[2] = ((v >> 0x10) & 0xFF);
-  buf[3] = ((v >> 0x18) & 0xFF);
-  buf[4] = ((v >> 0x20) & 0xFF);
-  buf[5] = ((v >> 0x28) & 0xFF);
-  buf[6] = ((v >> 0x30) & 0xFF);
-  buf[7] = ((v >> 0x38) & 0xFF);
+void write_u64(std::ostream& f, uint64_t v) {
+    uint8_t buf[8] = {0};
+    buf[0] = ((v >> 0x00) & 0xFF);
+    buf[1] = ((v >> 0x08) & 0xFF);
+    buf[2] = ((v >> 0x10) & 0xFF);
+    buf[3] = ((v >> 0x18) & 0xFF);
+    buf[4] = ((v >> 0x20) & 0xFF);
+    buf[5] = ((v >> 0x28) & 0xFF);
+    buf[6] = ((v >> 0x30) & 0xFF);
+    buf[7] = ((v >> 0x38) & 0xFF);
 
-  f.write(reinterpret_cast<char *>(buf), 8);
+    f.write(reinterpret_cast<char*>(buf), 8);
 }
 
-void write_f64(std::ostream &f, double v) {
-  uint64_t u = 0;
-  std::memcpy(&u, &v, 8);
-  write_u64(f, u);
+void write_f64(std::ostream& f, double v) {
+    uint64_t u = 0;
+    std::memcpy(&u, &v, 8);
+    write_u64(f, u);
 }
 
-void write_buffer(std::ostream &f, const void *p, uint64_t length) {
-  f.write(reinterpret_cast<const char *>(p), length);
+void write_vec2(std::ofstream& f, Vector2 v) {
+    write_f64(f, v.x);
+    write_f64(f, v.y);
+}
+
+void write_color(std::ofstream& f, Color v) {
+    write_u8(f, v.r);
+    write_u8(f, v.g);
+    write_u8(f, v.b);
+}
+
+void write_buffer(std::ostream& f, const void* p, uint64_t length) {
+    f.write(reinterpret_cast<const char*>(p), length);
 }
 
 #define OFFSET(t, v, a) (((t)(v)) << a)
 
-void read_u8(std::istream &f, uint8_t &v) {
-  f.read(reinterpret_cast<char *>(&v), 1);
+void read_u8(std::istream& f, uint8_t& v) {
+    f.read(reinterpret_cast<char*>(&v), 1);
 }
 
-void read_u16(std::istream &f, uint16_t &v) {
-  uint8_t buf[2] = {0};
+void read_u16(std::istream& f, uint16_t& v) {
+    uint8_t buf[2] = {0};
 
-  f.read(reinterpret_cast<char *>(buf), 2);
-  v = OFFSET(uint16_t, buf[0], 0x00) | OFFSET(uint16_t, buf[1], 0x08);
+    f.read(reinterpret_cast<char*>(buf), 2);
+    v = OFFSET(uint16_t, buf[0], 0x00) | OFFSET(uint16_t, buf[1], 0x08);
 }
 
-void read_u32(std::istream &f, uint32_t &v) {
-  uint8_t buf[4] = {0};
+void read_u32(std::istream& f, uint32_t& v) {
+    uint8_t buf[4] = {0};
 
-  f.read(reinterpret_cast<char *>(buf), 4);
-  v = OFFSET(uint32_t, buf[0], 0x00) | OFFSET(uint32_t, buf[1], 0x08) |
-      OFFSET(uint32_t, buf[2], 0x10) | OFFSET(uint32_t, buf[3], 0x18);
+    f.read(reinterpret_cast<char*>(buf), 4);
+    v = OFFSET(uint32_t, buf[0], 0x00) | OFFSET(uint32_t, buf[1], 0x08) |
+        OFFSET(uint32_t, buf[2], 0x10) | OFFSET(uint32_t, buf[3], 0x18);
 }
 
-void read_u64(std::istream &f, uint64_t &v) {
-  uint8_t buf[8] = {0};
+void read_u64(std::istream& f, uint64_t& v) {
+    uint8_t buf[8] = {0};
 
-  f.read(reinterpret_cast<char *>(buf), 8);
-  v = OFFSET(uint64_t, buf[0], 0x00) | OFFSET(uint64_t, buf[1], 0x08) |
-      OFFSET(uint64_t, buf[2], 0x10) | OFFSET(uint64_t, buf[3], 0x18) |
-      OFFSET(uint64_t, buf[4], 0x20) | OFFSET(uint64_t, buf[5], 0x28) |
-      OFFSET(uint64_t, buf[6], 0x30) | OFFSET(uint64_t, buf[7], 0x38);
+    f.read(reinterpret_cast<char*>(buf), 8);
+    v = OFFSET(uint64_t, buf[0], 0x00) | OFFSET(uint64_t, buf[1], 0x08) |
+        OFFSET(uint64_t, buf[2], 0x10) | OFFSET(uint64_t, buf[3], 0x18) |
+        OFFSET(uint64_t, buf[4], 0x20) | OFFSET(uint64_t, buf[5], 0x28) |
+        OFFSET(uint64_t, buf[6], 0x30) | OFFSET(uint64_t, buf[7], 0x38);
 }
 
-void read_f64(std::istream &f, double &v) {
-  uint64_t u = 0;
-  read_u64(f, u);
+void read_f64(std::istream& f, double& v) {
+    uint64_t u = 0;
+    read_u64(f, u);
 
-  memcpy(&v, &u, 8);
+    memcpy(&v, &u, 8);
 }
 
-void read_buffer(std::istream &f, void *p, uint64_t length) {
-  f.read(reinterpret_cast<char *>(p), length);
+void read_vec2(std::istream& f, Vector2& v) {
+    read_f64(f, v.x);
+    read_f64(f, v.y);
+}
+
+void read_color(std::istream& f, Color v) {
+    read_u8(f, v.r);
+    read_u8(f, v.g);
+    read_u8(f, v.b);
+}
+
+void read_buffer(std::istream& f, void* p, uint64_t length) {
+    f.read(reinterpret_cast<char*>(p), length);
 }

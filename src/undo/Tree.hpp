@@ -51,7 +51,7 @@ public:
      */
     SharedRef<Action> Redo();
 
-    SharedRef<Node> GetRoot() { return root; }
+    SharedRef<Node> GetRoot() const { return root; }
 
     /*
      * Goes to a specific node in the tree, putting actions for

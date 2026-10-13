@@ -87,10 +87,8 @@ active index is equal to the number of children, that means tree traversal for
 returning to the saved state can be stopped.
 3) A 64-bit index detailing which child is the child to be redone to. This is
 saved so if an undo or redo happens, that can be recovered
-4) A 64-bit number detailing the item this action applies to. This is done so
-that if a thing gets created, it can be moved and resized using the same id.
-5) A length detailing the number of children this node has
-6) A list of the offsets at which you can find the information for the child
+4) A length detailing the number of children this node has
+5) A list of the offsets at which you can find the information for the child
 actions
 
 Notes:
@@ -109,10 +107,16 @@ The action is stored as the action number then the item id. These
 are not explicitly laid out in the following sections, except to
 detail what the action number is.
 
-##### Stroke Drawing
+##### Empty Action
 
-A stroke is stored in the following way:
+An empty action is stored in the following way:
 1) Action number of 0
+2) Item id is always 0
+
+##### Stroke Action
+
+A stroke creation is stored in the following way:
+1) Action number of 1
 2) An offset into the stroke data detailing where the start of the
 stroke data is
 3) A length detailing the number of points that is included in the
@@ -120,6 +124,59 @@ stroke
 4) A double detailing the width of the stroke
 5) A triple of bytes detailing the red, green, and blue components of
 the stroke color
+
+##### Box Action
+
+A box creation action is stored in the following way:
+1) Action number of 2
+2) A pair of doubles detailing the position of the box center
+3) A pair of doubles detailing the size of the box
+
+##### Ellipse Action
+
+An ellipse creation action is stored in the following way:
+1) Action number of 3
+2) A pair of doubles detailing the position of the ellipse center
+3) A pair of doubles detailing the size of the ellipse
+
+##### Move Action
+
+A move action is stored in the following way:
+1) Action number of 4
+2) A pair of doubles detailing how much the position changed
+
+The item id links the move action to the thing being moved
+
+##### Resize Action
+
+A resize action is stored in the following way:
+1) Action number of 5
+2) A pair of doubles detailing how much the size changed
+
+The item id links the resize action to the thing being resized
+
+##### Recolor Action
+
+A recolor action is stored in the following way:
+1) Action number of 6
+2) A triple of bytes detailing the red, green, and blue components of
+the previous color of the item
+3) A triple of bytes detailing the red, green, and blue components of
+the new color of the item
+
+The item id links the recolor action to the thing being recolored
+
+##### Group Action
+
+A group action is stored in the following way:
+1) Action number of 7
+2) Item id is always 0
+3) A number of actions in the group
+4) A list of actions that the group contains
+
+A group action is used to group together actions that happen together
+(for example, moving multiple things in a select).
+
 
 ### Asset Segment
 

@@ -6,8 +6,9 @@
 #include <stdexcept>
 #include <vector>
 
-template <typename T> class Span {
-  public:
+template <typename T>
+class Span {
+public:
     Span() : _data(nullptr), _length(0) {}
     Span(const std::vector<T>& vertices, size_t start, size_t length)
         : _data(nullptr), _length(0) {
@@ -59,13 +60,13 @@ template <typename T> class Span {
 
     bool empty() const { return _length == 0; }
 
-  private:
+private:
     const T* _data;
     size_t _length;
 };
 
 class StrokeDrawer {
-  public:
+public:
     struct Vertex {
         Vector2 position;
         Color color;
@@ -148,7 +149,7 @@ class StrokeDrawer {
     void RemoveStroke(size_t vertexStart, size_t vertexLength,
                       size_t triangleStart, size_t triangleLength);
 
-  private:
+private:
     enum DrawingState : uint8_t { NotDrawing, Started, Drawing };
 
     std::vector<Vertex> points;

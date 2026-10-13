@@ -3,7 +3,7 @@
 #pragma
 
 class Camera {
-  public:
+public:
     Camera(Vector2 position, Vector2 size);
 
     Vector2 GetSize() const;
@@ -34,7 +34,7 @@ class Camera {
      */
     void ZoomAroundPoint(Vector2 local, double widthDelta);
 
-  private:
+private:
     Vector2 position;
     Vector2 size;
 };

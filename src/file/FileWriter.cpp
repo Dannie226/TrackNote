@@ -37,8 +37,8 @@ struct SizeWriter {
 
 void FileWriter::AddSegment(const MetadataSegment& metadata) {
     if (!tmpFile.is_open()) {
-        throw std::logic_error(
-            "Adding metadata segment after file has been written");
+        throw std::logic_error("Adding metadata segment after file has been "
+                               "written");
     }
 
     write_u32(tmpFile, METADATA_MAGIC);
@@ -48,8 +48,8 @@ void FileWriter::AddSegment(const MetadataSegment& metadata) {
 
 void FileWriter::AddSegment(const IndexingSegment& indexing) {
     if (!tmpFile.is_open()) {
-        throw std::logic_error(
-            "Adding indexing segment after file has been written");
+        throw std::logic_error("Adding indexing segment after file has been "
+                               "written");
     }
 
     write_u32(tmpFile, INDEX_MAGIC);
@@ -167,8 +167,8 @@ void FileWriter::AddSegment(const UndoTree& tree) {
     };
 
     if (!tmpFile.is_open()) {
-        throw std::logic_error(
-            "Adding undo tree segment after file has been written");
+        throw std::logic_error("Adding undo tree segment after file has been "
+                               "written");
     }
 
     if (writtenUndoTree) {
@@ -459,10 +459,12 @@ void FileWriter::WriteFile() {
 
                 auto aOff = tmpFile.tellg();
 
-                assets.emplace(ss.str(), AssetInfo{.type = assetType,
-                                                   .assetLength = assetLen,
-                                                   .assetPos = aOff,
-                                                   .outputPos = 0});
+                assets.emplace(ss.str(), AssetInfo{
+                                             .type = assetType,
+                                             .assetLength = assetLen,
+                                             .assetPos = aOff,
+                                             .outputPos = 0,
+                                         });
             }
 
             for (auto& p : assets) {

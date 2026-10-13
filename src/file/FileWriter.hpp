@@ -11,23 +11,39 @@ public:
 
   /*
    * Adds the metadata segment to the file information
-   * If this overload is called multiple times, an
-   * exception gets throw
+   * If this overload gets called multiple times, all
+   * the metadata segments are appended together into
+   * one metadata segment
+   * Append ordering is in the same order that add segment
+   * was called
+   * It is recommended to only call this once for better
+   * performancedirs
    */
   void AddSegment(const MetadataSegment &metadata);
 
   /*
    * Adds an indexing section to the file information
-   * If this overload is called multiple times, an
-   * exception gets thrown
+   * If this overload is called multiple times, all
+   * the indexing segments are appended together into
+   * one indexing segment.
+   * Append ordering is in the same order that add segment
+   * was called
+   * It is recommended to only call this once for better
+   * performance
    */
   void AddSegment(const IndexingSegment &indexing);
 
   /*
    * Adds an asset into the file information
+   * Does nothing if asset name is "TrackNote_StrokeData"
+   * If multiple assets are written with the same name,
+   * only the last asset with that name is going to be
+   * added to the output
+   * There is no guarantee of ordering of assets within the
+   * note fil
    */
-  void AddAsset(const std::string &assetName, void *assetData,
-                size_t assetLength);
+  void AddAsset(const std::string &assetName, uint16_t assetType,
+                void *assetData, size_t assetLength);
 
   /*
    * Compiles all the file information into
@@ -40,5 +56,4 @@ public:
 private:
   std::fstream tmpFile;
   std::string filename;
-  uint32_t flags;
 };

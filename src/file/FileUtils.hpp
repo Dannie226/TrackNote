@@ -27,7 +27,15 @@ static constexpr uint32_t ASSET_MAGIC = 0x54524B41;
 /*
  * Writes a uint8_t to a file
  */
-void write_u8(std::ofstream &f, uint8_t v);
+void write_u8(std::ostream &f, uint8_t v);
+
+/*
+ * Writes a uint16_t to a file encoded in Little
+ * Endian
+ * Does not rely on CPU architecture, so can be
+ * used on Big Endian Systems
+ */
+void write_u16(std::ostream &f, uint16_t v);
 
 /*
  * Writes a uint32_t to a file encoded in Little
@@ -35,7 +43,7 @@ void write_u8(std::ofstream &f, uint8_t v);
  * Does not rely on CPU architecture, so can be
  * used on Big Endian Systems
  */
-void write_u32(std::ofstream &f, uint32_t v);
+void write_u32(std::ostream &f, uint32_t v);
 
 /*
  * Writes a uint64_t to a file encoded in Little
@@ -43,7 +51,7 @@ void write_u32(std::ofstream &f, uint32_t v);
  * Does not rely on CPU architecture, so can be
  * used on Big Endian Systems
  */
-void write_u64(std::ofstream &f, uint64_t v);
+void write_u64(std::ostream &f, uint64_t v);
 
 /*
  * Writes a double to a file encoded in Little
@@ -51,17 +59,25 @@ void write_u64(std::ofstream &f, uint64_t v);
  * Does not rely on CPU architecture, so can be
  * used on Big Endian Systems
  */
-void write_f64(std::ofstream &f, double v);
+void write_f64(std::ostream &f, double v);
 
 /*
  * Writes a buffer to a file
  */
-void write_buffer(std::ofstream &f, void *p, uint64_t length);
+void write_buffer(std::ostream &f, const void *p, uint64_t length);
 
 /*
  * Reads a uint8_t from a file
  */
-void read_u8(std::ifstream &f, uint8_t &v);
+void read_u8(std::istream &f, uint8_t &v);
+
+/*
+ * Reads a Little Endian encoded uint16_t from a
+ * file
+ * Does not rely on CPU architecture, so can be
+ * used on Big Endian Systems
+ */
+void read_u16(std::istream &f, uint16_t &v);
 
 /*
  * Reads a Little Endian encoded uint32_t from a
@@ -69,7 +85,7 @@ void read_u8(std::ifstream &f, uint8_t &v);
  * Does not rely on CPU architecture, so can be
  * used on Big Endian Systems
  */
-void read_u32(std::ifstream &f, uint32_t &v);
+void read_u32(std::istream &f, uint32_t &v);
 
 /*
  * Reads a Little Endian encoded uint64_t from a
@@ -77,7 +93,7 @@ void read_u32(std::ifstream &f, uint32_t &v);
  * Does not rely on CPU architecture, so can be
  * used on Big Endian Systems
  */
-void read_u64(std::ifstream &f, uint64_t &v);
+void read_u64(std::istream &f, uint64_t &v);
 
 /*
  * Reads a Little Endian encoded double from a
@@ -85,12 +101,12 @@ void read_u64(std::ifstream &f, uint64_t &v);
  * Does not rely on CPU architecture, so can be
  * used on Big Endian Systems
  */
-void read_f64(std::ifstream &f, double &v);
+void read_f64(std::istream &f, double &v);
 
 /*
  * Reads a buffer from a file
  */
-void read_buffer(std::ifstream &f, void *p, uint64_t length);
+void read_buffer(std::istream &f, void *p, uint64_t length);
 
 struct SegmentHeader {
   uint32_t magic;

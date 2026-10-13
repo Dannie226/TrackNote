@@ -50,7 +50,7 @@ target_include_directories(TrackNote PRIVATE
 # and unpack it to libraries/pdfium, or point PDFium_DIR at the folder that
 # holds PDFiumConfig.cmake. Without it, importing a PDF shows an error
 # message and everything else still works.
-set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium" CACHE PATH
+set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-linux-x64" CACHE PATH
     "Folder with PDFiumConfig.cmake")
 find_package(PDFium QUIET)
 if (TARGET pdfium)

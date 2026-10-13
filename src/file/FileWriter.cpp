@@ -35,12 +35,22 @@ struct SizeWriter {
 };
 
 void FileWriter::AddSegment(const MetadataSegment &metadata) {
+  if (!tmpFile.is_open()) {
+    throw std::logic_error(
+        "Adding metadata segment after file has been written");
+  }
+
   write_u32(tmpFile, METADATA_MAGIC);
   write_u64(tmpFile, metadata.metadata.size());
   write_buffer(tmpFile, metadata.metadata.data(), metadata.metadata.size());
 }
 
 void FileWriter::AddSegment(const IndexingSegment &indexing) {
+  if (!tmpFile.is_open()) {
+    throw std::logic_error(
+        "Adding indexing segment after file has been written");
+  }
+
   write_u32(tmpFile, INDEX_MAGIC);
   {
     SizeWriter w(tmpFile);
@@ -55,6 +65,10 @@ void FileWriter::AddSegment(const IndexingSegment &indexing) {
 
 void FileWriter::AddAsset(const std::string &assetName, uint16_t assetType,
                           void *assetData, size_t assetLength) {
+  if (!tmpFile.is_open()) {
+    throw std::logic_error("Adding asset after file has been written");
+  }
+
   if (assetName == "TrackNote_StrokeData") {
     return;
   }
@@ -96,6 +110,9 @@ void stream_copy_n(std::istream &input, std::ostream &output, uint64_t count) {
 }
 
 void FileWriter::WriteFile() {
+  if (!tmpFile.is_open()) {
+    return;
+  }
   std::ofstream noteFile(filename);
 
   std::multimap<uint32_t, std::istream::pos_type> offsets;
@@ -269,8 +286,5 @@ void FileWriter::WriteFile() {
     }
 
     tmpFile.close();
-    tmpFile.open(filename + ".tmp", std::ios_base::binary |
-                                        std::ios_base::trunc |
-                                        std::ios_base::in | std::ios_base::out);
   }
 }

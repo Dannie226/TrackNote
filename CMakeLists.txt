@@ -37,9 +37,12 @@ target_include_directories(TrackNote PRIVATE
     $<TARGET_PROPERTY:imgui,INTERFACE_INCLUDE_DIRECTORIES>
 )
 
-# stb_image and nanosvg are single-header libraries kept in src/third_party
 target_include_directories(TrackNote PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/third_party
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/nanosvg
+)
+
+target_include_directories(TrackNote PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/stb_image
 )
 
 # PDF import renders with PDFium (BSD-3-Clause / Apache-2.0). Download a build

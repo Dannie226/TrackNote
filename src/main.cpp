@@ -9,6 +9,15 @@
 #include "ui/App.hpp"
 #include "ui/ScreenCapture.hpp"
 
+// Files dropped on the window are placed in the open note on the next frame
+static void OnDrop(GLFWwindow* window, int count, const char** paths) {
+    App* app = static_cast<App*>(glfwGetWindowUserPointer(window));
+    if (app == nullptr || app->screen != Screen::Editor) {
+        return;
+    }
+    app->editorUi.importer.QueueDrop(std::vector<std::string>(paths, paths + count));
+}
+
 int main(int argc, char** argv) {
     if (!glfwInit()) {
         return -1;
@@ -48,6 +57,8 @@ int main(int argc, char** argv) {
 
     // Optional argument: the folder to load notes from
     App app(argc > 1 ? argv[1] : "");
+    glfwSetWindowUserPointer(window, &app);
+    glfwSetDropCallback(window, OnDrop);
 
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();

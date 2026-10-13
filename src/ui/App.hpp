@@ -2,6 +2,7 @@
 
 #include "editor/Canvas.hpp"
 #include "files/export/ExportController.hpp"
+#include "files/import/ImportController.hpp"
 #include "library/Library.hpp"
 #include "tools/ColorOptions.hpp"
 
@@ -28,6 +29,7 @@ struct EditorUi {
     Color color = Color(0x1F2937);
     float width = 4.0f;
     bool shapeTool = false;
+    bool selectTool = false; // moves imported images instead of drawing
     bool showShapes = false;
     ShapeParams shape = {ShapeKind::Rectangle, 200.0f, 200.0f};
     RecentColors recentColors;
@@ -35,6 +37,8 @@ struct EditorUi {
 
     ScreenRect canvasRect; // where the canvas was drawn this frame
     ExportController exporter;
+    ImportController importer;
+    char importPath[512] = "";
 };
 
 /*

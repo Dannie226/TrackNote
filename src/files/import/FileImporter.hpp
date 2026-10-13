@@ -30,7 +30,7 @@ public:
 
     struct Asset {
         uint64_t name_length = 0;
-        std::u8string name;   // was `char8_t[] name` (not valid C++)
+        std::string name;     // UTF-8 bytes (std::u8string needs C++20)
         uint16_t type = static_cast<uint16_t>(AssetType::Other);
         uint64_t offset = 0;  // in memory: into the asset data buffer (blob_). On disk the
                               // spec stores it relative to the segment data buffer;
@@ -55,6 +55,9 @@ public:
     // and returns the Asset. Asset id == index in assets().
     Asset importAsset(const std::filesystem::path& path, AssetType type);
     bool removeAsset(std::vector<Asset>& assets, uint64_t assetId);
+    // Undoes the last importAsset, including its bytes in the blob. For when
+    // the file turned out not to decode. False if there are no assets.
+    bool discardLastAsset();
 
     // Pixels per canvas unit. PDFs/SVGs are rasterized at
     // (width * scale) x (height * scale) pixels so they stay sharp at the size

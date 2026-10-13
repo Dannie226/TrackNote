@@ -14,6 +14,8 @@ add_executable(TrackNote
     src/ui/LibraryScreen.cpp
     src/ui/EditorScreen.cpp
     src/ui/ExportMenu.cpp
+    src/ui/ImportMenu.cpp
+    src/ui/ImageTexture.cpp
 
     src/input/InputManager.cpp
     src/input/InputManager.h
@@ -23,6 +25,9 @@ add_executable(TrackNote
     src/files/export/ExportController.cpp
     src/files/export/ExportPath.cpp
     src/files/export/PdfExport.cpp
+
+    src/files/import/FileImporter.cpp
+    src/files/import/ImportController.cpp
 )
 
 target_include_directories(TrackNote PRIVATE
@@ -31,6 +36,34 @@ target_include_directories(TrackNote PRIVATE
     $<TARGET_PROPERTY:glad,INTERFACE_INCLUDE_DIRECTORIES>
     $<TARGET_PROPERTY:imgui,INTERFACE_INCLUDE_DIRECTORIES>
 )
+
+# stb_image and nanosvg are single-header libraries kept in src/third_party
+target_include_directories(TrackNote PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/third_party
+)
+
+# PDF import renders with PDFium (BSD-3-Clause / Apache-2.0). Download a build
+# from https://github.com/bblanchon/pdfium-binaries/releases (MIT packaging)
+# and unpack it to libraries/pdfium, or point PDFium_DIR at the folder that
+# holds PDFiumConfig.cmake. Without it, importing a PDF shows an error
+# message and everything else still works.
+set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium" CACHE PATH
+    "Folder with PDFiumConfig.cmake")
+find_package(PDFium QUIET)
+if (TARGET pdfium)
+    message(STATUS "PDFium found: PDF import enabled")
+    target_compile_definitions(TrackNote PRIVATE FILEIMPORTER_WITH_PDF)
+    target_link_libraries(TrackNote PRIVATE pdfium)
+    # Find libpdfium.so next to the build, and copy the DLL on Windows
+    set_target_properties(TrackNote PROPERTIES BUILD_RPATH "${PDFium_DIR}/lib")
+    if (WIN32)
+        add_custom_command(TARGET TrackNote POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${PDFium_LIBRARY}" $<TARGET_FILE_DIR:TrackNote>)
+    endif()
+else()
+    message(STATUS "PDFium not found: PDF import disabled")
+endif()
 
 target_link_libraries(TrackNote PRIVATE
         glfw

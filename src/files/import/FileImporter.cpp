@@ -20,13 +20,12 @@
 #define NANOSVGRAST_IMPLEMENTATION
 #include "nanosvgrast.h"
 
-// PDF rendering via poppler-cpp (GPL). Define FILEIMPORTER_WITH_PDF and link
-// poppler-cpp to enable it; otherwise PDF assets throw in createObject.
+// PDF rendering via PDFium (BSD-3-Clause / Apache-2.0): https://pdfium.googlesource.com/pdfium/
+// Define FILEIMPORTER_WITH_PDF and link PDFium to enable it; otherwise PDF
+// assets throw in createObject.
 #ifdef FILEIMPORTER_WITH_PDF
-#include <poppler-document.h>
-#include <poppler-image.h>
-#include <poppler-page.h>
-#include <poppler-page-renderer.h>
+#include <fpdfview.h>
+#include <mutex>
 #endif
 
 namespace {
@@ -43,7 +42,14 @@ bool isVector(uint16_t type) {
            type == static_cast<uint16_t>(FileImporter::AssetType::Svg);
 }
 
-const std::u8string kStrokeDataName = u8"TrackNote_StrokeData";
+const std::string kStrokeDataName = "TrackNote_StrokeData";
+
+// path::u8string() is a std::string in C++17 and a std::u8string in C++20;
+// copying through the iterators gives UTF-8 bytes in a std::string for both
+std::string Utf8(const std::filesystem::path& p) {
+    auto u = p.u8string();
+    return std::string(u.begin(), u.end());
+}
 
 template <typename T>
 void writeLE(std::ostream& out, T v) {
@@ -80,7 +86,7 @@ std::optional<uint64_t> remainingBytes(std::istream& in) {
 } // namespace
 
 FileImporter::Asset FileImporter::importAsset(const std::filesystem::path& path, AssetType type) {
-    if (path.filename().u8string() == kStrokeDataName)
+    if (Utf8(path.filename()) == kStrokeDataName)
         throw std::invalid_argument("importAsset: \"TrackNote_StrokeData\" is a reserved name");
 
     std::ifstream in(path, std::ios::binary);
@@ -90,7 +96,7 @@ FileImporter::Asset FileImporter::importAsset(const std::filesystem::path& path,
                               std::istreambuf_iterator<char>());
 
     Asset asset;
-    asset.name = path.filename().u8string();
+    asset.name = Utf8(path.filename());
     asset.name_length = asset.name.size();
     asset.type = static_cast<uint16_t>(type);
     asset.offset = blob_.size();
@@ -105,6 +111,15 @@ bool FileImporter::removeAsset(std::vector<Asset>& assets, uint64_t assetId) {
     if (assetId >= assets.size()) return false;
     assets.erase(assets.begin() + static_cast<std::ptrdiff_t>(assetId));
     // Note: blob bytes are not compacted; offsets of other assets stay valid.
+    return true;
+}
+
+bool FileImporter::discardLastAsset() {
+    if (assets_.empty()) return false;
+    const Asset& last = assets_.back();
+    // Only the newest asset sits at the end of the blob, so it can be cut off
+    if (last.offset + last.length == blob_.size()) blob_.resize(static_cast<size_t>(last.offset));
+    assets_.pop_back();
     return true;
 }
 
@@ -168,40 +183,58 @@ FileImporter::Bitmap FileImporter::rasterize(const Asset& asset, double width, d
     }
 
 #ifdef FILEIMPORTER_WITH_PDF
-    std::unique_ptr<poppler::document> doc(
-        poppler::document::load_from_raw_data(reinterpret_cast<const char*>(data),
-                                              static_cast<int>(asset.length)));
-    if (!doc || doc->is_locked() || doc->pages() < 1)
-        throw std::runtime_error("rasterize: cannot open PDF");
-    std::unique_ptr<poppler::page> page(doc->create_page(0));
+    // PDFium has global state and isn't thread safe, so one render at a time
+    static std::once_flag initFlag;
+    static std::mutex pdfMutex;
+    std::call_once(initFlag, [] { FPDF_InitLibrary(); });
+    std::lock_guard<std::mutex> lock(pdfMutex);
+
+    // The document only needs the bytes until the end of this function
+    FPDF_DOCUMENT doc = FPDF_LoadMemDocument(data, static_cast<int>(asset.length), nullptr);
+    if (!doc) {
+        throw std::runtime_error(FPDF_GetLastError() == FPDF_ERR_PASSWORD
+                                     ? "rasterize: PDF is password protected"
+                                     : "rasterize: cannot open PDF");
+    }
+    std::unique_ptr<std::remove_pointer_t<FPDF_DOCUMENT>, decltype(&FPDF_CloseDocument)>
+        docGuard(doc, FPDF_CloseDocument);
+    if (FPDF_GetPageCount(doc) < 1) throw std::runtime_error("rasterize: PDF has no pages");
+
+    FPDF_PAGE page = FPDF_LoadPage(doc, 0);
     if (!page) throw std::runtime_error("rasterize: cannot read PDF page");
+    std::unique_ptr<std::remove_pointer_t<FPDF_PAGE>, decltype(&FPDF_ClosePage)>
+        pageGuard(page, FPDF_ClosePage);
 
-    const poppler::rectf box = page->page_rect(); // PDF points (1/72 in)
-    if (box.width() <= 0 || box.height() <= 0) throw std::runtime_error("rasterize: empty PDF page");
-    const double s = std::min(pw / box.width(), ph / box.height()); // pixels per point
+    const double pageW = FPDF_GetPageWidthF(page); // PDF points (1/72 in)
+    const double pageH = FPDF_GetPageHeightF(page);
+    if (!(pageW > 0) || !(pageH > 0)) throw std::runtime_error("rasterize: empty PDF page");
 
-    poppler::page_renderer renderer;
-    renderer.set_render_hint(poppler::page_renderer::antialiasing, true);
-    renderer.set_render_hint(poppler::page_renderer::text_antialiasing, true);
-    poppler::image img = renderer.render_page(page.get(), s * 72.0, s * 72.0);
-    if (!img.is_valid() || img.format() != poppler::image::format_argb32)
-        throw std::runtime_error("rasterize: PDF render failed");
+    // Fit the page inside the pw x ph box, keeping its aspect ratio, centred
+    const double s = std::min(pw / pageW, ph / pageH); // pixels per point
+    const int rw = static_cast<int>(std::clamp<int64_t>(std::llround(pageW * s), 1, pw));
+    const int rh = static_cast<int>(std::clamp<int64_t>(std::llround(pageH * s), 1, ph));
+    const int ox = static_cast<int>((pw - rw) / 2), oy = static_cast<int>((ph - rh) / 2);
 
-    // Copy BGRA -> RGBA, centred in the pw x ph bitmap.
-    const int64_t ox = (pw - img.width()) / 2, oy = (ph - img.height()) / 2;
-    for (int64_t row = 0; row < img.height(); ++row) {
-        const int64_t dy = oy + row;
-        if (dy < 0 || dy >= ph) continue;
-        const uint8_t* src = reinterpret_cast<const uint8_t*>(img.const_data()) +
-                             static_cast<size_t>(row) * img.bytes_per_row();
-        for (int64_t col = 0; col < img.width(); ++col) {
-            const int64_t dx = ox + col;
-            if (dx < 0 || dx >= pw) continue;
-            uint8_t* dst = bmp.pixels.data() + static_cast<size_t>(dy * pw + dx) * 4;
-            dst[0] = src[col * 4 + 2];
-            dst[1] = src[col * 4 + 1];
-            dst[2] = src[col * 4 + 0];
-            dst[3] = src[col * 4 + 3];
+    FPDF_BITMAP bitmap = FPDFBitmap_Create(static_cast<int>(pw), static_cast<int>(ph), 1);
+    if (!bitmap) throw std::runtime_error("rasterize: PDF render failed");
+    std::unique_ptr<std::remove_pointer_t<FPDF_BITMAP>, decltype(&FPDFBitmap_Destroy)>
+        bitmapGuard(bitmap, FPDFBitmap_Destroy);
+
+    FPDFBitmap_FillRect(bitmap, 0, 0, static_cast<int>(pw), static_cast<int>(ph), 0x00000000);
+    FPDFBitmap_FillRect(bitmap, ox, oy, rw, rh, 0xFFFFFFFF); // white paper
+    FPDF_RenderPageBitmap(bitmap, page, ox, oy, rw, rh, 0, FPDF_ANNOT);
+
+    // BGRA -> RGBA
+    const uint8_t* src = static_cast<const uint8_t*>(FPDFBitmap_GetBuffer(bitmap));
+    const size_t stride = static_cast<size_t>(FPDFBitmap_GetStride(bitmap));
+    for (int64_t row = 0; row < ph; ++row) {
+        const uint8_t* in = src + static_cast<size_t>(row) * stride;
+        uint8_t* out = bmp.pixels.data() + static_cast<size_t>(row * pw) * 4;
+        for (int64_t col = 0; col < pw; ++col) {
+            out[col * 4 + 0] = in[col * 4 + 2];
+            out[col * 4 + 1] = in[col * 4 + 1];
+            out[col * 4 + 2] = in[col * 4 + 0];
+            out[col * 4 + 3] = in[col * 4 + 3];
         }
     }
     return bmp;

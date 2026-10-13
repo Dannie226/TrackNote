@@ -1,5 +1,5 @@
 ## Output commit 7692cfe + manual changes
-### Added files commit b82432c
+### Added files
 #### Prompt: make this work with temporal input
 I've updated `GestureMatcher.hpp` and `GestureMatcher.cpp` to take timestamped input. I haven't compiled it or run any gestures through it.
 
@@ -253,7 +253,7 @@ Understood: I'll rasterize PDFs and SVGs at the canvas's pixel density, so they 
 - **PDF:** build with `-DFILEIMPORTER_WITH_PDF` and link poppler-cpp (`pkg-config --cflags --libs poppler-cpp`). Without that flag, PDF assets throw from `createObject` with a message saying so.
 - **Licensing:** poppler is GPL, so linking it affects how you can distribute the app. MuPDF has similar terms, and PDFium is permissive but harder to build. Since the PDF code sits in one `rasterize` block, swapping libraries would only touch that section.
 
-## Output Commit -----
+## Output Commit 3afc2b8
 ### File upload
 #### how do i turn the canvas to an image/pdf
 There's no export code yet, so you'd add it. There are two routes: a screenshot of the canvas for PNG, and a vector writer for PDF. Both snippets below are sketches I haven't compiled.

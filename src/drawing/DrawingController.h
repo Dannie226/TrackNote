@@ -53,7 +53,7 @@ private:
     bool draw = false;
     bool erase = false;
 
-    Color brushColor;
+    Color brushColor {0.0, 0.0, 0.0};
 
     float brushSize = 5.0;
 

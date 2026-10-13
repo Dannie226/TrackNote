@@ -12,12 +12,16 @@
 
 #include "Drawing/DrawingController.h"
 #include "Input/InputManager.h"
+#include "Input/GlfwMouseBackend.h"
 
+#include <memory>
 #include <vector>
 
 #include <windows.h>
 #include <commctrl.h>
+#include <cstdio>
 
+#include "WindowsTrackpad/WindowsTouchpadBackend.h"
 #include "WindowsTrackpad/WindowsTouchpadReader.h"
 
 static LRESULT CALLBACK TouchpadSubclass(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR ref)
@@ -34,8 +38,8 @@ static LRESULT CALLBACK TouchpadSubclass(HWND hwnd, UINT msg, WPARAM wParam, LPA
 
 }
 
-int main() {
-
+int main()
+{
     if (!glfwInit()) {
 
         return -1;
@@ -64,127 +68,59 @@ int main() {
 
     glfwSwapInterval(1);
 
-    InputManager inputManager;
-    inputManager.init(window);
-    DrawingController drawingController;
-
-    float brushSize = 5.0;
-    float color_vals[3] = {0,0,0};
-
-    bool draw = false;
-
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
-
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init("#version 130");
 
     WindowsTouchpadReader touchpadReader;
     HWND hwnd = glfwGetWin32Window(window);
     touchpadReader.init(hwnd);
-
     SetWindowSubclass(hwnd, TouchpadSubclass, 1, (DWORD_PTR)&touchpadReader);
 
-    int activeID = -1;
-    bool waitForRelease = false;
+    InputManager inputManager;
+    inputManager.addBackend(std::make_unique<GlfwMouseBackend>(window));
+    inputManager.addBackend(std::make_unique<WindowsTouchpadBackend>(touchpadReader));
+
+    DrawingController drawingController;
+    float brushSize = 5.0;
+    float color_vals[3] = {0,0,0};
 
     while (!glfwWindowShouldClose(window))
     {
+
         glfwPollEvents();
 
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
 
-        inputManager.update();
-
         int width;
         int height;
 
         glfwGetWindowSize(window, &width, &height);
 
-        auto mapToCanvas = [&](float nx, float ny)
+        inputManager.update( {(float)width, (float)height }, ImGui::GetIO().WantCaptureMouse );
+
+        for (const BrushEvent& e : inputManager.events())
         {
 
-            return ImVec2(nx * width, ny * height);
-
-        };
-
-        const auto& contacts = touchpadReader.getContacts();
-
-        if ((activeID != -1) &&
-            (contacts.find(activeID) == contacts.end()))
-        {
-
-            activeID = -1;
-            waitForRelease = true;
-
-        }
-
-        if ((activeID == -1) && !waitForRelease && !contacts.empty())
-        {
-
-            activeID = contacts.begin()->first;
-
-        }
-
-        if (contacts.empty())
-        {
-
-            waitForRelease = false;
-
-        }
-
-        bool touchDown = activeID != -1;
-        bool mouseDown = inputManager.isMouseDown();
-
-        bool inputDown = touchDown || mouseDown;
-
-        float inX = 0;
-        float inY = 0;
-
-        if (touchDown)
-        {
-
-            const Contact& contact = contacts.at(activeID);
-            ImVec2 pos = mapToCanvas(contact.x, contact.y);
-            inX = pos.x;
-            inY = pos.y;
-
-        } else
-        {
-
-            inX = inputManager.getX();
-            inY = inputManager.getY();
-
-        }
-
-        if (inputDown)
-        {
-
-            if (!draw)
+            switch (e.phase)
             {
 
-                if (touchDown || !ImGui::GetIO().WantCaptureMouse)
-                {
+            case BrushPhase::Down:
+                drawingController.startStroke(e.x, e.y);
+                break;
 
-                    drawingController.startStroke(inX, inY);
-                    draw = true;
+            case BrushPhase::Drawing:
+                drawingController.addPoint(e.x, e.y);
+                break;
 
-                }
-
-            } else
-            {
-
-                drawingController.addPoint(inX, inY);
+            case BrushPhase::Up:
+                drawingController.endStroke();
+                break;
 
             }
-
-        } else if (draw)
-        {
-
-            drawingController.endStroke();
-            draw = false;
 
         }
 
@@ -202,15 +138,17 @@ int main() {
 
             }
 
-            ImU32 color = stroke.erased ? IM_COL32(255, 255, 255, 255) : IM_COL32((int)(stroke.color.r * 255), (int)(stroke.color.g * 255), (int)(stroke.color.b * 255), 255);
+            ImU32 color = stroke.erased ? IM_COL32(255, 255, 255, 255) : IM_COL32(int(stroke.color.r * 255), int(stroke.color.g * 255), int(stroke.color.b * 255), 255);
 
-            if (points.size() == 1) {
+            if (points.size() == 1)
+            {
 
                 drawList->AddCircleFilled(points[0], stroke.size / 2.0, color);
 
-            } else if (points.size() > 1) {
+            } else if (points.size() > 1)
+            {
 
-                drawList->AddPolyline(points.data(), static_cast<int>(points.size()), color, ImDrawFlags_None, stroke.size);
+                drawList->AddPolyline(points.data(), (int)points.size(), color, ImDrawFlags_None, stroke.size);
 
             }
 
@@ -263,3 +201,4 @@ int main() {
     return 0;
 
 }
+

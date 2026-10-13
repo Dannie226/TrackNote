@@ -541,3 +541,79 @@ Quick status: the PDF exporter passes its tests and poppler opens the sample as 
 - **PNG size:** The PNG is limited to the window's pixels, so a bigger window gives a bigger image.
 - **Pages:** There are no pages yet, so both formats export a single canvas.
 - **Export code drift:** `BuildContent` mirrors `DrawStroke`, so changes to a tool's on-screen look need a matching change in the export.
+
+## Output commit eec6712
+### Added files
+#### Prompt: implement files/import
+I'm reading the editor screen next to see where import should plug in. The importer core in `files/import` already looks complete, so I'm working out what's missing around it.I'm wiring the new import controller into the editor screen and `main.cpp`, then I'll test the controller.I added the import feature on top of the `FileImporter` that was already in `files/import`, following the same pattern as export. I compiled and tested the importer and the new controller with small standalone programs, but never built or ran the full app.
+
+`FileImporter` was already complete. It decodes PNG, JPEG and GIF through stb_image, renders SVG through nanosvg, and renders PDF through poppler. It also reads and writes the TRKA asset segment. I compiled it and ran a PNG/SVG round trip, including a segment write and read-back, and it passed.
+
+It was missing its `stb_image.h`, `nanosvg.h` and `nanosvgrast.h` headers, which I fetched into `third_party/`. Nothing in the app was calling it yet.
+
+**What I added**
+- **`ImportController`** (in `files/import/`): works out the file type from the extension, places the image centred on the canvas (scaled down to 60% of it if larger), and keeps a separate importer and image list per note. It also queues files dropped on the window and reports a message like "Imported x.png".
+- **`discardLastAsset()`** on `FileImporter`: a failed import (a corrupt file, say) no longer leaves its bytes in the asset blob.
+- **`ImportMenu`** (in `ui/`): an Import button with a path box, plus a "Remove last image" item.
+- **`ImageTexture`** (in `ui/`): uploads the decoded bitmap to OpenGL.
+- **Editor wiring:**
+  - Images draw under the ink, ordered by z level and rotated.
+  - PDF and SVG images are re-rendered when the screen's scale factor changes.
+  - Dropping a file on the window imports it into the open note.
+
+**Testing**
+- The controller test covered placement, an unsupported type, a corrupt file, a missing file, scale changes, removal and drops.
+- I only syntax-checked `ImportMenu.cpp` and `EditorScreen.cpp` against imgui, and not `ImageTexture.cpp` or `main.cpp`.
+
+**Still to do**
+- **Build setup:** the tar has no top-level CMake file, so you need `third_party/` on the include path. PDF import also needs `FILEIMPORTER_WITH_PDF` defined and poppler-cpp linked. Without that, PDFs fail with a clear error message.
+- **Saving:** imported images exist only while the app is open. The note writer is still a TODO in the repo, so I didn't wire the asset segment into saving. `writeAssetSegment` and `readAssetSegment` are ready for it.
+- **PDF export:** it draws strokes only, so imported images show up in PNG export but not in PDF export.
+- **Editing images:** they can't be moved, resized or rotated by dragging yet. `moveObject`, `resizeObject` and `rotateObject` exist, but they have no UI.
+- **Choosing a file:** the Import menu takes a typed path, since ImGui has no file picker. Dropping a file on the window is easier.
+
+If you meant something narrower by "implement files/import", such as only the importer itself, tell me and I'll scope it down.
+
+The updated tree is in `src.tar`.
+#### Prompt: make them moveable objects and add a select option
+Only my test file's last line was malformed (a stray newline from `echo`). I'm fixing it and rerunning.Imported images can now be selected and moved. There is a new **Select** button in the toolbar, next to Shapes. I tested the selection logic with a standalone program under C++17 and C++20, and syntax-checked the UI files against imgui. I haven't run the app itself.
+
+With Select active, the mouse behaves like this:
+- **Click:** selects the topmost image under the pointer and brings it to the front. Clicking empty canvas clears the selection.
+- **Drag:** moves the selected image. The cursor changes to a hand when you hover over an image and to a move cursor while dragging.
+- **Delete or Backspace:** removes the selected image, unless a text box has focus.
+- **Selection look:** the selected image gets a blue outline with corner squares. The outline is left out of PNG exports.
+
+Clicking an image hits what you see. It follows an image's rotation, and it picks the top one where images overlap. Choosing any other tool turns Select off and hides the outline, but the selection is remembered if you come back to Select.
+
+Clicks and drags with Select active never draw strokes or erase anything.
+
+**Not done:**
+- **Resizing and rotating:** the corner squares are only a visual marker, not drag handles yet. `resizeObject` and `rotateObject` already exist in `FileImporter`, so handles can be added on top of them if you want.
+- **Saving:** moved positions are still lost when the app closes, because the note file writer isn't there yet.
+
+The logic is in `files/import/ImportController.cpp`, and the interaction is in `ui/EditorScreen.cpp`. The updated tree is in `src.tar`.
+#### Prompt: it needs to mit licensed
+Poppler is GPL, so it has to go. MuPDF is AGPL, so that's out too. I'm switching PDF rendering to PDFium, which is BSD-3/Apache-2.0 and compatible with an MIT project, and checking whether I can get it to test against.cmake wasn't installed, so I'm installing it to test the PDFium block of your `CMakeLists.txt` in a small stand-in project.I replaced Poppler, which is GPL, with PDFium, which is BSD-3/Apache-2.0 and fine for an MIT project. I tested it by rendering a real two-colour PDF with PDFium. The colours, the transparent margin around the page, the scale change and the error for a corrupt PDF all behaved correctly under C++17 and C++20. The CMake block configures and builds in a small stand-in project, and it prints "PDF import disabled" if PDFium isn't present. I haven't built your full app.
+
+**What changed**
+- **`FileImporter.cpp`:** the PDF path now uses PDFium. The page is drawn on white "paper" and centred in the box, and a password-protected PDF gives its own error message. A mutex serializes rendering, since PDFium isn't thread-safe.
+- **`CMakeLists.txt`:** the Poppler lookup is replaced by `find_package(PDFium)`.
+- **`src/third_party/LICENSES.md`:** lists every dependency and its license, and warns off Poppler and MuPDF (AGPL).
+
+**Setting up PDFium**
+1. Download `pdfium-<your platform>.tgz` from the pdfium-binaries releases (bblanchon/pdfium-binaries on GitHub).
+2. Unpack it into `libraries/pdfium` (the folder that holds `PDFiumConfig.cmake`).
+3. Reconfigure. On Linux the build finds `libpdfium.so` automatically, and on Windows the DLL is copied next to the exe.
+
+If you ship the app, include `libpdfium` along with the `licenses/` folder from that download, because PDFium bundles its own permissive dependencies and they need their notices.
+
+**Other licenses**
+- **stb_image** is MIT or public domain.
+- **NanoSVG** is zlib-licensed. That is permissive and compatible, but not literally MIT, so keep its notice.
+- **ImGui and glad** are MIT.
+- **GLFW** is zlib.
+
+Your repo will contain the MIT, zlib and BSD/Apache notices for all of these, but for your own project's license file you only need to state that TrackNote is MIT.
+
+The updated tree is in `src.tar`.

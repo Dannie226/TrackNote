@@ -85,7 +85,7 @@ bool ImportController::Import(const std::string& noteId, const std::string& path
         message = "Could not import " + FileName(path) + ": " + error.what();
         return false;
     }
-    message = "Imported " + FileName(path);
+    message = "Imported " + FileName(path) + " (Pasted onto canvas)";
     return true;
 }
 

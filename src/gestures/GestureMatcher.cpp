@@ -305,6 +305,8 @@ GestureMatcher::Result GestureMatcher::UpdateFingers(
     double dLogScale = 0.0;
     double dRotation = 0.0;
 
+    // Start of the period the deltas cover
+    double periodStart = state.lastTime;
     // Each sample of the first finger newer than the last update is a frame
     const Points& lead = *tracks[0];
     // Time v before the sample
@@ -341,10 +343,11 @@ GestureMatcher::Result GestureMatcher::UpdateFingers(
             dTranslation = state.accTranslation;
             dLogScale = state.accLogScale;
             dRotation = state.accRotation;
+            periodStart = state.startTime;
         }
     }
 
-    double dt = newest - state.lastTime;
+    double dt = newest - periodStart;
     state.lastTime = newest;
 
     Result result;

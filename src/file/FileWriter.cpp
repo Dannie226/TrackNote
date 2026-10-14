@@ -277,28 +277,31 @@ void FileWriter::WriteFile() {
         return;
     }
 
+    std::istream& tmp = tmpFile;
+
     std::ofstream noteFile(filename);
 
     std::multimap<uint32_t, std::istream::pos_type> offsets;
     std::unordered_map<uint32_t, std::ostream::pos_type> dirs;
 
-    tmpFile.seekg(0, std::ios_base::beg);
+    tmp.seekg(0, std::ios_base::beg);
 
-    while (!tmpFile.eof()) {
+    while (!tmp.eof()) {
         uint32_t magic = 0;
         uint64_t len = 0;
 
-        read_u32(tmpFile, magic);
-        offsets.emplace(magic, tmpFile.tellg());
+        read_u32(tmp, magic);
+        offsets.emplace(magic, tmp.tellg());
 
-        read_u64(tmpFile, len);
+        read_u64(tmp, len);
 
         dirs.emplace(magic, 0);
 
-        tmpFile.seekg(len, std::ios_base::cur);
+        tmp.seekg(len, std::ios_base::cur);
     }
 
     write_u32(noteFile, FILE_MAGIC);
+    write_u32(noteFile, CURRENT_VERSION);
     write_u32(noteFile, DIRECTORY_MAGIC);
 
     {
@@ -330,10 +333,10 @@ void FileWriter::WriteFile() {
                 auto tOff = (*i).second;
                 uint64_t len = 0;
 
-                tmpFile.seekg(tOff);
-                read_u64(tmpFile, len);
+                tmp.seekg(tOff);
+                read_u64(tmp, len);
 
-                stream_copy_n(tmpFile, noteFile, len);
+                stream_copy_n(tmp, noteFile, len);
             }
         }
     }
@@ -354,10 +357,10 @@ void FileWriter::WriteFile() {
             auto tOff = (*begin).second;
             uint64_t len = 0;
 
-            tmpFile.seekg(tOff);
-            read_u64(tmpFile, len);
+            tmp.seekg(tOff);
+            read_u64(tmp, len);
 
-            stream_copy_n(tmpFile, noteFile, len);
+            stream_copy_n(tmp, noteFile, len);
         }
     }
 
@@ -380,9 +383,9 @@ void FileWriter::WriteFile() {
                 auto tOff = (*i).second;
                 uint64_t len = 0;
 
-                tmpFile.seekg(tOff);
-                read_u64(tmpFile, len);
-                stream_copy_n(tmpFile, noteFile, len);
+                tmp.seekg(tOff);
+                read_u64(tmp, len);
+                stream_copy_n(tmp, noteFile, len);
             }
         }
     }
@@ -418,25 +421,26 @@ void FileWriter::WriteFile() {
             std::stringstream ss;
 
             for (auto i = begin; i != end; ++i) {
-                ss.seekp(0, std::ios_base::beg);
+                ss.clear();
+                ss.str("");
 
                 auto tOff = (*i).second;
                 size_t nameLen = 0;
 
                 tOff += 8;
 
-                tmpFile.seekg(tOff);
-                read_u64(tmpFile, nameLen);
+                tmp.seekg(tOff);
+                read_u64(tmp, nameLen);
 
-                stream_copy_n(tmpFile, ss, nameLen);
+                stream_copy_n(tmp, ss, nameLen);
 
                 uint16_t assetType = 0;
                 uint64_t assetLen = 0;
 
-                read_u16(tmpFile, assetType);
-                read_u64(tmpFile, assetLen);
+                read_u16(tmp, assetType);
+                read_u64(tmp, assetLen);
 
-                auto aOff = tmpFile.tellg();
+                auto aOff = tmp.tellg();
 
                 assets.emplace(ss.str(), AssetInfo{
                                              .type = assetType,
@@ -446,14 +450,17 @@ void FileWriter::WriteFile() {
                                          });
             }
 
+            write_u64(noteFile, assets.size());
+
             for (auto& p : assets) {
                 write_u64(noteFile, p.first.size());
                 write_buffer(noteFile, p.first.data(), p.first.size());
                 write_u16(noteFile, p.second.type);
-                write_u64(noteFile, p.second.assetLength);
 
                 p.second.outputPos = noteFile.tellp();
                 write_u64(noteFile, 0);
+
+                write_u64(noteFile, p.second.assetLength);
             }
 
             for (auto& p : assets) {
@@ -468,9 +475,9 @@ void FileWriter::WriteFile() {
 
                 noteFile.seekp(cur);
 
-                tmpFile.seekg(p.second.assetPos);
+                tmp.seekg(p.second.assetPos);
 
-                stream_copy_n(tmpFile, noteFile, p.second.assetLength);
+                stream_copy_n(tmp, noteFile, p.second.assetLength);
             }
         }
 

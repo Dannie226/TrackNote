@@ -12,7 +12,12 @@ beginning of the file)
 4) All offsets and lengths are 64-bit unsigned integers
 5) Unless otherwise stated, offsets and lengths detail numbers of bytes
 6) double means an IEEE 754 double precision floating point number
-7) If a length is not explicitly denoted, that means it isn't stored
+7) A color is a set of 4 bytes storing the red, green, blue, and
+alpha components of a color, in that order
+8) A vector is a pair of doubles that holds an x and a y, in that
+order. Sometimes this is also interpreted as a width and a height,
+but still stored in that order
+9) If a length is not explicitly denoted, that means it isn't stored
 
 Note: If a segment says it holds only an array, it is not required to give the
 length of the array because you can loop until you have read the full data
@@ -20,14 +25,25 @@ segment, and so all the segments that store only an array do not do this.
 
 ## Magic
 As with most binary file formats, this file has a magic
-number right at the start that is 0x54524B4E (TRKN).
+number right at the start that is 0x54524B4E (TRKN).<br>
+There is also a 32-bit number at the start of the file
+format denoting the version of the file format. This document
+lays out format 1. Because this is the first version, no
+previous exists.<br>
+The repository will keep the previous version of the file
+format, and the note app will have a reader capable of reading
+the previous file format. It will always write out files in the
+new format. If you don't want that behavior, create a fork, and
+add more writers. They will exist in the history.
+
 
 ## Segments
 
-The magic number is followed by a number of segments, each
-of which will have their own magic number, detailed in their
-section of the file format. This is then followed by a number
-detailing the length in bytes of the data stored in this segment.
+The file's magic number is followed by a number of segments,
+each of which will have their own magic number, detailed in
+their section of the file format. This is then followed by a
+number detailing the length (len) in bytes of the data stored
+in this segment. After that, there is a buffer of len bytes.
 This is the buffer that offsets are relative to unless stated
 otherwise.
 
@@ -46,7 +62,7 @@ This stores an array of the following data:
 
 Notes:<br>
  - The directory segment does not always hold an entry for itself, as one does not
-need to search the file for the directory segment (Specifically, it is not invalid for
+need to search the file to find the directory segment (Specifically, it is not invalid for
 the directory to hold an entry for itself, but it is not required that the directory
 hold an entry for itself).
  - An offset of 0-4 is invalid because that points to the file itself
@@ -59,8 +75,8 @@ This segment has a magic number of 0x54524B4D (TRKM), and just
 holds a buffer of data that can be anything. The format here doesn't
 state any specific format for the metadata, it can be application specific.
 It is recommended that if you do store application specific metadata in the
-file, you have a magic denoting that so other applications reading the file
-don't try to parse the metadata
+file, you have a magic number denoting your metadata so that other applications
+reading the file don't try to parse the metadata.
 
 ### Indexing Segment
 
@@ -86,7 +102,7 @@ An action is stored as the following:<br>
 active index is equal to the number of children, that means tree traversal for
 returning to the saved state can be stopped.
 3) A 64-bit index detailing which child is the child to be redone to. This is
-saved so if an undo or redo happens, that can be recovered
+saved so if an undo happens, that can be recovered
 4) A length detailing the number of children this node has
 5) A list of the offsets at which you can find the information for the child
 actions
@@ -94,6 +110,8 @@ actions
 Notes:
 1) The tree has an action at the start of the data, provided it has data.
 2) It is invalid for a node to point at itself or any of it's parents
+3) The root of the tree is always an empty action (allows for multiple
+different histories that start from nothing)
 
 #### Actions
 
@@ -122,28 +140,27 @@ stroke data is
 3) A length detailing the number of points that is included in the
 stroke
 4) A double detailing the width of the stroke
-5) A triple of bytes detailing the red, green, and blue components of
-the stroke color
+5) A color detailing the color of the stroke
 
 ##### Box Action
 
 A box creation action is stored in the following way:
 1) Action number of 2
-2) A pair of doubles detailing the position of the box center
-3) A pair of doubles detailing the size of the box
+2) A vector detailing the position of the box center
+3) A vector detailing the size of the box
 
 ##### Ellipse Action
 
 An ellipse creation action is stored in the following way:
 1) Action number of 3
-2) A pair of doubles detailing the position of the ellipse center
-3) A pair of doubles detailing the size of the ellipse
+2) A vector detailing the position of the ellipse center
+3) A vector detailing the size of the ellipse
 
 ##### Move Action
 
 A move action is stored in the following way:
 1) Action number of 4
-2) A pair of doubles detailing how much the position changed
+2) A vector detailing how much the position changed
 
 The item id links the move action to the thing being moved
 
@@ -151,7 +168,7 @@ The item id links the move action to the thing being moved
 
 A resize action is stored in the following way:
 1) Action number of 5
-2) A pair of doubles detailing how much the size changed
+2) A vector detailing how much the size changed
 
 The item id links the resize action to the thing being resized
 
@@ -159,10 +176,8 @@ The item id links the resize action to the thing being resized
 
 A recolor action is stored in the following way:
 1) Action number of 6
-2) A triple of bytes detailing the red, green, and blue components of
-the previous color of the item
-3) A triple of bytes detailing the red, green, and blue components of
-the new color of the item
+2) A color detailing the previous color of the item
+3) A color detailing the current color of the item
 
 The item id links the recolor action to the thing being recolored
 

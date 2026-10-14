@@ -270,29 +270,6 @@ void FileWriter::AddAsset(const std::string& assetName, uint16_t assetType,
     }
 }
 
-void stream_copy_n(std::istream& input, std::ostream& output, uint64_t count) {
-    constexpr size_t MAX_BUFFER_SIZE = 64 * 1024 * 1024;
-    constexpr size_t START_SIZE = 1 * 1024;
-
-    std::vector<char> buf;
-    buf.reserve(START_SIZE);
-
-    size_t cap;
-    while ((cap = buf.capacity()) < count) {
-        input.read(buf.data(), cap);
-        output.write(buf.data(), cap);
-
-        count -= cap;
-
-        if (count > buf.capacity() && cap < MAX_BUFFER_SIZE) {
-            buf.reserve(cap * 2);
-        }
-    }
-
-    input.read(buf.data(), count);
-    output.write(buf.data(), count);
-}
-
 void FileWriter::WriteFile() {
     if (!tmpFile.is_open()) {
         return;

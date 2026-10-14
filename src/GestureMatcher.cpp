@@ -9,7 +9,7 @@ constexpr double eps = 1e-9;
 
 using Points = GestureMatcher::Points;
 using Sample = GestureMatcher::Sample;
-using Fingers = const Points* const*;
+using Tracks = const Points* const*;
 
 // Wraps an angle into [-pi, pi]
 double NormalizeAngle(double a) {
@@ -30,12 +30,12 @@ Vector2 Centroid(const std::vector<Vector2>& points) {
     return points.empty() ? sum : sum / (double)points.size();
 }
 
-bool AllHavePoints(Fingers fingers, size_t count) {
+bool AllHavePoints(Tracks tracks, size_t count) {
     if (count == 0) {
         return false;
     }
     for (size_t i = 0; i < count; i++) {
-        if (fingers[i]->empty()) {
+        if (tracks[i]->empty()) {
             return false;
         }
     }

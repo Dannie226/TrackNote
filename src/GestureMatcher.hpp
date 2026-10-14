@@ -35,13 +35,12 @@ class GestureMatcher {
 
     struct Touch {
         // Unique per finger when down
-        int id;
-        bool down;
-        Vector2 position;
+        int id = 0;
+        Vector2 position = Vector2(0, 0);
     };
 
     enum class Type {
-        // Nothing recognized yet, or no fingers down
+        // Nothing recognized yet, or no gesture currently
         None,
         // Centroid movement in any direction
         Scroll,
@@ -70,8 +69,7 @@ class GestureMatcher {
     struct Result {
         Type type = Type::None;
         size_t fingers = 0;
-        // 0.0 to 1.0, statistical likelyhood of matching the gesture type,
-        // measured when the gesture locked
+        // How much this gesture matches the type compared to the other types 
         double score = 0.0;
 
         // Change since the previous Update()
@@ -154,11 +152,11 @@ class GestureMatcher {
         double score = 0.0;
     };
 
-    Result UpdateFingers(const Points* const* fingers, size_t count);
+    Result UpdateFingers(const Points* const* tracks, size_t count);
     // Locks to a type if the totals passed a threshold
     bool TryLock();
 
-    static Frame TakeFrame(const Points* const* fingers, size_t count,
+    static Frame TakeFrame(const Points* const* tracks, size_t count,
                            double t);
     static double FrameRotation(const Frame& a, const Frame& b);
     

@@ -1,6 +1,7 @@
 #include "./FileUtils.hpp"
 #include <cstring>
 #include <fstream>
+#include <stdexcept>
 
 void write_u8(std::ostream& f, uint8_t v) {
     f.write(reinterpret_cast<char*>(&v), 1);
@@ -64,12 +65,21 @@ void write_buffer(std::ostream& f, const void* p, uint64_t length) {
 
 void read_u8(std::istream& f, uint8_t& v) {
     f.read(reinterpret_cast<char*>(&v), 1);
+
+    if (f.gcount() != 1) {
+        throw std::runtime_error("Failed to read u8 from file");
+    }
 }
 
 void read_u16(std::istream& f, uint16_t& v) {
     uint8_t buf[2] = {0};
 
     f.read(reinterpret_cast<char*>(buf), 2);
+
+    if (f.gcount() != 2) {
+        throw std::runtime_error("Failed to read u16 from file");
+    }
+
     v = OFFSET(uint16_t, buf[0], 0x00) | OFFSET(uint16_t, buf[1], 0x08);
 }
 
@@ -77,6 +87,11 @@ void read_u32(std::istream& f, uint32_t& v) {
     uint8_t buf[4] = {0};
 
     f.read(reinterpret_cast<char*>(buf), 4);
+
+    if (f.gcount() != 4) {
+        throw std::runtime_error("Failed to read u32 from file");
+    }
+
     v = OFFSET(uint32_t, buf[0], 0x00) | OFFSET(uint32_t, buf[1], 0x08) |
         OFFSET(uint32_t, buf[2], 0x10) | OFFSET(uint32_t, buf[3], 0x18);
 }
@@ -85,6 +100,11 @@ void read_u64(std::istream& f, uint64_t& v) {
     uint8_t buf[8] = {0};
 
     f.read(reinterpret_cast<char*>(buf), 8);
+
+    if (f.gcount() != 8) {
+        throw std::runtime_error("Failed to read u64 from file");
+    }
+
     v = OFFSET(uint64_t, buf[0], 0x00) | OFFSET(uint64_t, buf[1], 0x08) |
         OFFSET(uint64_t, buf[2], 0x10) | OFFSET(uint64_t, buf[3], 0x18) |
         OFFSET(uint64_t, buf[4], 0x20) | OFFSET(uint64_t, buf[5], 0x28) |

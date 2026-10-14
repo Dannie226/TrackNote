@@ -55,6 +55,7 @@ void write_color(std::ofstream& f, Color v) {
     write_u8(f, v.r);
     write_u8(f, v.g);
     write_u8(f, v.b);
+    write_u8(f, v.a);
 }
 
 void write_buffer(std::ostream& f, const void* p, uint64_t length) {
@@ -127,6 +128,7 @@ void read_color(std::istream& f, Color v) {
     read_u8(f, v.r);
     read_u8(f, v.g);
     read_u8(f, v.b);
+    read_u8(f, v.a);
 }
 
 void read_buffer(std::istream& f, void* p, uint64_t length) {

@@ -9,6 +9,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <unordered_map>
+#include <variant>
 
 FileWriter::FileWriter(const std::string& filename)
     : tmpFile(filename + ".tmp", std::ios_base::binary | std::ios_base::trunc |
@@ -64,13 +65,13 @@ void FileWriter::AddSegment(const IndexingSegment& indexing) {
     }
 }
 
-std::optional<std::ostream::pos_type> WriteAction(std::ostream& output,
-                                                  const Action& action) {
+void WriteAction(std::ostream& output, const Action& action,
+                 const std::vector<Vector2>& strokePoints) {
     switch (action.data.index()) {
     case 0:
         write_u16(output, 0x0000);
         write_u64(output, 0);
-        return std::nullopt;
+        return;
 
     case 1: {
         write_u16(output, 0x0001);
@@ -79,12 +80,12 @@ std::optional<std::ostream::pos_type> WriteAction(std::ostream& output,
 
         const StrokeData& d = std::get<StrokeData>(action.data);
 
-        write_u64(output, 0);
+        write_u64(output, strokePoints.size() * sizeof(Vector2));
         write_u64(output, d.points.size());
         write_f64(output, d.strokeWidth);
         write_color(output, d.strokeColor);
 
-        return std::optional(off);
+        return;
     }
 
     case 2: {
@@ -95,7 +96,7 @@ std::optional<std::ostream::pos_type> WriteAction(std::ostream& output,
         write_vec2(output, d.position);
         write_vec2(output, d.size);
 
-        return std::nullopt;
+        return;
     }
 
     case 3: {
@@ -106,7 +107,7 @@ std::optional<std::ostream::pos_type> WriteAction(std::ostream& output,
         write_vec2(output, d.position);
         write_vec2(output, d.size);
 
-        return std::nullopt;
+        return;
     }
 
     case 4: {
@@ -116,7 +117,7 @@ std::optional<std::ostream::pos_type> WriteAction(std::ostream& output,
         const MoveData& d = std::get<MoveData>(action.data);
         write_vec2(output, d.positionDelta);
 
-        return std::nullopt;
+        return;
     }
 
     case 5: {
@@ -126,7 +127,7 @@ std::optional<std::ostream::pos_type> WriteAction(std::ostream& output,
         const ResizeData& d = std::get<ResizeData>(action.data);
         write_vec2(output, d.sizeDelta);
 
-        return std::nullopt;
+        return;
     }
 
     case 6: {
@@ -137,7 +138,7 @@ std::optional<std::ostream::pos_type> WriteAction(std::ostream& output,
         write_color(output, d.previous);
         write_color(output, d.current);
 
-        return std::nullopt;
+        return;
     }
 
     case 7: {
@@ -149,14 +150,14 @@ std::optional<std::ostream::pos_type> WriteAction(std::ostream& output,
         write_u64(output, d.actions.size());
 
         for (auto& a : d.actions) {
-            WriteAction(output, action);
+            WriteAction(output, action, strokePoints);
         }
 
-        return std::nullopt;
+        return;
     }
 
     default:
-        return std::nullopt;
+        return;
     }
 }
 
@@ -175,14 +176,16 @@ void FileWriter::AddSegment(const UndoTree& tree) {
         throw std::logic_error("Already written undo tree");
     }
 
+    std::ostream& tmp = tmpFile;
+
     std::deque<TreeData> nodes;
 
     std::vector<Vector2> points;
 
-    write_u32(tmpFile, TREE_MAGIC);
+    write_u32(tmp, TREE_MAGIC);
 
     {
-        SizeWriter w(tmpFile);
+        SizeWriter w(tmp);
 
         auto bufferStart = w.start;
         bufferStart += 8;
@@ -193,55 +196,54 @@ void FileWriter::AddSegment(const UndoTree& tree) {
             auto data = nodes.front();
             nodes.pop_front();
 
-            auto cur = tmpFile.tellp();
+            auto cur = tmp.tellp();
 
             if (data.offsetPos) {
-                tmpFile.seekp(*data.offsetPos);
+                tmp.seekp(*data.offsetPos);
 
-                write_u64(tmpFile, cur - bufferStart);
+                write_u64(tmp, cur - bufferStart);
 
-                tmpFile.seekp(cur);
+                tmp.seekp(cur);
             }
 
-            auto off = WriteAction(tmpFile, *(data.node->action));
+            WriteAction(tmp, *(data.node->action), points);
 
-            if (off) {
-                auto cur = tmpFile.tellp();
-                tmpFile.seekp(*off);
-
-                write_u64(tmpFile, points.size() * 16);
-
-                tmpFile.seekp(cur);
-
+            if (std::holds_alternative<StrokeData>(data.node->action->data)) {
                 const StrokeData& d =
                     std::get<StrokeData>(data.node->action->data);
 
                 points.insert(points.end(), d.points.begin(), d.points.end());
             }
 
-            write_u64(tmpFile, data.node->nextAction);
-            write_u64(tmpFile, data.node->redoIndex);
-            write_u64(tmpFile, data.node->children.size());
+            write_u64(tmp, data.node->nextAction);
+            write_u64(tmp, data.node->redoIndex);
+            write_u64(tmp, data.node->children.size());
 
             for (auto c : data.node->children) {
                 nodes.emplace_back(
-                    TreeData{std::move(c), std::optional(tmpFile.tellp())});
+                    TreeData{std::move(c), std::optional(tmp.tellp())});
 
-                write_u64(tmpFile, 0);
+                write_u64(tmp, 0);
             }
         }
     }
 
-    write_u32(tmpFile, ASSET_MAGIC);
+    write_u32(tmp, ASSET_MAGIC);
 
     {
-        SizeWriter w(tmpFile);
+        SizeWriter w(tmp);
 
-        write_u64(tmpFile, 20);
-        write_buffer(tmpFile, "TrackNote_StrokeData", 20);
-        write_u16(tmpFile, 0);
-        write_u64(tmpFile, points.size());
-        write_buffer(tmpFile, points.data(), points.size() * 16);
+        write_u64(tmp, 20);
+        write_buffer(tmp, "TrackNote_StrokeData", 20);
+        write_u16(tmp, 0);
+
+        {
+            SizeWriter w2(tmp);
+
+            for (auto p : points) {
+                write_vec2(tmp, p);
+            }
+        }
     }
 
     writtenUndoTree = true;

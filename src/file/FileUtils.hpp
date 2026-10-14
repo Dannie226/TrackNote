@@ -27,6 +27,8 @@ static constexpr uint32_t INDEX_MAGIC = 0x54524B49;
 static constexpr uint32_t TREE_MAGIC = 0x54524B54;
 static constexpr uint32_t ASSET_MAGIC = 0x54524B41;
 
+static constexpr uint32_t CURRENT_VERSION = 0x00000001;
+
 /*
  * Writes a uint8_t to a file
  */
@@ -126,17 +128,30 @@ void read_f64(std::istream& f, double& v);
  * Does not rely on CPU architecture, so can be
  * used on Big Endian Systems
  */
-void read_f64(std::istream& f, Vector2& v);
+void read_vec2(std::istream& f, Vector2& v);
 
 /*
  * Reads a Color from a file`
  */
-void read_color(std::ostream& f, Color& v);
+void read_color(std::istream& f, Color& v);
 
 /*
  * Reads a buffer from a file
  */
 void read_buffer(std::istream& f, void* p, uint64_t length);
+
+/*
+ * Copies count bytes from i to o
+ * Does allocate memory in the inside of this function,
+ * starts at 1KiB and goes up to 64MiB by doubling the
+ * allocation after each read until it either reaches
+ * the max or it doesn't need to double anymore to read
+ * the rest of the information
+ * If istream runs out of data before count elements, then
+ * an exception is thrown. This is intended to copy exactly
+ * count elements
+ */
+void stream_copy_n(std::istream& i, std::ostream& o, uint64_t count);
 
 struct SegmentHeader {
     uint32_t magic;

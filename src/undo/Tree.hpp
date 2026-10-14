@@ -3,6 +3,8 @@
 #include "../ref/SharedRef.hpp"
 #include "./Action.hpp"
 
+class FileParser;
+
 class UndoTree {
 public:
     struct Node {
@@ -20,6 +22,8 @@ public:
     };
 
     UndoTree();
+    UndoTree(SharedRef<Node> root, SharedRef<Node> current,
+             uint64_t nextItemId);
     UndoTree(const UndoTree&) = delete;
     UndoTree(UndoTree&&) = delete;
 
@@ -162,6 +166,8 @@ public:
             tail = tail->parentRef.Lock();
         }
     }
+
+    friend class FileParser;
 
 private:
     SharedRef<Node> root;

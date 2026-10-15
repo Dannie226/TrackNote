@@ -59,6 +59,10 @@ add_test(NAME ToolTests COMMAND ToolTests)
 add_executable(CueTests tests/CueTests.cpp)
 target_link_libraries(CueTests PRIVATE tracknote_tools)
 add_test(NAME CueTests COMMAND CueTests)
+
+add_executable(ShapeTests tests/ShapeTests.cpp)
+target_link_libraries(ShapeTests PRIVATE tracknote_tools)
+add_test(NAME ShapeTests COMMAND ShapeTests)
 # Notes, folders, and library queries. No UI code
 add_library(tracknote_library STATIC
     src/model/MockNoteSource.cpp

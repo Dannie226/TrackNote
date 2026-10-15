@@ -16,6 +16,16 @@ static void TestCueMatchesInkWidth() {
     CHECK(GetToolCue(Tool::Brush, black, 6.0f).size == 6.0f * 1.8f);
 }
 
+// A single tap leaves a mark as big as the cue, brush included
+static void TestTapMatchesCue() {
+    Color black(0, 0, 0);
+    for (Tool tool : {Tool::Pen, Tool::Pencil, Tool::Brush,
+                      Tool::Highlighter}) {
+        std::vector<InkPoint> ink = ShapeStroke(tool, black, 6.0f, {{0, 0}});
+        CHECK(ink[0].width == GetToolCue(tool, black, 6.0f).size);
+    }
+}
+
 static void TestCueGrowsWithWidth() {
     Color black(0, 0, 0);
     for (int i = 0; i < kToolCount; i++) {
@@ -73,6 +83,7 @@ static void TestClickPlacesCueShape() {
 
 int main() {
     TestCueMatchesInkWidth();
+    TestTapMatchesCue();
     TestCueGrowsWithWidth();
     TestCueStyle();
     TestShapeCueSizeAndPosition();

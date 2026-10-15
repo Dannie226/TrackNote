@@ -70,10 +70,12 @@ std::vector<InkPoint> ShapeStroke(Tool tool, Color color, float width,
             point.width = brushWidth;
         }
 
-        if (style.taper) {
-            constexpr float kTaperPoints = 6.0f;
+        // Short strokes taper over fewer points, so a tap or a quick flick
+        // keeps the brush's width instead of shrinking to a speck
+        float taperPoints = std::min(6.0f, input.size() / 2.0f);
+        if (style.taper && taperPoints >= 1.0f) {
             size_t fromEnd = std::min(i, input.size() - 1 - i);
-            point.width *= std::min(1.0f, (fromEnd + 1) / kTaperPoints);
+            point.width *= std::min(1.0f, (fromEnd + 1) / taperPoints);
         }
 
         ink.push_back(point);

@@ -170,8 +170,17 @@ static void DrawStroke(ImDrawList* draw, ImVec2 origin, const Stroke& stroke) {
                               ImDrawFlags_Closed, ink[0].width);
         }
     } else if (ink.size() == 1) {
-        draw->AddCircleFilled(at(ink[0]), ink[0].width / 2,
-                              ToImColor(stroke.color, ink[0].alpha));
+        // A dot takes the shape of the tool's tip, like the cue
+        ImU32 color = ToImColor(stroke.color, ink[0].alpha);
+        float half = ink[0].width / 2;
+        if (style.roundCaps) {
+            draw->AddCircleFilled(at(ink[0]), half, color);
+        } else {
+            ImVec2 center = at(ink[0]);
+            draw->AddRectFilled(ImVec2(center.x - half, center.y - half),
+                                ImVec2(center.x + half, center.y + half),
+                                color);
+        }
     } else if (style.speedWidth || style.taper) {
         // Each point gets its own edge points, and neighboring quads share
         // them, so width changes leave a smooth edge instead of steps.

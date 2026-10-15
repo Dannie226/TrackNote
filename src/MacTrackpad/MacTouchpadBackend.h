@@ -12,9 +12,9 @@
  */
 class MacTouchpadBackend : public InputBackend {
   public:
-    // Nothing is reported while enabled is false, so the trackpad can
-    // still move the cursor to click buttons
-    explicit MacTouchpadBackend(const bool& enabled);
+    // Contacts are reported in relative mode too. The input manager only
+    // lets them draw in absolute mode, and uses them for the draw key
+    MacTouchpadBackend();
     ~MacTouchpadBackend() override;
 
     void poll(const InputContext& ctx, std::vector<BrushDetails>& out) override;
@@ -29,7 +29,6 @@ class MacTouchpadBackend : public InputBackend {
     void SetContacts(std::map<int, Contact> next);
 
   private:
-    const bool& enabled;
     void* device = nullptr;
     TrackpadInfo info;
     std::mutex mutex;

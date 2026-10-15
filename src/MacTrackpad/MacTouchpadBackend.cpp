@@ -70,8 +70,7 @@ static int OnFrame(MTDeviceRef, MTFinger* fingers, int32_t count, double,
     return 0;
 }
 
-MacTouchpadBackend::MacTouchpadBackend(const bool& enabled)
-    : enabled(enabled) {
+MacTouchpadBackend::MacTouchpadBackend() {
     device = MTDeviceCreateDefault();
     if (device != nullptr) {
         // Hundredths of a millimetre
@@ -103,9 +102,6 @@ void MacTouchpadBackend::SetContacts(std::map<int, Contact> next) {
 
 void MacTouchpadBackend::poll(const InputContext&,
                               std::vector<BrushDetails>& out) {
-    if (!enabled) {
-        return;
-    }
     std::lock_guard<std::mutex> lock(mutex);
     for (const auto& [id, c] : contacts) {
         out.push_back({BrushSource::Touchpad, id, c.x, c.y});

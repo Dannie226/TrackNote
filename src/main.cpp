@@ -106,7 +106,7 @@ int main(int argc, char** argv) {
 
 #ifdef TRACK_MACOS
     app.input.addBackend(
-        std::make_unique<MacTouchpadBackend>(app.editorUi.trackpad));
+        std::make_unique<MacTouchpadBackend>());
 #endif
 
 #ifdef TRACK_LINUX

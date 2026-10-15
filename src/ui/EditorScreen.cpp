@@ -435,8 +435,16 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
     // A mouse press that starts off the canvas belongs to the UI
     KeepTrackpadAreaShape(ui, input, size.x, size.y);
     // In relative mode the draw key can stand in for the mouse button, but
-    // only over the canvas, so the pointer can still reach the toolbar
-    bool keyDraws = !ui.trackpad && ImGui::IsItemHovered() &&
+    // only over the canvas, so the pointer can still reach the toolbar.
+    // With a touchpad it also needs a finger on the pad: lifting ends the
+    // stroke, so touching elsewhere (where the tracking app jumps the
+    // cursor) starts a new one instead of drawing a line there. The finger
+    // is from the last update, which gives the tracking app a frame to
+    // move the cursor before the new stroke starts
+    float fingerX = 0, fingerY = 0;
+    bool fingerOnPad =
+        !input.trackpad().found || input.padFinger(fingerX, fingerY);
+    bool keyDraws = !ui.trackpad && ImGui::IsItemHovered() && fingerOnPad &&
                     (ui.drawKey == DrawKeyMode::Toggle
                          ? ui.drawKeyOn
                          : ui.drawKey == DrawKeyMode::Hold &&

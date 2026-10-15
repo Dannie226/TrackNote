@@ -1,6 +1,7 @@
 #pragma once
 
 #include "editor/Canvas.hpp"
+#include "input/InputManager.h"
 #include "library/Library.hpp"
 #include "tools/ColorOptions.hpp"
 #include "ui/Theme.hpp"
@@ -61,6 +62,9 @@ struct App {
     LibraryUi libraryUi;
     EditorUi editorUi;
     MarketplaceUi marketplaceUi;
+
+    // Mouse and trackpad strokes, from every backend main adds
+    InputManager input;
 
     int64_t now = 0; // unix seconds, refreshed every frame
 

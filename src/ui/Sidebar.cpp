@@ -106,6 +106,10 @@ void DrawSidebar(App& app, float width) {
                 app.screen == Screen::Library, true)) {
         app.screen = Screen::Library;
     }
+    if (NavItem(app, itemWidth, "##nav-market", Icon::Store, "Plugin Market",
+                app.screen == Screen::Marketplace, true)) {
+        app.screen = Screen::Marketplace;
+    }
 
     ImGui::Dummy(ImVec2(0, 8));
     ImVec2 label = ImGui::GetCursorScreenPos();

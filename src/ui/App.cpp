@@ -89,6 +89,9 @@ void App::Frame() {
         DrawEditorBands();
         DrawEditorScreen(*this);
         break;
+    case Screen::Marketplace:
+        DrawMarketplaceScreen(*this);
+        break;
     }
 
     ImGui::End();

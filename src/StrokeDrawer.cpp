@@ -8,8 +8,8 @@ StrokeDrawer::StrokeDrawer() {
     triangles.reserve(384);
 }
 
-size_t StrokeDrawer::StartStroke(Color color, double strokeWidth,
-                                 Vector2 startPoint) {
+void StrokeDrawer::StartStroke(Color color, double strokeWidth,
+                               Vector2 startPoint, uint64_t strokeId) {
 
     if (state == Drawing) {
         throw std::logic_error("Stroke is in drawing state");
@@ -21,13 +21,32 @@ size_t StrokeDrawer::StartStroke(Color color, double strokeWidth,
     prev = startPoint;
     strokeColor = color;
     strokePoints.push_back(startPoint);
+    currentStrokeId = strokeId;
 
-    return points.size();
+    auto s = strokes.find(strokeId);
+
+    if (s != strokes.end()) {
+        throw std::logic_error("Already have stroke with the given id");
+    }
+
+    strokes.emplace(strokeId, StrokeInfo{
+                                  .vertexStartIndex = points.size(),
+                                  .vertexCount = 0,
+                                  .triangleStartIndex = triangles.size(),
+                                  .triangleCount = 0,
+                                  .numPoints = 1,
+                              });
 }
 
-size_t StrokeDrawer::AddPoint(Vector2 nextPoint) {
+void StrokeDrawer::AddPoint(Vector2 nextPoint) {
     if (state == NotDrawing) {
         throw std::logic_error("Stroke is not in drawing state");
+    }
+
+    auto s = strokes.find(currentStrokeId);
+
+    if (s == strokes.end()) {
+        throw std::runtime_error("Failed to find current stroke");
     }
 
     Vector2 d = nextPoint - prev;
@@ -52,10 +71,12 @@ size_t StrokeDrawer::AddPoint(Vector2 nextPoint) {
     uint32_t inds[] = {numPoints + 0, numPoints + 1, numPoints + 2,
                        numPoints + 1, numPoints + 2, numPoints + 3};
 
-    size_t triangleCount = 2;
-
     points.insert(points.end(), std::begin(pts), std::end(pts));
     triangles.insert(triangles.end(), std::begin(inds), std::end(inds));
+
+    s->second.numPoints++;
+    s->second.vertexCount += 5;
+    s->second.triangleCount += 6;
 
     if (state == Drawing) {
         if (c > 0) {
@@ -66,15 +87,13 @@ size_t StrokeDrawer::AddPoint(Vector2 nextPoint) {
                              {numPoints - 1, numPoints + 1, numPoints + 2});
         }
 
-        triangleCount++;
+        s->second.triangleCount += 3;
     }
 
     prev = nextPoint;
     state = Drawing;
 
     strokePoints.push_back(nextPoint);
-
-    return triangleCount;
 }
 
 Span<Vector2> StrokeDrawer::FinishStroke() {
@@ -83,8 +102,17 @@ Span<Vector2> StrokeDrawer::FinishStroke() {
     }
 
     if (state == Started) {
+        auto s = strokes.find(currentStrokeId);
+
+        if (s == strokes.end()) {
+            throw std::runtime_error("Failed to find current stroke");
+        }
+
         Vertex pts[GetCirclePointCount() + 1];
         uint32_t inds[3 * GetCirclePointCount()] = {0};
+
+        s->second.vertexCount = GetCirclePointCount() + 1;
+        s->second.triangleCount = 3 * GetCirclePointCount();
 
         pts[0] = Vertex(prev, strokeColor);
 
@@ -110,6 +138,7 @@ Span<Vector2> StrokeDrawer::FinishStroke() {
     }
 
     state = NotDrawing;
+    currentStrokeId = 0;
 
     return Span(strokePoints, 0, points.size());
 }
@@ -131,37 +160,131 @@ Span<uint32_t> StrokeDrawer::GetTriangles(size_t start, size_t length) const {
     return Span(triangles, start * 3, length * 3);
 };
 
-template <typename T>
-static bool IsSliceWithinVector(const std::vector<T>& v, size_t start,
-                                size_t length) {
-    return start < v.size() && (start + length) <= v.size();
-}
-
-/*
- * Removes a subset of points and triangles from the
- * stroke.
- * This does have to do re-indexing, so beware that if you do a
- * removal near the start of the data, it can take a while.
- */
-void StrokeDrawer::RemoveStroke(size_t vertexStart, size_t vertexLength,
-                                size_t triangleStart, size_t triangleLength) {
-    if (!IsSliceWithinVector(points, vertexStart, vertexLength)) {
-        throw std::out_of_range("Vertex start or end is out of range");
+bool StrokeDrawer::RemoveStroke(uint64_t strokeId) {
+    if (state != NotDrawing) {
+        throw std::logic_error("Cannot remove stroke while drawing");
     }
 
-    triangleStart *= 3;
-    triangleLength *= 3;
-    if (!IsSliceWithinVector(triangles, triangleStart, triangleLength)) {
-        throw std::out_of_range("Triangle start or end is out of range");
+    auto s = strokes.find(strokeId);
+
+    if (s == strokes.end()) {
+        return false;
     }
 
-    points.erase(points.begin() + vertexStart,
-                 points.begin() + vertexStart + vertexLength);
+    auto pointStart = points.begin() + s->second.vertexStartIndex;
+    auto triStart = triangles.begin() + s->second.triangleStartIndex;
 
-    triangles.erase(triangles.begin() + triangleStart,
-                    triangles.begin() + triangleStart + triangleLength);
+    points.erase(pointStart, pointStart + s->second.vertexCount);
+    triangles.erase(triStart, triStart + s->second.triangleCount);
 
-    for (size_t i = triangleStart; i < triangles.size(); i++) {
-        triangles[i] -= vertexLength;
+    for (auto i = triStart; i != triangles.end(); ++i) {
+        (*i) -= s->second.vertexCount;
     }
+
+    return true;
 };
+
+void StrokeDrawer::ReturnStroke(uint64_t strokeId, Span<Vector2> pts,
+                                Color strokeColor, double strokeWidth) {
+    if (state != NotDrawing) {
+        throw std::logic_error("Cannot return stroke while drawing");
+    }
+
+    auto s = strokes.find(strokeId);
+
+    if (s == strokes.end()) {
+        throw std::runtime_error("Failed to find stroke info");
+    }
+
+    if (s->second.numPoints != points.size()) {
+        throw std::runtime_error(
+            "Given number of points didn't match stroke info");
+    }
+
+    auto pointStart = points.begin() + s->second.vertexStartIndex;
+    auto triStart = triangles.begin() + s->second.triangleStartIndex;
+
+    for (auto i = triStart; i != triangles.end(); ++i) {
+        (*i) += s->second.vertexCount;
+    }
+
+    if (points.size() == 1) {
+        Vertex pts[GetCirclePointCount() + 1];
+        uint32_t inds[3 * GetCirclePointCount()] = {0};
+
+        pts[0] = Vertex(prev, strokeColor);
+
+        uint32_t numPoints = s->second.vertexStartIndex;
+
+        for (size_t i = 0; i < GetCirclePointCount(); i++) {
+            double a =
+                ((double)i) / ((double)GetCirclePointCount()) * 2.0 * M_PI;
+
+            double c = cos(a);
+            double s = sin(a);
+
+            pts[i + 1] =
+                Vertex(Vector2(c, s) * strokeWidth / 2 + prev, strokeColor);
+
+            inds[i * 3 + 0] = numPoints;
+            inds[i * 3 + 1] = numPoints + i + 1;
+            inds[i * 3 + 2] = numPoints + ((i + 1) % GetCirclePointCount()) + 1;
+        }
+
+        points.insert(pointStart, std::begin(pts), std::end(pts));
+        triangles.insert(triStart, std::begin(inds), std::end(inds));
+    } else {
+        Vector2 prev = points[0].position;
+        Vector2 prevDir;
+        bool isFirst = true;
+
+        uint32_t numPoints = s->second.vertexStartIndex;
+
+        for (auto i = points.begin() + 1; i != points.end(); i++) {
+            Vector2 nextPoint = (*i).position;
+            Vector2 d = nextPoint - prev;
+            Vector2 n = d;
+
+            double c = n.Cross(prevDir);
+
+            prevDir = n;
+
+            n.Normalize();
+            n.Perp();
+            n *= strokeWidth / 2;
+
+            Vertex pts[] = {
+                Vertex(prev + n, strokeColor),
+                Vertex(prev - n, strokeColor),
+                Vertex(prev, strokeColor),
+                Vertex(nextPoint + n, strokeColor),
+                Vertex(nextPoint - n, strokeColor),
+            };
+
+            uint32_t inds[] = {numPoints + 0, numPoints + 1, numPoints + 2,
+                               numPoints + 1, numPoints + 2, numPoints + 3};
+
+            points.insert(pointStart, std::begin(pts), std::end(pts));
+            triangles.insert(triStart, std::begin(inds), std::end(inds));
+
+            pointStart += 5;
+            numPoints += 5;
+            triStart += 6;
+
+            if (!isFirst) {
+                if (c > 0) {
+                    triangles.insert(triStart,
+                                     {numPoints - 2, numPoints, numPoints + 2});
+                } else {
+                    triangles.insert(triStart, {numPoints - 1, numPoints + 1,
+                                                numPoints + 2});
+                }
+
+                triStart += 3;
+            }
+
+            prev = nextPoint;
+            isFirst = false;
+        }
+    }
+}

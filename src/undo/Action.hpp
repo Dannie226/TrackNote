@@ -9,9 +9,6 @@
 struct StrokeData {
     double strokeWidth;
     std::vector<Vector2> points;
-    size_t firstPoint;
-    size_t firstTriangle;
-    size_t triangleCount;
     Color strokeColor;
 };
 

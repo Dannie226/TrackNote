@@ -3,6 +3,7 @@
 #include "math/Color.hpp"
 #include "math/Vector2.hpp"
 #include <cstdint>
+#include <map>
 #include <stdexcept>
 #include <vector>
 
@@ -91,8 +92,13 @@ public:
     /*
      * Starts a stroke and returns the current number
      * of vertices being tracked by the drawer
+     * Throws an exception if called after a StartStroke
+     * call, but before a corresponding FinishStroke call
+     * Throws an exception if strokeId already exists in
+     * the strokes
      */
-    size_t StartStroke(Color color, double strokeWidth, Vector2 startPoint);
+    void StartStroke(Color color, double strokeWidth, Vector2 startPoint,
+                     uint64_t strokeId);
 
     /*
      * Adds another point to the stroke, adding it's vertices
@@ -100,7 +106,7 @@ public:
      * Returns the number of triangles added to the buffer
      * There are always 5 vertices added to the buffer
      */
-    size_t AddPoint(Vector2 nextPoint);
+    void AddPoint(Vector2 nextPoint);
 
     /*
      * Finishes a stroke and returns a span of
@@ -141,15 +147,42 @@ public:
     Span<uint32_t> GetTriangles(size_t start, size_t length) const;
 
     /*
-     * Removes a subset of points and triangles from the
-     * stroke.
+     * Removes a stroke from the buffer
+     * To add back the stroke, call AddStroke
+     * If the strokeId isn't found in the stroke information,
+     * then this function returns false and does nothing else
+     * If the stroke is found, it is removed, and returns true
      * This does have to do re-indexing, so beware that if you do a
      * removal near the start of the data, it can take a while.
+     * If the drawer is currently in a drawing state, then the
+     * function will throw an exception
      */
-    void RemoveStroke(size_t vertexStart, size_t vertexLength,
-                      size_t triangleStart, size_t triangleLength);
+    bool RemoveStroke(uint64_t strokeId);
+
+    /*
+     * Adds a pre-existing stroke back to the
+     * underlying buffer
+     * Will also throw an exception if the strokeId
+     * is not found in the stroke information
+     * Will throw an exception if the number of
+     * points given is not the same as the number
+     * of points that were removed
+     * If the drawer is currently in a drawing state, then the
+     * function will throw an exception
+     */
+    void ReturnStroke(uint64_t strokeId, Span<Vector2> points,
+                      Color strokeColor, double strokeWidth);
 
 private:
+
+    struct StrokeInfo {
+        size_t vertexStartIndex;
+        size_t vertexCount;
+        size_t triangleStartIndex;
+        size_t triangleCount;
+        size_t numPoints;
+    };
+
     enum DrawingState : uint8_t { NotDrawing, Started, Drawing };
 
     std::vector<Vertex> points;
@@ -159,7 +192,9 @@ private:
     Vector2 prev;
     Vector2 prevDir;
     double strokeHalfWidth = 0.0;
-    size_t firstPointIndex;
+    uint64_t currentStrokeId;
     Color strokeColor;
     DrawingState state = NotDrawing;
+
+    std::map<uint64_t, StrokeInfo> strokes;
 };

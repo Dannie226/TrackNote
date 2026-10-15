@@ -12,12 +12,11 @@ void DrawingController::startStroke(float x, float y) {
     stroke.color = brushColor;
     stroke.erased = erase;
 
-    stroke.points.push_back({x,y});
+    stroke.points.push_back({x, y});
 
     strokes.push_back(stroke);
 
     draw = true;
-
 }
 
 void DrawingController::addPoint(float x, float y) {
@@ -26,36 +25,21 @@ void DrawingController::addPoint(float x, float y) {
         return;
     }
 
-    strokes.back().points.push_back({x,y});
+    strokes.back().points.push_back({x, y});
 }
 
-void DrawingController::endStroke() {
+void DrawingController::endStroke() { draw = false; }
 
-    draw = false;
+void DrawingController::setBrushSize(float size) { brushSize = size; }
 
-}
-
-void DrawingController::setBrushSize(float size) {
-
-    brushSize = size;
-
-}
-
-void DrawingController::setBrushColor(Color cur_color)
-{
+void DrawingController::setBrushColor(Color cur_color) {
 
     brushColor = cur_color;
-
 }
 
-void DrawingController::setErase(bool erase) {
-
-    this->erase = erase;
-
-}
+void DrawingController::setErase(bool erase) { this->erase = erase; }
 
 const std::vector<Stroke>& DrawingController::getStrokes() const {
 
     return strokes;
-
 }

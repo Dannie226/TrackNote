@@ -19,8 +19,8 @@ static void TestCueMatchesInkWidth() {
 // A single tap leaves a mark as big as the cue, brush included
 static void TestTapMatchesCue() {
     Color black(0, 0, 0);
-    for (Tool tool : {Tool::Pen, Tool::Pencil, Tool::Brush,
-                      Tool::Highlighter}) {
+    for (Tool tool :
+         {Tool::Pen, Tool::Pencil, Tool::Brush, Tool::Highlighter}) {
         std::vector<InkPoint> ink = ShapeStroke(tool, black, 6.0f, {{0, 0}});
         CHECK(ink[0].width == GetToolCue(tool, black, 6.0f).size);
     }
@@ -43,8 +43,7 @@ static void TestCueStyle() {
     CHECK(GetToolCue(Tool::Highlighter, black, 4.0f).alpha < 128);
 
     // The eraser cue covers everything EraseAt reaches
-    CHECK(GetToolCue(Tool::Eraser, black, 4.0f).size ==
-          EraserRadius(4.0f) * 2);
+    CHECK(GetToolCue(Tool::Eraser, black, 4.0f).size == EraserRadius(4.0f) * 2);
 }
 
 static void TestShapeCueSizeAndPosition() {

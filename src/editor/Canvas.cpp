@@ -37,8 +37,12 @@ void Canvas::EndStroke() { drawing = false; }
 constexpr float kMinShapeSize = 3.0f;
 
 static Stroke MakeShapeStroke(const ShapeParams& params) {
-    Stroke stroke{Tool::Pen, params.borderColor, params.borderWidth,
-                  ShapeOutline(params), {}, params};
+    Stroke stroke{Tool::Pen,
+                  params.borderColor,
+                  params.borderWidth,
+                  ShapeOutline(params),
+                  {},
+                  params};
     stroke.ink =
         ShapeStroke(stroke.tool, stroke.color, stroke.width, stroke.input);
     return stroke;
@@ -59,7 +63,8 @@ void Canvas::DragShape(InputPoint point) {
     if (!shaping) {
         return;
     }
-    strokes.back() = MakeShapeStroke(ShapeFromDrag(shapeBase, shapeStart, point));
+    strokes.back() =
+        MakeShapeStroke(ShapeFromDrag(shapeBase, shapeStart, point));
 }
 
 void Canvas::EndShape() {

@@ -1,5 +1,6 @@
 #include "./FileParser.hpp"
 #include "./FileUtils.hpp"
+#include "undo/Action.hpp"
 
 #include <ios>
 #include <queue>
@@ -260,7 +261,11 @@ Action ParseAction(std::istream& input,
 
         return Action(itemId, d);
     }
+
     case 7: {
+        return Action(itemId, DeleteData{});
+    }
+    case 8: {
         GroupData d;
 
         uint64_t numActions;

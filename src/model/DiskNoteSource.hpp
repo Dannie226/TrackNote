@@ -12,7 +12,7 @@
  * Ids are paths relative to the root, like "Courses/Calc 1.trkn"
  */
 class DiskNoteSource : public NoteSource {
-  public:
+public:
     static constexpr const char* kExtension = ".trkn";
     static constexpr const char* kIndexName = ".tracknote-library";
 
@@ -33,7 +33,7 @@ class DiskNoteSource : public NoteSource {
      */
     static bool IsNoteFile(const std::filesystem::path& path);
 
-  private:
+private:
     void ReadIndex();
     void WriteIndex() const;
 

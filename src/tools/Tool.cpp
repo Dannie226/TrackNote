@@ -115,8 +115,9 @@ std::vector<InkPoint> PencilGrain(const std::vector<InkPoint>& ink) {
                 }
                 float size = 0.5f + 0.7f * Noise(seed + 2);
                 float strength = 0.4f + 0.4f * edge * Noise(seed + 3);
-                grain.push_back({x + nx * across * width, y + ny * across * width,
-                                 size, static_cast<uint8_t>(a.alpha * strength)});
+                grain.push_back({x + nx * across * width,
+                                 y + ny * across * width, size,
+                                 static_cast<uint8_t>(a.alpha * strength)});
             }
         }
         carry = std::fmod(carry - length, kStep);

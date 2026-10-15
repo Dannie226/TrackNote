@@ -11,45 +11,46 @@
 
 class Subprocess {
 public:
-  Subprocess(const char *program);
-  Subprocess(const Subprocess &other) = delete;
-  Subprocess(Subprocess &&other) = delete;
-  ~Subprocess();
+    Subprocess(const char* program);
+    Subprocess(const Subprocess& other) = delete;
+    Subprocess(Subprocess&& other) = delete;
+    ~Subprocess();
 
-  Subprocess &operator=(const Subprocess &other) = delete;
-  Subprocess &operator=(Subprocess &&other) = delete;
+    Subprocess& operator=(const Subprocess& other) = delete;
+    Subprocess& operator=(Subprocess&& other) = delete;
 
-  void Read(void *buf, size_t count);
-  void Write(void *buf, size_t count);
+    void Read(void* buf, size_t count);
+    void Write(void* buf, size_t count);
 
-  void Close();
+    void Close();
 
 private:
-  int program_output;
-  int program_input;
+    int program_output;
+    int program_input;
 };
 
 class LinuxDrawingBackend : public InputBackend {
 public:
-  LinuxDrawingBackend();
-  ~LinuxDrawingBackend() override;
+    LinuxDrawingBackend();
+    ~LinuxDrawingBackend() override;
 
-  void poll(const InputContext &ctx, std::vector<BrushDetails> &out) override;
+    virtual void poll(const InputContext& ctx,
+                      std::vector<BrushDetails>& out) override;
 
 private:
-  struct ProcessInfo {
-    std::mutex mut;
-    std::vector<BrushDetails> contacts;
-    int32_t x_min;
-    int32_t x_max;
-    int32_t y_min;
-    int32_t y_max;
-  };
+    struct ProcessInfo {
+        std::mutex mut;
+        std::vector<BrushDetails> contacts;
+        int32_t x_min;
+        int32_t x_max;
+        int32_t y_min;
+        int32_t y_max;
+    };
 
-  friend void poll_input(std::shared_ptr<ProcessInfo> i,
-                         std::shared_ptr<Subprocess> p);
+    friend void poll_input(std::shared_ptr<ProcessInfo> i,
+                           std::shared_ptr<Subprocess> p);
 
-  std::shared_ptr<Subprocess> poll_process;
-  std::shared_ptr<ProcessInfo> i;
-  std::thread thread;
+    std::shared_ptr<Subprocess> poll_process;
+    std::shared_ptr<ProcessInfo> i;
+    std::thread thread;
 };

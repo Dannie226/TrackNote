@@ -50,8 +50,8 @@ static const Plugin kPlugins[] = {
      "structures.",
      4.8f, "56K", Drawing, false},
     {"recall", "Study Recall OCR", "MentalSpace",
-     "Indexes handwritten trackpad notes into quick quiz models.", 4.2f,
-     "12K", Productivity, false},
+     "Indexes handwritten trackpad notes into quick quiz models.", 4.2f, "12K",
+     Productivity, false},
     {"pdf", "PDF Annotator Extra", "Fintrex Core",
      "Layered vector annotation and sketching overlays on embedded "
      "multi-page PDFs.",
@@ -79,16 +79,15 @@ static void DrawHero(App& app, ImVec2 pos, float width) {
     ImVec2 art(pos.x + 28, pos.y + 46);
     ImVec2 artEnd(art.x + 240, art.y + 160);
     draw->AddRectFilled(art, artEnd, Palette::Rgb(0x0F1B33), 10);
-    const ImU32 kWaveColors[] = {Palette::Rgb(0x60A5FA),
-                                 Palette::Rgb(0xA78BFA),
+    const ImU32 kWaveColors[] = {Palette::Rgb(0x60A5FA), Palette::Rgb(0xA78BFA),
                                  Palette::Rgb(0x34D399)};
     for (int wave = 0; wave < 3; wave++) {
         ImVec2 points[48];
         for (int i = 0; i < 48; i++) {
             float t = i / 47.0f;
-            points[i] = ImVec2(art.x + 16 + t * 208,
-                               art.y + 70 + std::sin(t * 9 + wave * 1.3f) *
-                                                (26 - wave * 6));
+            points[i] = ImVec2(
+                art.x + 16 + t * 208,
+                art.y + 70 + std::sin(t * 9 + wave * 1.3f) * (26 - wave * 6));
         }
         draw->AddPolyline(points, 48, kWaveColors[wave], ImDrawFlags_None,
                           2.0f);
@@ -97,8 +96,8 @@ static void DrawHero(App& app, ImVec2 pos, float width) {
     float x = artEnd.x + 32;
     ui::Badge(draw, app.fonts.badge, ImVec2(x, pos.y + 40),
               "FEATURED HIGHLIGHT", Palette::AccentSoft, Palette::Accent);
-    ui::DrawText(draw, app.fonts.heading, ImVec2(x, pos.y + 64),
-                 Palette::Text, "LaTeX Formula Recognition V2.5");
+    ui::DrawText(draw, app.fonts.heading, ImVec2(x, pos.y + 64), Palette::Text,
+                 "LaTeX Formula Recognition V2.5");
     ui::DrawText(draw, app.fonts.body, ImVec2(x, pos.y + 98),
                  Palette::TextMuted,
                  "The ultimate companion for STEM students and researchers. "
@@ -108,10 +107,9 @@ static void DrawHero(App& app, ImVec2 pos, float width) {
 
     ImGui::SetCursorScreenPos(ImVec2(x, pos.y + 180));
     bool& installed = app.marketplaceUi.installed["featured"];
-    if (ui::Button("##featured", app.fonts,
-                   installed ? Icon::Check : Icon::Download,
-                   installed ? "Installed" : "Install Extension", !installed,
-                   38)) {
+    if (ui::Button(
+            "##featured", app.fonts, installed ? Icon::Check : Icon::Download,
+            installed ? "Installed" : "Install Extension", !installed, 38)) {
         installed = true;
     }
     ui::DrawText(draw, app.fonts.body,
@@ -231,8 +229,7 @@ void DrawMarketplaceScreen(App& app) {
 
     constexpr float kGap = 20.0f;
     constexpr float kCardHeight = 220.0f;
-    int columns =
-        std::max(1, static_cast<int>((inner + kGap) / (300 + kGap)));
+    int columns = std::max(1, static_cast<int>((inner + kGap) / (300 + kGap)));
     float cardWidth = (inner - kGap * (columns - 1)) / columns;
     float gridY = start.y + 346;
     for (size_t i = 0; i < shown.size(); i++) {

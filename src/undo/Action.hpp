@@ -39,7 +39,7 @@ struct RecolorData {
     Color current;
 };
 
-struct DeleteAction {};
+struct DeleteData {};
 
 /*
  * Forward declarations so I can use Action in
@@ -50,7 +50,7 @@ struct Action;
 
 using ActionData =
     std::variant<std::monostate, StrokeData, BoxData, EllipseData, MoveData,
-                 ResizeData, RecolorData, DeleteAction, GroupData>;
+                 ResizeData, RecolorData, DeleteData, GroupData>;
 
 struct GroupData {
     std::vector<Action> actions;

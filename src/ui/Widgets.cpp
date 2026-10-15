@@ -11,8 +11,7 @@ namespace ui {
 
 void DrawText(ImDrawList* draw, ImFont* font, ImVec2 pos, ImU32 color,
               const char* text, float wrapWidth) {
-    draw->AddText(font, font->LegacySize, pos, color, text, nullptr,
-                  wrapWidth);
+    draw->AddText(font, font->LegacySize, pos, color, text, nullptr, wrapWidth);
 }
 
 ImVec2 Measure(ImFont* font, const char* text) {
@@ -54,10 +53,10 @@ bool IconButton(const char* id, ImFont* font, const char* icon, ImVec2 size,
     }
 
     ImVec2 glyph = Measure(font, icon);
-    DrawText(draw, font,
-             ImVec2(pos.x + (size.x - glyph.x) / 2,
-                    pos.y + (size.y - glyph.y) / 2),
-             selected ? Palette::Accent : color, icon);
+    DrawText(
+        draw, font,
+        ImVec2(pos.x + (size.x - glyph.x) / 2, pos.y + (size.y - glyph.y) / 2),
+        selected ? Palette::Accent : color, icon);
     if (tooltip) {
         Tooltip(tooltip);
     }
@@ -77,8 +76,8 @@ bool Chip(const char* id, ImFont* font, const char* label, bool selected) {
                        : hovered ? Palette::White
                                  : Palette::ChipBg;
     draw->AddRectFilled(pos, end, background, 6);
-    draw->AddRect(pos, end, selected ? Palette::Accent : Palette::ChipBorder,
-                  6, 0, selected ? 1.5f : 1.0f);
+    draw->AddRect(pos, end, selected ? Palette::Accent : Palette::ChipBorder, 6,
+                  0, selected ? 1.5f : 1.0f);
     DrawText(draw, font, ImVec2(pos.x + 10, pos.y + (size.y - text.y) / 2),
              selected ? Palette::Accent : Palette::Text, label);
     return clicked;
@@ -97,16 +96,14 @@ bool Button(const char* id, const Fonts& fonts, const char* icon,
     ImVec2 end(pos.x + size.x, pos.y + size.y);
 
     if (primary) {
-        draw->AddRectFilled(pos, end,
-                            hovered ? Palette::AccentHover : Palette::Accent,
-                            8);
+        draw->AddRectFilled(
+            pos, end, hovered ? Palette::AccentHover : Palette::Accent, 8);
     } else {
         draw->AddRectFilled(pos, end,
                             hovered ? Palette::ContentBg : Palette::White, 8);
         draw->AddRect(pos, end, Palette::CardBorder, 8);
     }
-    DrawText(draw, font,
-             ImVec2(pos.x + 18, pos.y + (size.y - textSize.y) / 2),
+    DrawText(draw, font, ImVec2(pos.x + 18, pos.y + (size.y - textSize.y) / 2),
              primary ? Palette::White : Palette::Text, text.c_str());
     return clicked;
 }
@@ -148,8 +145,8 @@ float Badge(ImDrawList* draw, ImFont* font, ImVec2 pos, const char* text,
 void Avatar(ImDrawList* draw, ImFont* font, ImVec2 center, float radius,
             const std::string& id, const std::string& name) {
     static const ImU32 kColors[] = {
-        Palette::Rgb(0x8B5E3C), Palette::Rgb(0x4B6584),
-        Palette::Rgb(0x6A4C93), Palette::Rgb(0x2D6A4F)};
+        Palette::Rgb(0x8B5E3C), Palette::Rgb(0x4B6584), Palette::Rgb(0x6A4C93),
+        Palette::Rgb(0x2D6A4F)};
 
     std::string initials;
     for (size_t i = 0; i < name.size() && initials.size() < 2; i++) {
@@ -162,8 +159,7 @@ void Avatar(ImDrawList* draw, ImFont* font, ImVec2 center, float radius,
                           kColors[std::hash<std::string>{}(id) % 4]);
     draw->AddCircle(center, radius, Palette::White, 0, 1.5f);
     ImVec2 size = Measure(font, initials.c_str());
-    DrawText(draw, font,
-             ImVec2(center.x - size.x / 2, center.y - size.y / 2),
+    DrawText(draw, font, ImVec2(center.x - size.x / 2, center.y - size.y / 2),
              Palette::White, initials.c_str());
 }
 
@@ -180,8 +176,7 @@ void Star(ImDrawList* draw, ImVec2 center, float radius, bool filled,
     }
     // A star isn't convex, so it's filled as a fan from the center
     for (int i = 0; filled && i < 10; i++) {
-        draw->AddTriangleFilled(center, points[i], points[(i + 1) % 10],
-                                color);
+        draw->AddTriangleFilled(center, points[i], points[(i + 1) % 10], color);
     }
     draw->AddPolyline(points, 10, color, ImDrawFlags_Closed, 1.5f);
 }

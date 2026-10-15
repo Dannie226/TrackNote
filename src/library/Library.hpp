@@ -14,8 +14,8 @@ enum class SortKey : uint8_t { Edited, Opened, Created, Name, Tag };
 struct LibraryQuery {
     std::string folderId; // this folder and everything under it
     LibraryView view = LibraryView::All;
-    std::string tag;      // empty means any tag
-    std::string search;   // title or tag, ignoring case
+    std::string tag;    // empty means any tag
+    std::string search; // title or tag, ignoring case
     SortKey sortKey = SortKey::Edited;
     bool reversed = false;
     int64_t now = 0; // used by the Recent view
@@ -26,7 +26,7 @@ struct LibraryQuery {
  * Has no UI code so any NoteSource can feed it
  */
 class Library {
-  public:
+public:
     // Notes edited within this window show in the Recent view
     static constexpr int64_t kRecentWindow = 7 * 24 * 60 * 60;
 
@@ -77,7 +77,7 @@ class Library {
     void MarkOpened(const std::string& id, int64_t now);
     void ToggleFavorite(const std::string& id);
 
-  private:
+private:
     bool InView(const NoteSummary& note, const LibraryQuery& query) const;
     bool InFolder(const std::string& folderId,
                   const std::string& ancestorId) const;

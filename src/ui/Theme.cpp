@@ -21,8 +21,8 @@ static void MergeIcons(float size) {
     config.MergeMode = true;
     config.GlyphMinAdvanceX = size; // fixed width keeps icons aligned
     config.GlyphOffset.y = size * 0.12f;
-    ImGui::GetIO().Fonts->AddFontFromFileTTF(
-        (kFontDir + "lucide.ttf").c_str(), size, &config, kIconRange);
+    ImGui::GetIO().Fonts->AddFontFromFileTTF((kFontDir + "lucide.ttf").c_str(),
+                                             size, &config, kIconRange);
 }
 
 static ImVec4 Float4(ImU32 color) {

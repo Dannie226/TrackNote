@@ -49,8 +49,7 @@ bool Library::IsShared(const NoteSummary& note) const {
     return note.owner.id != user.id;
 }
 
-bool Library::InView(const NoteSummary& note,
-                     const LibraryQuery& query) const {
+bool Library::InView(const NoteSummary& note, const LibraryQuery& query) const {
     switch (query.view) {
     case LibraryView::All:
         return true;
@@ -80,8 +79,7 @@ std::vector<const NoteSummary*>
 Library::Query(const LibraryQuery& query) const {
     std::vector<const NoteSummary*> out;
     for (const NoteSummary& note : notes) {
-        if (InFolder(note.folderId, query.folderId) &&
-            InView(note, query) &&
+        if (InFolder(note.folderId, query.folderId) && InView(note, query) &&
             (query.tag.empty() || HasTag(note, query.tag)) &&
             MatchesSearch(note, query.search)) {
             out.push_back(&note);

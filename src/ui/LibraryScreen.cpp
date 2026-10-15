@@ -53,8 +53,7 @@ static void DrawNotesFolderPopup(App& app) {
             }
         }
         ImGui::SameLine();
-        if (ui::Button("##samples", app.fonts, "", "Sample notes", false,
-                       32)) {
+        if (ui::Button("##samples", app.fonts, "", "Sample notes", false, 32)) {
             app.UseSampleNotes();
             ImGui::CloseCurrentPopup();
         }
@@ -80,8 +79,8 @@ static void DrawHeader(App& app, ImVec2 origin, float width) {
     std::string where = UsingDisk(app)
                             ? std::string(" notes in ") + ui.notesFolder
                             : " sample notes";
-    std::string summary = "You have " +
-                          std::to_string(app.library.CountNotes("")) + where;
+    std::string summary =
+        "You have " + std::to_string(app.library.CountNotes("")) + where;
     ui::DrawText(draw, app.fonts.heading,
                  ImVec2(origin.x + kPad, origin.y + 14), Palette::Text,
                  greeting.c_str());
@@ -105,8 +104,7 @@ static void DrawHeader(App& app, ImVec2 origin, float width) {
     float newWidth = ui::Measure(app.fonts.medium, "New Note").x + 64;
     right -= folderWidth + 12;
     ImGui::SetCursorScreenPos(ImVec2(right - newWidth, y));
-    if (ui::Button("##new-note", app.fonts, Icon::FilePlus, "New Note",
-                   true)) {
+    if (ui::Button("##new-note", app.fonts, Icon::FilePlus, "New Note", true)) {
         std::string id = app.library.CreateNote(ui.query.folderId, app.now);
         if (!id.empty()) {
             app.OpenNote(id);
@@ -127,8 +125,7 @@ static void DrawFilterBar(App& app, ImVec2 origin, float width) {
     LibraryUi& ui = app.libraryUi;
     LibraryQuery& query = ui.query;
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(origin,
-                        ImVec2(origin.x + width, origin.y + kBarHeight),
+    draw->AddRectFilled(origin, ImVec2(origin.x + width, origin.y + kBarHeight),
                         Palette::BarBg);
 
     struct ViewChip {
@@ -164,8 +161,7 @@ static void DrawFilterBar(App& app, ImVec2 origin, float width) {
             break;
         }
         ImGui::PushID(tag.c_str());
-        if (ui::Chip("##tag", app.fonts.body, tag.c_str(),
-                     query.tag == tag)) {
+        if (ui::Chip("##tag", app.fonts.body, tag.c_str(), query.tag == tag)) {
             query.tag = query.tag == tag ? "" : tag;
             query.view = LibraryView::All;
         }
@@ -209,8 +205,8 @@ static void DrawFilterBar(App& app, ImVec2 origin, float width) {
 
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6, 6));
     if (ImGui::BeginPopup("##sort-menu")) {
-        for (SortKey key : {SortKey::Edited, SortKey::Opened,
-                            SortKey::Created, SortKey::Name, SortKey::Tag}) {
+        for (SortKey key : {SortKey::Edited, SortKey::Opened, SortKey::Created,
+                            SortKey::Name, SortKey::Tag}) {
             if (ImGui::Selectable(SortLabel(key), query.sortKey == key, 0,
                                   ImVec2(160, 0))) {
                 query.sortKey = key;
@@ -274,8 +270,8 @@ static void DrawNewFolderPopup(App& app) {
         }
         ImGui::SetNextItemWidth(-1);
         bool enter = ImGui::InputTextWithHint(
-            "##name", "Folder name", ui.newFolderName,
-            sizeof(ui.newFolderName), ImGuiInputTextFlags_EnterReturnsTrue);
+            "##name", "Folder name", ui.newFolderName, sizeof(ui.newFolderName),
+            ImGuiInputTextFlags_EnterReturnsTrue);
         if (ui.newFolderError) {
             ImGui::PushStyleColor(ImGuiCol_Text, Palette::Error);
             ImGui::TextUnformatted("Name is empty or already used here");
@@ -359,8 +355,7 @@ static void DrawFolders(App& app, float width) {
     bool hovered = ImGui::IsItemHovered();
     ImU32 color = hovered ? Palette::Accent : Palette::TextMuted;
     draw->AddRect(ImVec2(x, y), ImVec2(x + kTileWidth, y + kTileHeight),
-                  hovered ? Palette::Accent : Palette::ChipBorder, 10, 0,
-                  1.5f);
+                  hovered ? Palette::Accent : Palette::ChipBorder, 10, 0, 1.5f);
     ui::DrawText(draw, app.fonts.icon, ImVec2(x + 14, y + 16), color,
                  Icon::FolderPlus);
     ui::DrawText(draw, app.fonts.medium, ImVec2(x + 44, y + 17), color,
@@ -417,8 +412,8 @@ static float DrawFooterRight(App& app, ImDrawList* draw, ImVec2 right,
     ui::DrawText(draw, app.fonts.small, ImVec2(x, right.y), Palette::Text,
                  owner.c_str());
     x -= 14;
-    ui::Avatar(draw, app.fonts.badge, ImVec2(x, right.y + 8), 9,
-               note.owner.id, note.owner.name);
+    ui::Avatar(draw, app.fonts.badge, ImVec2(x, right.y + 8), 9, note.owner.id,
+               note.owner.name);
     return x - 12;
 }
 
@@ -442,10 +437,10 @@ static void DrawFavoriteStar(App& app, ImVec2 center, bool cardHovered,
 static void DrawBadge(App& app, ImDrawList* draw, ImVec2 pos,
                       const NoteSummary& note) {
     bool disk = UsingDisk(app);
-    float width = ui::Badge(draw, app.fonts.badge, pos,
-                            disk ? "LOCAL" : "SAMPLE",
-                            disk ? Palette::LocalBadge : Palette::CloudBadge,
-                            disk ? Palette::LocalBadgeText : Palette::White);
+    float width =
+        ui::Badge(draw, app.fonts.badge, pos, disk ? "LOCAL" : "SAMPLE",
+                  disk ? Palette::LocalBadge : Palette::CloudBadge,
+                  disk ? Palette::LocalBadgeText : Palette::White);
     const Folder* folder = app.library.FindFolder(note.folderId);
     ui::DrawText(draw, app.fonts.small, ImVec2(pos.x + width + 8, pos.y + 1),
                  Palette::TextFaint, folder ? folder->name.c_str() : "Library");
@@ -500,12 +495,10 @@ static void DrawRow(App& app, ImVec2 pos, float width,
 
     ImVec2 end(pos.x + width, pos.y + kRowHeight - 8);
     draw->AddRectFilled(pos, end, Palette::CardBg, 8);
-    draw->AddRect(pos, end, hovered ? Palette::Accent : Palette::CardBorder,
-                  8);
-    ui::DrawText(draw, app.fonts.medium, ImVec2(pos.x + 44, pos.y + 14),
-                 Palette::Text,
-                 ui::Ellipsize(app.fonts.medium, note.title, width * 0.35f)
-                     .c_str());
+    draw->AddRect(pos, end, hovered ? Palette::Accent : Palette::CardBorder, 8);
+    ui::DrawText(
+        draw, app.fonts.medium, ImVec2(pos.x + 44, pos.y + 14), Palette::Text,
+        ui::Ellipsize(app.fonts.medium, note.title, width * 0.35f).c_str());
     float textStart =
         DrawFooterRight(app, draw, ImVec2(end.x - 16, pos.y + 15), note);
     DrawTags(app, draw, ImVec2(pos.x + 60 + width * 0.35f, pos.y + 14),
@@ -543,8 +536,8 @@ static void DrawNotes(App& app, float width,
     // As many columns as fit, and the cards stretch to fill the row
     constexpr float kGap = 20.0f;
     constexpr float kMinCard = 280.0f;
-    int columns = std::max(1, static_cast<int>((width + kGap) /
-                                               (kMinCard + kGap)));
+    int columns =
+        std::max(1, static_cast<int>((width + kGap) / (kMinCard + kGap)));
     float cardWidth = (width - kGap * (columns - 1)) / columns;
     for (size_t i = 0; i < notes.size(); i++) {
         int column = static_cast<int>(i) % columns;

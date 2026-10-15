@@ -8,13 +8,13 @@
 
 static int failures = 0;
 
-#define CHECK(cond)                                                          \
-    do {                                                                     \
-        if (!(cond)) {                                                       \
-            std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__,      \
-                         __LINE__, #cond);                                   \
-            ++failures;                                                      \
-        }                                                                    \
+#define CHECK(cond)                                                            \
+    do {                                                                       \
+        if (!(cond)) {                                                         \
+            std::fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__,        \
+                         __LINE__, #cond);                                     \
+            ++failures;                                                        \
+        }                                                                      \
     } while (0)
 
 static bool Near(float a, float b) { return std::fabs(a - b) < 1e-4f; }
@@ -51,8 +51,8 @@ static void TestRoundTripKeepsEveryColor() {
                         static_cast<uint8_t>(b), 77);
                 Color back = HsvToColor(ColorToHsv(c), c.a);
                 if (!SameColor(c, back)) {
-                    std::fprintf(stderr, "round trip failed for %d %d %d\n",
-                                 r, g, b);
+                    std::fprintf(stderr, "round trip failed for %d %d %d\n", r,
+                                 g, b);
                     ++failures;
                     return;
                 }

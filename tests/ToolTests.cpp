@@ -52,8 +52,8 @@ static void TestPenIsSteady() {
 }
 
 static void TestHighlighterIsWideAndSeeThrough() {
-    auto ink = ShapeStroke(Tool::Highlighter, Color(0xFFE066), 4.0f,
-                           Line(5, 5.0f));
+    auto ink =
+        ShapeStroke(Tool::Highlighter, Color(0xFFE066), 4.0f, Line(5, 5.0f));
     CHECK(ink[0].width == 16.0f);
     CHECK(ink[0].alpha < 100);
     CHECK(!GetToolStyle(Tool::Highlighter).roundCaps);
@@ -101,14 +101,14 @@ static void TestPencilGrainStaysInsideStroke() {
 // Drawing more of the stroke doesn't move the grain already drawn
 static void TestPencilGrainKeepsItsPlaceAsStrokeGrows() {
     Color black(0, 0, 0);
-    auto shorter = PencilGrain(ShapeStroke(Tool::Pencil, black, 4.0f,
-                                           Line(10, 5)));
-    auto longer = PencilGrain(ShapeStroke(Tool::Pencil, black, 4.0f,
-                                          Line(20, 5)));
+    auto shorter =
+        PencilGrain(ShapeStroke(Tool::Pencil, black, 4.0f, Line(10, 5)));
+    auto longer =
+        PencilGrain(ShapeStroke(Tool::Pencil, black, 4.0f, Line(20, 5)));
     CHECK(longer.size() > shorter.size());
-    CHECK(SameInk(shorter, std::vector<InkPoint>(
-                               longer.begin(),
-                               longer.begin() + shorter.size())));
+    CHECK(SameInk(shorter,
+                  std::vector<InkPoint>(longer.begin(),
+                                        longer.begin() + shorter.size())));
 }
 
 static void TestCanvasDrawsStrokes() {

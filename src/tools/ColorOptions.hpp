@@ -49,7 +49,7 @@ bool SameColor(Color a, Color b);
  * instead of adding a copy
  */
 class RecentColors {
-  public:
+public:
     static constexpr size_t kDefaultCapacity = 8;
 
     explicit RecentColors(size_t capacity = kDefaultCapacity);
@@ -60,7 +60,7 @@ class RecentColors {
     const std::vector<Color>& GetColors() const { return colors; }
     size_t GetCapacity() const { return capacity; }
 
-  private:
+private:
     std::vector<Color> colors;
     size_t capacity;
 };

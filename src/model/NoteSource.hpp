@@ -11,7 +11,7 @@
  * changes made in the library are written back to
  */
 class NoteSource {
-  public:
+public:
     virtual ~NoteSource() = default;
 
     /*
@@ -42,7 +42,7 @@ class NoteSource {
  * Changes only last until the app closes
  */
 class MockNoteSource : public NoteSource {
-  public:
+public:
     explicit MockNoteSource(int64_t now) : now(now) {}
 
     Person GetCurrentUser() const override;
@@ -53,7 +53,7 @@ class MockNoteSource : public NoteSource {
     NoteSummary CreateNote(const std::string& folderId, int64_t now) override;
     void SaveNote(const NoteSummary&) override {}
 
-  private:
+private:
     int64_t now;
     int nextId = 1;
 };

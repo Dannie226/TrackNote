@@ -25,8 +25,8 @@ static bool NavItem(App& app, float width, const char* id, const char* icon,
                            : Palette::SidebarText;
     ui::DrawText(draw, app.fonts.medium, ImVec2(pos.x + 14, pos.y + 10),
                  active ? Palette::Rgb(0xA78BFA) : color, icon);
-    ui::DrawText(draw, app.fonts.medium, ImVec2(pos.x + 42, pos.y + 10),
-                 color, label);
+    ui::DrawText(draw, app.fonts.medium, ImVec2(pos.x + 42, pos.y + 10), color,
+                 label);
     return clicked;
 }
 
@@ -38,8 +38,8 @@ static void DrawFolderRows(App& app, const std::string& parentId, int depth,
     for (const Folder* folder : app.library.ChildFolders(parentId)) {
         ImVec2 pos = ImGui::GetCursorScreenPos();
         ImGui::PushID(folder->id.c_str());
-        bool clicked = ImGui::InvisibleButton("##folder",
-                                              ImVec2(width, kRowHeight - 4));
+        bool clicked =
+            ImGui::InvisibleButton("##folder", ImVec2(width, kRowHeight - 4));
         bool hovered = ImGui::IsItemHovered();
         ImGui::PopID();
         bool active = app.screen == Screen::Library &&
@@ -52,9 +52,9 @@ static void DrawFolderRows(App& app, const std::string& parentId, int depth,
         }
 
         if (active || hovered) {
-            draw->AddRectFilled(
-                pos, ImVec2(pos.x + width, pos.y + kRowHeight - 4),
-                Palette::SidebarActive, 6);
+            draw->AddRectFilled(pos,
+                                ImVec2(pos.x + width, pos.y + kRowHeight - 4),
+                                Palette::SidebarActive, 6);
         }
         float x = pos.x + 14 + depth * 16;
         ImU32 color = active ? Palette::White : Palette::SidebarText;
@@ -83,9 +83,8 @@ void DrawSidebar(App& app, float width) {
 
     const Person& user = app.library.GetCurrentUser();
     std::string firstName = user.name.substr(0, user.name.find(' '));
-    ui::DrawText(draw, app.fonts.heading,
-                 ImVec2(origin.x + 20, origin.y + 22), Palette::White,
-                 "TrackNote");
+    ui::DrawText(draw, app.fonts.heading, ImVec2(origin.x + 20, origin.y + 22),
+                 Palette::White, "TrackNote");
     ui::DrawText(draw, app.fonts.small, ImVec2(origin.x + 20, origin.y + 48),
                  Palette::SidebarText, (firstName + "'s Workspace").c_str());
 

@@ -15,9 +15,9 @@ static ImU32 ToImColor(Color color, uint8_t alpha) {
 // Toolbar icons by button label. Labels without one stay text buttons
 static const char* ToolIcon(const char* label) {
     static const char* const kIcons[][2] = {
-        {"Pen", Icon::Pen},         {"Pencil", Icon::Pencil},
-        {"Brush", Icon::Brush},     {"Highlighter", Icon::Highlighter},
-        {"Eraser", Icon::Eraser},   {"Shapes", Icon::Shapes},
+        {"Pen", Icon::Pen},       {"Pencil", Icon::Pencil},
+        {"Brush", Icon::Brush},   {"Highlighter", Icon::Highlighter},
+        {"Eraser", Icon::Eraser}, {"Shapes", Icon::Shapes},
         {"Select", Icon::Pointer}};
     for (const auto& entry : kIcons) {
         if (label == std::string(entry[0])) {
@@ -31,10 +31,9 @@ static const char* ToolIcon(const char* label) {
 static bool ToolButton(const char* label, bool active) {
     const char* icon = ToolIcon(label);
     float size = ImGui::GetFrameHeight();
-    bool clicked =
-        icon ? ui::IconButton(label, ImGui::GetFont(), icon,
-                              ImVec2(size, size), active, label)
-             : ImGui::Button(label);
+    bool clicked = icon ? ui::IconButton(label, ImGui::GetFont(), icon,
+                                         ImVec2(size, size), active, label)
+                        : ImGui::Button(label);
     ImGui::SameLine();
     return clicked;
 }
@@ -64,8 +63,7 @@ static void DrawToolButtons(EditorUi& ui) {
 static bool Swatch(const char* id, Color color, bool selected) {
     constexpr float kRadius = 11.0f;
     ImVec2 min = ImGui::GetCursorScreenPos();
-    bool clicked =
-        ImGui::InvisibleButton(id, ImVec2(2 * kRadius, 2 * kRadius));
+    bool clicked = ImGui::InvisibleButton(id, ImVec2(2 * kRadius, 2 * kRadius));
     ImVec2 center(min.x + kRadius, min.y + kRadius);
     ImDrawList* draw = ImGui::GetWindowDrawList();
 
@@ -142,9 +140,9 @@ static void EditColor(const char* label, Color& color) {
 }
 
 static void DrawColorButtons(EditorUi& ui) {
-    static const Color kPalette[] = {
-        Color(0x1F2937), Color(0x2563EB), Color(0xDC2626),
-        Color(0x16A34A), Color(0xFACC15), Color(0x9333EA)};
+    static const Color kPalette[] = {Color(0x1F2937), Color(0x2563EB),
+                                     Color(0xDC2626), Color(0x16A34A),
+                                     Color(0xFACC15), Color(0x9333EA)};
 
     for (int i = 0; i < IM_ARRAYSIZE(kPalette); i++) {
         ImGui::PushID(i);
@@ -185,10 +183,9 @@ static void DrawStroke(ImDrawList* draw, ImVec2 origin, const Stroke& stroke) {
         const ShapeParams& shape = *stroke.shape;
         // Fill first so the border sits on top
         if (shape.filled) {
-            draw->AddConcavePolyFilled(points.data(),
-                                       static_cast<int>(points.size()),
-                                       ToImColor(shape.fillColor,
-                                                 shape.fillColor.a));
+            draw->AddConcavePolyFilled(
+                points.data(), static_cast<int>(points.size()),
+                ToImColor(shape.fillColor, shape.fillColor.a));
         }
         if (shape.borderWidth > 0.0f) {
             draw->AddPolyline(points.data(), static_cast<int>(points.size()),
@@ -222,10 +219,10 @@ static void DrawStroke(ImDrawList* draw, ImVec2 origin, const Stroke& stroke) {
             float length = std::max(std::hypot(dx, dy), 0.001f);
             float half = ink[i].width / 2;
             ImVec2 p = at(ink[i]);
-            left.push_back(ImVec2(p.x - dy / length * half,
-                                  p.y + dx / length * half));
-            right.push_back(ImVec2(p.x + dy / length * half,
-                                   p.y - dx / length * half));
+            left.push_back(
+                ImVec2(p.x - dy / length * half, p.y + dx / length * half));
+            right.push_back(
+                ImVec2(p.x + dy / length * half, p.y - dx / length * half));
             draw->AddCircleFilled(p, half, color);
         }
         for (size_t i = 0; i + 1 < ink.size(); i++) {
@@ -320,7 +317,8 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas) {
     DrawCanvasCue(ui, min, max);
 }
 
-// currently barebones ui, param shapes still works but needs the move/resizing feature to be useful
+// currently barebones ui, param shapes still works but needs the move/resizing
+// feature to be useful
 static void DrawShapeWindow(EditorUi& ui, Canvas& canvas) {
     if (!ui.showShapes) {
         return;

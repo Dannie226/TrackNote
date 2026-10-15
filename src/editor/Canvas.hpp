@@ -22,12 +22,12 @@ struct Stroke {
  * Input can come from the mouse or the trackpad mapping
  */
 class Canvas {
-  public:
+public:
     void BeginStroke(Tool tool, Color color, float width, InputPoint point);
     void AddPoint(InputPoint point);
     void EndStroke();
     bool IsDrawing() const { return drawing; }
-    
+
     void AddShape(const ShapeParams& params);
     void BeginShape(const ShapeParams& base, InputPoint start);
     void DragShape(InputPoint point);
@@ -42,7 +42,7 @@ class Canvas {
 
     const std::vector<Stroke>& GetStrokes() const { return strokes; }
 
-  private:
+private:
     std::vector<Stroke> strokes;
     bool drawing = false;
 

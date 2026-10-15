@@ -163,6 +163,10 @@ FileImporter::Bitmap FileImporter::rasterize(const Asset& asset, double width, d
     bmp.height = static_cast<size_t>(ph);
     bmp.pixels.assign(static_cast<size_t>(pw * ph) * 4, 0); // transparent
 
+    /* TODO: Many embedded elements are dropped from raster
+     * This includes embedded images (such as pngs) and text
+     * Normal svg raster works however
+     */
     if (type == AssetType::Svg) {
         std::string text(reinterpret_cast<const char*>(data), static_cast<size_t>(asset.length));
         std::unique_ptr<NSVGimage, decltype(&nsvgDelete)> img(

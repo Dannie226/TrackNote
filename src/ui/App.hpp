@@ -35,6 +35,7 @@ struct EditorUi {
     ShapeParams shape = {ShapeKind::Rectangle, 200.0f, 200.0f};
     RecentColors recentColors;
     std::map<std::string, Canvas> canvases; // by note id, kept until exit
+    Camera camera = Camera(Vector2(), Vector2(1.0, 1.0));
 };
 
 // Plugins are a backlog story, so installs only last until exit

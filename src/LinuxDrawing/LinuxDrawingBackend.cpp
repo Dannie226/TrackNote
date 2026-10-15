@@ -285,13 +285,9 @@ void LinuxDrawingBackend::poll(const InputContext& ctx,
 
     for (auto& d : i->contacts) {
         if (d.id != -1) {
-
-            float x_perc = ((d.x - i->x_min) / x_range);
-            float y_perc = ((d.y - i->y_min) / y_range);
-
             out.push_back({BrushSource::Touchpad, d.id,
                            ((d.x - i->x_min) / x_range) * ctx.canvasWidth,
-                           ((d.y - i->y_min) / y_range) * ctx.canvasWidth});
+                           ((d.y - i->y_min) / y_range) * ctx.canvasHeight});
         }
     }
 }

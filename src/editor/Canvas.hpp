@@ -3,6 +3,8 @@
 #include "tools/Shape.hpp"
 #include "tools/Tool.hpp"
 
+#include "../Camera.hpp"
+
 #include <optional>
 #include <vector>
 
@@ -23,8 +25,9 @@ struct Stroke {
  */
 class Canvas {
 public:
-    void BeginStroke(Tool tool, Color color, float width, InputPoint point);
-    void AddPoint(InputPoint point);
+    void BeginStroke(Tool tool, Color color, float width, InputPoint point,
+                     Camera& cam, Vector2 canvasSize);
+    void AddPoint(InputPoint point, Camera& cam, Vector2 canvasSize);
     void EndStroke();
     bool IsDrawing() const { return drawing; }
 

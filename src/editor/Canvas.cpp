@@ -1,4 +1,5 @@
 #include "./Canvas.hpp"
+#include "math/Vector2.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -11,22 +12,48 @@ static void Reshape(Stroke& stroke) {
     }
 }
 
-void Canvas::BeginStroke(Tool tool, Color color, float width,
-                         InputPoint point) {
-    strokes.push_back({tool, color, width, {point}, {}});
+void Canvas::BeginStroke(Tool tool, Color color, float width, InputPoint point,
+                         Camera& cam, Vector2 canvasSize) {
+    Vector2 pt(point.x, point.y);
+
+    pt.x /= canvasSize.x / 2;
+    pt.y /= canvasSize.y / 2;
+
+    pt -= Vector2(1.0);
+
+    pt = cam.LocalToWorldSpace(pt);
+
+    InputPoint mapped;
+    mapped.x = pt.x;
+    mapped.y = pt.y;
+
+    strokes.push_back({tool, color, width, {mapped}, {}});
     Reshape(strokes.back());
     drawing = true;
 }
 
-void Canvas::AddPoint(InputPoint point) {
+void Canvas::AddPoint(InputPoint point, Camera& cam, Vector2 canvasSize) {
     if (!drawing) {
         return;
     }
     Stroke& stroke = strokes.back();
 
+    Vector2 pt(point.x, point.y);
+
+    pt.x /= canvasSize.x / 2;
+    pt.y /= canvasSize.y / 2;
+
+    pt -= Vector2(1.0);
+
+    pt = cam.LocalToWorldSpace(pt);
+
+    InputPoint mapped;
+    mapped.x = pt.x;
+    mapped.y = pt.y;
+
     // Holding still adds nothing
     const InputPoint& last = stroke.input.back();
-    if (std::hypot(point.x - last.x, point.y - last.y) < 1.0f) {
+    if (std::hypot(mapped.x - last.x, mapped.y - last.y) < 1.0f) {
         return;
     }
     stroke.input.push_back(point);

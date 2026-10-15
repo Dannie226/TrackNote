@@ -274,7 +274,7 @@ static InputPoint ToCanvas(const BrushEvent& event, ImVec2 min) {
 }
 
 static void HandleBrush(EditorUi& ui, Canvas& canvas, BrushPhase phase,
-                        InputPoint point) {
+                        InputPoint point, Vector2 canvasSize) {
     float eraserRadius = ui.width * 2;
     if (phase == BrushPhase::Up) {
         if (canvas.IsDrawing()) {
@@ -291,10 +291,11 @@ static void HandleBrush(EditorUi& ui, Canvas& canvas, BrushPhase phase,
     } else if (ui.tool == Tool::Eraser) {
         canvas.EraseAt(point, eraserRadius);
     } else if (phase == BrushPhase::Down) {
-        canvas.BeginStroke(ui.tool, ui.color, ui.width, point);
+        canvas.BeginStroke(ui.tool, ui.color, ui.width, point, ui.camera,
+                           canvasSize);
         ui.recentColors.Add(ui.color);
     } else if (canvas.IsDrawing()) {
-        canvas.AddPoint(point);
+        canvas.AddPoint(point, ui.camera, canvasSize);
     }
 }
 
@@ -304,10 +305,17 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, InputManager& input) {
     ImVec2 max(min.x + size.x, min.y + size.y);
     ImGui::InvisibleButton("canvas", size);
 
+    double time = ImGui::GetTime() / 10;
+
+    Vector2 dSize(size.x, size.y);
+    ui.camera.SetSize(dSize);
+    ui.camera.SetPosition(dSize + Vector2(std::sin(time) * 400, 0));
+
     // A mouse press that starts off the canvas belongs to the UI
     input.update({size.x, size.y}, !ImGui::IsItemHovered());
     for (const BrushEvent& event : input.events()) {
-        HandleBrush(ui, canvas, event.phase, ToCanvas(event, min));
+        HandleBrush(ui, canvas, event.phase, ToCanvas(event, min),
+                    Vector2(size.x, size.y));
     }
 
     ImVec2 mouse = ImGui::GetIO().MousePos;

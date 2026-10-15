@@ -192,6 +192,7 @@ Action ParseAction(std::istream& input,
         read_u64(input, dataLen);
         read_f64(input, d.strokeWidth);
         read_color(input, d.strokeColor);
+        read_u8(input, *((uint8_t*)(&d.strokeType)));
 
         if (dataOff % 16 != 0) {
             throw std::runtime_error(

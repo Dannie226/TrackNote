@@ -2,6 +2,7 @@
 
 #include "../math/Color.hpp"
 #include "../math/Vector2.hpp"
+#include "../tools/Tool.hpp"
 
 #include <variant>
 #include <vector>
@@ -10,6 +11,7 @@ struct StrokeData {
     double strokeWidth;
     std::vector<Vector2> points;
     Color strokeColor;
+    Tool strokeType;
 };
 
 struct BoxData {
@@ -37,6 +39,8 @@ struct RecolorData {
     Color current;
 };
 
+struct DeleteAction {};
+
 /*
  * Forward declarations so I can use Action in
  * group data
@@ -46,7 +50,7 @@ struct Action;
 
 using ActionData =
     std::variant<std::monostate, StrokeData, BoxData, EllipseData, MoveData,
-                 ResizeData, RecolorData, GroupData>;
+                 ResizeData, RecolorData, DeleteAction, GroupData>;
 
 struct GroupData {
     std::vector<Action> actions;

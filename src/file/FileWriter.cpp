@@ -84,6 +84,7 @@ void WriteAction(std::ostream& output, const Action& action,
         write_u64(output, d.points.size());
         write_f64(output, d.strokeWidth);
         write_color(output, d.strokeColor);
+        write_u8(output, (uint8_t)d.strokeType);
 
         return;
     }
@@ -143,6 +144,11 @@ void WriteAction(std::ostream& output, const Action& action,
 
     case 7: {
         write_u16(output, 0x0007);
+        write_u64(output, action.itemId);
+    }
+
+    case 8: {
+        write_u16(output, 0x0008);
         write_u64(output, 0);
 
         const GroupData& d = std::get<GroupData>(action.data);

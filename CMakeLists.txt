@@ -95,6 +95,7 @@ add_test(NAME DiskNoteSourceTests COMMAND DiskNoteSourceTests)
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         target_sources(TrackNote PRIVATE
                 src/LinuxDrawing/LinuxDrawingBackend.hpp
+                src/LinuxDrawing/LinuxDrawingBackend.cpp
         )
         target_compile_definitions(TrackNote PRIVATE TRACK_LINUX)
         add_subdirectory(src/LinuxDrawing/poll)
@@ -110,4 +111,6 @@ elseif (CMAKE_SYSTEM_NAME STREQUAL Windows)
                 hid
                 comctl32
         )
+elseif (CMAKE_SYSTEM_NAME STREQUAL Darwin)
+    target_compile_definitions(TrackNote PRIVATE TRACK_MACOS)
 endif()

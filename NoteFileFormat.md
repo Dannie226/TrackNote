@@ -141,6 +141,8 @@ stroke data is
 stroke
 4) A double detailing the width of the stroke
 5) A color detailing the color of the stroke
+6) A byte detailing the type of the stroke (0 = pen, 1 = pencil,
+2 = brush, 3 = highlighter)
 
 ##### Box Action
 
@@ -181,10 +183,17 @@ A recolor action is stored in the following way:
 
 The item id links the recolor action to the thing being recolored
 
+##### Delete Action
+
+A delete action is stored in the following way:
+1) Action number of 7
+
+The item id links the delete action to the thing being deleted
+
 ##### Group Action
 
 A group action is stored in the following way:
-1) Action number of 7
+1) Action number of 8
 2) Item id is always 0
 3) A number of actions in the group
 4) A list of actions that the group contains

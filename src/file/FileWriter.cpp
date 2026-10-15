@@ -71,11 +71,16 @@ void WriteAction(std::ostream& output, const Action& action,
     case 0:
         write_u16(output, 0x0000);
         write_u64(output, 0);
+        write_u32(output, action.pageNumber);
+        write_u32(output, action.layerNumber);
         return;
 
     case 1: {
         write_u16(output, 0x0001);
         write_u64(output, action.itemId);
+        write_u32(output, action.pageNumber);
+        write_u32(output, action.layerNumber);
+
         auto off = output.tellp();
 
         const StrokeData& d = std::get<StrokeData>(action.data);
@@ -92,6 +97,8 @@ void WriteAction(std::ostream& output, const Action& action,
     case 2: {
         write_u16(output, 0x0002);
         write_u64(output, action.itemId);
+        write_u32(output, action.pageNumber);
+        write_u32(output, action.layerNumber);
 
         const BoxData& d = std::get<BoxData>(action.data);
         write_vec2(output, d.position);
@@ -103,6 +110,8 @@ void WriteAction(std::ostream& output, const Action& action,
     case 3: {
         write_u16(output, 0x0003);
         write_u64(output, action.itemId);
+        write_u32(output, action.pageNumber);
+        write_u32(output, action.layerNumber);
 
         const EllipseData& d = std::get<EllipseData>(action.data);
         write_vec2(output, d.position);
@@ -114,6 +123,8 @@ void WriteAction(std::ostream& output, const Action& action,
     case 4: {
         write_u16(output, 0x0004);
         write_u64(output, action.itemId);
+        write_u32(output, action.pageNumber);
+        write_u32(output, action.layerNumber);
 
         const MoveData& d = std::get<MoveData>(action.data);
         write_vec2(output, d.positionDelta);
@@ -124,6 +135,8 @@ void WriteAction(std::ostream& output, const Action& action,
     case 5: {
         write_u16(output, 0x0005);
         write_u64(output, action.itemId);
+        write_u32(output, action.pageNumber);
+        write_u32(output, action.layerNumber);
 
         const ResizeData& d = std::get<ResizeData>(action.data);
         write_vec2(output, d.sizeDelta);
@@ -134,6 +147,8 @@ void WriteAction(std::ostream& output, const Action& action,
     case 6: {
         write_u16(output, 0x0006);
         write_u64(output, action.itemId);
+        write_u32(output, action.pageNumber);
+        write_u32(output, action.layerNumber);
 
         const RecolorData& d = std::get<RecolorData>(action.data);
         write_color(output, d.previous);
@@ -145,11 +160,15 @@ void WriteAction(std::ostream& output, const Action& action,
     case 7: {
         write_u16(output, 0x0007);
         write_u64(output, action.itemId);
+        write_u32(output, action.pageNumber);
+        write_u32(output, action.layerNumber);
     }
 
     case 8: {
         write_u16(output, 0x0008);
         write_u64(output, 0);
+        write_u32(output, action.pageNumber);
+        write_u32(output, action.layerNumber);
 
         const GroupData& d = std::get<GroupData>(action.data);
 

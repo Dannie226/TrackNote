@@ -121,9 +121,12 @@ with them. When doing a creation action, you should get a new id,
 and set that with the action when inserting it into the undo tree.
 From then on, you can associate movements, resizing, deletion, etc.
 with that item id.<br>
-The action is stored as the action number then the item id. These
-are not explicitly laid out in the following sections, except to
-detail what the action number is.
+Actions can also be on a page, and a layer within a page. These are
+stored.<br>
+The action is stored as the action number then the item id, then
+the page number, then the layer number. These are not explicitly
+laid out in the following sections, except to detail what the
+action number is.
 
 ##### Empty Action
 

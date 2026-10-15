@@ -643,3 +643,31 @@ Files are in /mnt/user-data/outputs:
 - changed/files/export/SvgExport.hpp
 
 The other changed files are in the same `changed` folder.
+## Output commit 63e35d7
+#### Prompt: make a prompt on where to export files as a popup
+I'm adding a modal "Where should this be saved?" popup to the Export menu: pick a format, then confirm the folder. I'm writing it now.
+
+Exporting now opens a "Where should the PDF/SVG/PNG be saved?" popup after you pick a format. I only syntax-checked `ExportMenu.cpp`; I haven't built the full project or run the app, so please try it in the editor.
+
+The popup is a centered modal with a folder box, a preview of the filename it will save as, and Export and Cancel buttons. The box is prefilled with your notes folder (empty means the current folder) and keeps what you type for the next export. Enter exports and Esc cancels.
+
+- **Bad folder:** if the folder doesn't exist, the popup stays open and shows "Not a folder: …" so you can fix it.
+- **PNG:** the popup closes before the screenshot is taken, so it doesn't appear in the PNG.
+- **Overwriting:** existing files are never overwritten. The preview shows the `name (2)` style name when one is needed.
+
+I changed four files:
+- `ExportMenu.hpp` and `ExportMenu.cpp`: the popup itself. `DrawExportMenu` now takes an extra `ExportDialog&`.
+- `App.hpp`: adds the `ExportDialog` to the editor's UI state.
+- `EditorScreen.cpp`: passes it in at the one call site.
+
+No `CMakeLists.txt` change is needed. Folders are typed as a path, matching your Import popup, because there's no native file picker in the project.
+#### Prompt: actually follow the style of import, copy the code over
+I rewrote the export popup to follow `ImportMenu.cpp` closely, and it passes a syntax check. I haven't built or run the full app.
+
+- **Same shape:** `DrawExportMenu` now takes a `char* pathBuffer, size_t pathBufferSize` like `DrawImportMenu`. The buffer lives in `EditorUi` as `exportPath`, next to `importPath`. The separate `ExportDialog` struct is gone.
+- **Popup contents:** clicking "Export▶" opens a non-modal popup with a "Folder to save in" box and three buttons: PDF, SVG and PNG. An empty box saves to the notes folder, or the current one if that is also empty.
+- **Errors:** a failed PDF or SVG save opens an "Export failed." modal with an OK button, showing the controller's message, as Import does.
+- **Result message:** the last result still shows as disabled text next to the button.
+- **PNG:** it is captured on the next frame, so a failed PNG save only shows up in the message text next to the button, not in the modal.
+
+`ExportMenu.hpp`, `ExportMenu.cpp`, `App.hpp` and `EditorScreen.cpp` changed again.

@@ -56,7 +56,7 @@ void Canvas::AddPoint(InputPoint point, Camera& cam, Vector2 canvasSize) {
     if (std::hypot(mapped.x - last.x, mapped.y - last.y) < 1.0f) {
         return;
     }
-    stroke.input.push_back(point);
+    stroke.input.push_back(mapped);
     Reshape(stroke);
 }
 

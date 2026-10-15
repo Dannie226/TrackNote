@@ -47,7 +47,7 @@ bool ImportController::Import(const std::string& noteId, const std::string& path
     FileImporter::AssetType type = TypeFromPath(path);
     if (type == FileImporter::AssetType::Other) {
         message = "Can't import " + FileName(path) +
-                  " (PNG, JPEG, GIF, PDF and SVG only)";
+                  " (PNG, JPEG, PDF and SVG only)";
         return false;
     }
 

@@ -9,7 +9,7 @@ void DrawImportMenu(ImportController& importer, const std::string& noteId,
         ImGui::OpenPopup("import");
     }
     if (ImGui::BeginPopup("import")) {
-        ImGui::TextDisabled("PNG, JPEG, GIF, PDF or SVG file path");
+        ImGui::TextDisabled("PNG, JPEG, PDF or SVG file path");
         ImGui::SetNextItemWidth(360.0f);
         bool enter = ImGui::InputText("##path", pathBuffer, pathBufferSize,
                                       ImGuiInputTextFlags_EnterReturnsTrue);
@@ -19,10 +19,24 @@ void DrawImportMenu(ImportController& importer, const std::string& noteId,
             if (importer.Import(noteId, pathBuffer, canvas)) {
                 pathBuffer[0] = '\0';
                 ImGui::CloseCurrentPopup();
+            } else {
+                ImGui::OpenPopup("Import failed.");
             }
         }
         if (ImGui::MenuItem("Remove last image")) {
             importer.RemoveLast(noteId);
+        }
+
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(),
+                                ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+        if (ImGui::BeginPopupModal("Import failed.", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+
+            ImGui::TextWrapped("%s", importer.GetMessage().c_str());
+            ImGui::Spacing();
+            if (ImGui::Button("OK", ImVec2(120.0f, 0.0f))) {
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::EndPopup();
         }
         ImGui::EndPopup();
     }

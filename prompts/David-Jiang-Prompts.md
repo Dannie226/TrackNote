@@ -1,4 +1,4 @@
-## Output commit 7692cfe + manual changes
+## Output commit 7692cfe
 ### Added files
 #### Prompt: make this work with temporal input
 I've updated `GestureMatcher.hpp` and `GestureMatcher.cpp` to take timestamped input. I haven't compiled it or run any gestures through it.
@@ -617,3 +617,29 @@ If you ship the app, include `libpdfium` along with the `licenses/` folder from 
 Your repo will contain the MIT, zlib and BSD/Apache notices for all of these, but for your own project's license file you only need to state that TrackNote is MIT.
 
 The updated tree is in `src.tar`.
+
+## Output Commit 0b9bb94 
+#### Prompt: allow for svg exports. As an embedded image is fine if its not possible as strokes
+SVG export is in, and it's real vector strokes, so no embedded image was needed. I compiled it against `Tool.cpp` and `Color.cpp` and checked a single-stroke test, but I haven't built the full app or tried the menu item, since there's no top-level build file in the tarball.
+
+`SvgExport.cpp` mirrors the PDF exporter's logic, so the SVG and PDF come out the same:
+- **Shapes:** a filled shape gets a fill path, and the border is drawn with sharp corners.
+- **Plain strokes:** pen and highlighter strokes are one path each, so see-through ink doesn't darken where segments meet.
+- **Brush and pencil:** a stroke whose width or opacity changes along it is split into per-segment paths.
+- **Single points:** they become dots.
+- **Layering:** the highlighter is layered under the ink.
+- **Size:** the SVG is the canvas size, with a matching `viewBox`.
+
+Other changes:
+- `ExportController` has a new `SaveSvg()` that works like `SavePdf()` and sets the same result message.
+- `ExportMenu.cpp` has a new "SVG (vector)" item, saved through `UniquePath` as `.svg`.
+- If your build lists source files explicitly, add `files/export/SvgExport.cpp` to it.
+
+Imported pages are not in the SVG, because export only draws strokes and the PDF export behaves the same way. If you want imported pages included, I could embed them as base64 `<image>` elements, which is the fallback you mentioned.
+
+Files are in /mnt/user-data/outputs:
+- src.tar (the full updated source)
+- changed/files/export/SvgExport.cpp
+- changed/files/export/SvgExport.hpp
+
+The other changed files are in the same `changed` folder.

@@ -33,6 +33,9 @@ add_executable(TrackNote
     src/input/InputManager.h
     src/input/GlfwMouseBackend.h
 
+    src/gestures/GestureMatcher.cpp
+    src/gestures/GestureBridge.cpp
+
     src/math/Color.cpp
     src/math/Matrix2.cpp
     src/math/Matrix3.cpp

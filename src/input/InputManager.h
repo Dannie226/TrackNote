@@ -14,6 +14,7 @@
 #include <GLFW/glfw3.h>
 
 #include "abstrack/tracking/Tracking.hpp"
+#include "gestures/GestureBridge.hpp"
 
 enum class BrushSource
 {
@@ -110,6 +111,15 @@ public:
     // in relative mode too, so the trackpad area window can show it
     bool padFinger(float& x, float& y) const;
 
+    /*
+     * What the two finger gesture on the pad changed in the last update,
+     * in canvas pixels (see ViewDelta). Neutral when there is no gesture.
+     * Only read while the pad is not drawing (relative mode), so drawing
+     * and gestures never share fingers. Nothing is applied here, the
+     * editor decides what a pan, zoom or rotate does
+     */
+    const ViewDelta& viewDelta() const { return view_delta; }
+
 private:
 
     using Key = std::pair<int, int>;
@@ -131,6 +141,9 @@ private:
     float last_x = 0;
     float last_y = 0;
     bool lockout = false; // if primary lifts. No one gets anything
+
+    GestureBridge gestures;
+    ViewDelta view_delta;
 
     bool padFingerDown = false;
     float padFingerX = 0;

@@ -118,6 +118,7 @@ int main(int argc, char** argv) {
     glfwSetDropCallback(window, OnDrop);
 
     while (!glfwWindowShouldClose(window)) {
+
         glfwPollEvents();
 
         ImGui_ImplOpenGL3_NewFrame();

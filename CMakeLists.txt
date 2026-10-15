@@ -15,10 +15,7 @@ add_executable(TrackNote
         src/input/InputManager.h
         src/drawing/DrawingController.cpp
         src/drawing/DrawingController.h
-        src/WindowsTrackpad/WindowsTouchpadReader.cpp
-        src/WindowsTrackpad/WindowsTouchpadReader.h
-        src/Input/GlfwMouseBackend.h
-        src/WindowsTrackpad/WindowsTouchpadBackend.h
+        src/input/GlfwMouseBackend.h
 )
 
 target_include_directories(TrackNote PRIVATE
@@ -31,10 +28,24 @@ target_link_libraries(TrackNote PRIVATE
         glfw
         imgui
         glad
-        hid
-        comctl32
 )
 
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)
+        target_sources(TrackNote PRIVATE
+                src/LinuxDrawing/LinuxDrawingBackend.hpp
+        )
+        target_compile_definitions(TrackNote PRIVATE TRACK_LINUX)
         add_subdirectory(src/LinuxDrawing/poll)
+elseif (CMAKE_SYSTEM_NAME STREQUAL Windows)
+        target_sources(TrackNote PRIVATE
+                src/WindowsTrackpad/WindowsTouchpadReader.cpp
+                src/WindowsTrackpad/WindowsTouchpadReader.h
+                src/WindowsTrackpad/WindowsTouchpadBackend.h
+        )
+
+        target_compile_definitions(TrackNote PRIVATE TRACK_WINDOWS)
+        target_link_libraries(TrackNote PRIVATE
+                hid
+                comctl32
+        )
 endif()

@@ -75,7 +75,6 @@ class MacTrackingBackend : public TrackingBackend {
     bool StartEventTap();
     void StopEventTap();
     void MoveCursor(CGPoint point);
-    void SetButton(bool down); // holds the left button for touch-to-draw
 
     MTDeviceRef device = nullptr;
     TrackpadInfo trackpad;
@@ -89,14 +88,12 @@ class MacTrackingBackend : public TrackingBackend {
 
     CGEventSourceRef eventSource = nullptr;
     CGPoint lastCursor = { -1.0, -1.0 };
-    bool buttonHeld = false; // MultitouchSupport thread
 
     CFMachPortRef eventTap = nullptr;
     std::thread tapThread;
     std::atomic<bool> tapRunning{ false };
     std::atomic<bool> stopTap{ false };
     std::atomic<bool> blockTrackpadMovement{ false };
-    std::atomic<bool> blockTrackpadButtons{ false }; // while we hold the button, so a click can't end the stroke
 };
 
 // MultitouchSupport's callback has no user pointer, so it reaches the backend through this
@@ -145,7 +142,6 @@ MacTrackingBackend::~MacTrackingBackend()
         MTDeviceStop(device);
     }
     activeBackend = nullptr;
-    SetButton(false);
     if (eventSource)
         CFRelease(eventSource);
 }
@@ -210,40 +206,13 @@ void MacTrackingBackend::OnTouchFrame(const MTFinger* fingers, int32_t count)
         const ScreenPoint point = MapFingerToScreen(current, first->normalized.position.x,
                                                     1.0f - first->normalized.position.y, padWidth, padHeight);
         MoveCursor(CGPointMake(point.x, point.y));
-        SetButton(!current.requirePress); // after the move, so the stroke starts where the finger is
     }
     else
     {
-        SetButton(false);
         lastCursor = { -1.0, -1.0 };
     }
 }
 
-void MacTrackingBackend::SetButton(bool down)
-{
-    if (down == buttonHeld)
-        return;
-    buttonHeld = down;
-    blockTrackpadButtons = down && tapRunning;
-
-    CGPoint point = lastCursor;
-    if (point.x < 0.0)
-    {
-        CGEventRef current = CGEventCreate(nullptr);
-        point = current ? CGEventGetLocation(current) : CGPointMake(0, 0);
-        if (current)
-            CFRelease(current);
-    }
-
-    CGEventRef event = CGEventCreateMouseEvent(eventSource, down ? kCGEventLeftMouseDown : kCGEventLeftMouseUp,
-                                               point, kCGMouseButtonLeft);
-    if (!event)
-        return;
-    CGEventSetIntegerValueField(event, kCGMouseEventClickState, 1);
-    CGEventSetIntegerValueField(event, kCGEventSourceUserData, ourEventMarker);
-    CGEventPost(kCGHIDEventTap, event);
-    CFRelease(event);
-}
 
 void MacTrackingBackend::MoveCursor(CGPoint point)
 {
@@ -253,7 +222,7 @@ void MacTrackingBackend::MoveCursor(CGPoint point)
 
     CGEventType type = kCGEventMouseMoved;
     CGMouseButton button = kCGMouseButtonLeft;
-    if (buttonHeld || CGEventSourceButtonState(kCGEventSourceStateHIDSystemState, kCGMouseButtonLeft))
+    if (CGEventSourceButtonState(kCGEventSourceStateHIDSystemState, kCGMouseButtonLeft))
     {
         type = kCGEventLeftMouseDragged;
     }
@@ -282,9 +251,9 @@ CGEventRef MacTrackingBackend::OnSystemEvent(CGEventType type, CGEventRef event)
     if (CGEventGetIntegerValueField(event, kCGEventSourceUserData) == ourEventMarker)
         return event;
 
-    // a click would end the touch-to-draw stroke
+    // clicks always get through, they're how drawing starts
     if (type == kCGEventLeftMouseDown || type == kCGEventLeftMouseUp)
-        return blockTrackpadButtons ? nullptr : event;
+        return event;
 
     // block relative tracing
     if (blockTrackpadMovement)

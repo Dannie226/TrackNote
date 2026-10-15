@@ -22,9 +22,12 @@ add_executable(TrackNote
     src/ui/ImportMenu.cpp
     src/ui/ImageTexture.cpp
     src/ui/TrackpadAreaWindow.cpp
+    src/ui/Shortcuts.cpp
 
     src/abstrack/Launcher.cpp
     src/abstrack/ui/AreaEditor.cpp
+    src/abstrack/ui/HotkeyEditor.cpp
+    src/abstrack/ui/Hotkeys.cpp
 
     src/input/InputManager.cpp
     src/input/InputManager.h
@@ -127,11 +130,17 @@ add_executable(AbsTrackGui
     src/abstrack/main.cpp
     src/abstrack/ui/Gui.cpp
     src/abstrack/ui/AreaEditor.cpp
+    src/abstrack/ui/HotkeyEditor.cpp
     src/abstrack/ui/Hotkeys.cpp
     src/abstrack/ui/ScreenOutline.cpp
+    # TrackNote's look: fonts, colors and spacing
+    src/ui/Theme.cpp
 )
 target_include_directories(AbsTrackGui PRIVATE src)
 target_link_libraries(AbsTrackGui PRIVATE glfw imgui glad)
+target_compile_definitions(AbsTrackGui PRIVATE
+    TRACKNOTE_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+)
 # Its own folder, so its linux_poll helper doesn't replace TrackNote's
 set_target_properties(AbsTrackGui PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/abstrack")

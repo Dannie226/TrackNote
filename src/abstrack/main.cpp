@@ -12,6 +12,7 @@
 #include "abstrack/tracking/Tracking.hpp"
 #include "abstrack/ui/Gui.hpp"
 #include "abstrack/ui/ScreenOutline.hpp"
+#include "ui/Theme.hpp"
 
 static void GlfwErrorCallback(int error, const char* description)
 {
@@ -53,7 +54,7 @@ int main()
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE); // macOS
 
-    GLFWwindow* window = glfwCreateWindow(945, 750, "Absolute Tracking", nullptr, nullptr);
+    GLFWwindow* window = glfwCreateWindow(945, 880, "Absolute Tracking", nullptr, nullptr);
     if (!window)
     {
         glfwTerminate();
@@ -128,7 +129,9 @@ int main()
         int fbWidth, fbHeight;
         glfwGetFramebufferSize(window, &fbWidth, &fbHeight);
         glViewport(0, 0, fbWidth, fbHeight);
-        glClearColor(0.12f, 0.12f, 0.12f, 1.0f);
+        // TrackNote's content background
+        const ImVec4 background = ImGui::ColorConvertU32ToFloat4(Palette::ContentBg);
+        glClearColor(background.x, background.y, background.z, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         glfwSwapBuffers(window);

@@ -10,7 +10,7 @@
 namespace abstrack {
 
 constexpr float minTrackpadAreaFraction = 0.05f; // 5% of the trackpad
-const ImVec4    warningColor            = { 0.95f, 0.75f, 0.30f, 1.0f };
+const ImVec4    warningColor            = { 0.71f, 0.33f, 0.04f, 1.0f }; // dark amber, readable on light backgrounds
 
 // Trackpad size in mm if known, otherwise 100 x 100 so values read as % of the trackpad
 float TrackpadWidth(const TrackpadInfo& trackpad);

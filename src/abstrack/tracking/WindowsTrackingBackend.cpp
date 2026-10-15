@@ -44,7 +44,6 @@ class WindowsTrackingBackend : public TrackingBackend {
     void OnTouchFrame();
     void UpdateHook();
     void MoveCursor(const ScreenPoint& point);
-    void SetButton(bool down); // holds the left button for touch-to-draw
 
     WindowsTouchpadReader reader; // only used on the worker thread after it starts
     TrackpadInfo trackpad;
@@ -62,9 +61,7 @@ class WindowsTrackingBackend : public TrackingBackend {
     HHOOK mouseHook = nullptr;
     int trackedFinger = -1;
     POINT lastCursor = { LONG_MIN, LONG_MIN };
-    bool buttonHeld = false;
     std::atomic<bool> blockTrackpadMovement{ false };
-    std::atomic<bool> blockTrackpadButtons{ false }; // while we hold the button, so a tap can't end the stroke
 };
 
 // Low-level hooks have no user pointer, so the hook reaches the backend through this
@@ -160,7 +157,6 @@ LRESULT WindowsTrackingBackend::OnMessage(HWND hwnd, UINT msg, WPARAM wParam, LP
         UpdateHook();
         return 0;
     case WM_DESTROY:
-        SetButton(false);
         blockTrackpadMovement = false;
         if (mouseHook)
         {
@@ -197,16 +193,11 @@ bool WindowsTrackingBackend::GetFingerPosition(float& x, float& y)
 // The hook only runs while tracking is on, so it isn't slowing down every mouse move otherwise
 void WindowsTrackingBackend::UpdateHook()
 {
-    bool enabled, requirePress;
+    bool enabled;
     {
         std::lock_guard<std::mutex> lock(mutex);
-        enabled      = settings.enabled;
-        requirePress = settings.requirePress;
+        enabled = settings.enabled;
     }
-
-    // Let go straight away if tracking or touch-to-draw was switched off mid-stroke
-    if (!enabled || requirePress)
-        SetButton(false);
 
     if (enabled && !mouseHook)
     {
@@ -255,27 +246,11 @@ void WindowsTrackingBackend::OnTouchFrame()
         const float padWidth  = trackpad.widthMm  > 0.0f ? trackpad.widthMm  : 1.0f;
         const float padHeight = trackpad.heightMm > 0.0f ? trackpad.heightMm : 1.0f;
         MoveCursor(MapFingerToScreen(current, finger->x, finger->y, padWidth, padHeight));
-        SetButton(!current.requirePress); // after the move, so the stroke starts where the finger is
     }
     else
     {
-        SetButton(false);
         lastCursor = { LONG_MIN, LONG_MIN };
     }
-}
-
-void WindowsTrackingBackend::SetButton(bool down)
-{
-    if (down == buttonHeld)
-        return;
-    buttonHeld = down;
-    blockTrackpadButtons = down && mouseHook;
-
-    INPUT input{};
-    input.type           = INPUT_MOUSE;
-    input.mi.dwFlags     = down ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP;
-    input.mi.dwExtraInfo = ourEventMarker;
-    SendInput(1, &input, sizeof(input));
 }
 
 void WindowsTrackingBackend::MoveCursor(const ScreenPoint& point)
@@ -309,8 +284,6 @@ LRESULT WindowsTrackingBackend::OnMouseHook(int code, WPARAM wParam, LPARAM lPar
         const bool ours = info->dwExtraInfo == ourEventMarker;
         if (!ours && wParam == WM_MOUSEMOVE && blockTrackpadMovement)
             return 1; // block relative tracking
-        if (!ours && (wParam == WM_LBUTTONDOWN || wParam == WM_LBUTTONUP) && blockTrackpadButtons)
-            return 1; // a tap or click would end the touch-to-draw stroke
     }
     return CallNextHookEx(nullptr, code, wParam, lParam);
 }

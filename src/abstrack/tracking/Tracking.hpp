@@ -18,18 +18,15 @@ struct TrackingSettings {
     Area  screenArea;
     Area  trackpadArea;
     float rotation = 0.0f;
+    // Touching only moves the cursor. Drawing is a normal click, or TrackNote's draw key
     bool  enabled  = false;
-    // true: the trackpad has to be clicked to draw (a normal click).
-    // false: touching draws, the backend holds the left button while the tracked finger is down.
-    bool  requirePress = true;
     Area  desktopArea; // added for linux backend
 };
 
 inline bool operator==(const TrackingSettings& a, const TrackingSettings& b)
 {
     return a.screenArea == b.screenArea && a.trackpadArea == b.trackpadArea &&
-           a.rotation == b.rotation && a.enabled == b.enabled && a.requirePress == b.requirePress &&
-           a.desktopArea == b.desktopArea;
+           a.rotation == b.rotation && a.enabled == b.enabled && a.desktopArea == b.desktopArea;
 }
 
 struct TrackpadInfo {

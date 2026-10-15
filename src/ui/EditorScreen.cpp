@@ -434,7 +434,15 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
 
     // A mouse press that starts off the canvas belongs to the UI
     KeepTrackpadAreaShape(ui, input, size.x, size.y);
-    input.update({size.x, size.y, ui.trackpad, ui.trackpadArea,
+    // In relative mode the draw key can stand in for the mouse button, but
+    // only over the canvas, so the pointer can still reach the toolbar
+    bool keyDraws = !ui.trackpad && ImGui::IsItemHovered() &&
+                    (ui.drawKey == DrawKeyMode::Toggle
+                         ? ui.drawKeyOn
+                         : ui.drawKey == DrawKeyMode::Hold &&
+                               abstrack::HotkeyHeld(ui.shortcuts,
+                                                    kShortcutDraw));
+    input.update({size.x, size.y, ui.trackpad, keyDraws, ui.trackpadArea,
                   ui.trackpadRotation},
                  !ImGui::IsItemHovered());
     for (const BrushEvent& event : input.events()) {
@@ -769,6 +777,12 @@ void DrawEditorScreen(App& app) {
                    sizeof(ui.importPath));
     ImGui::SameLine();
     DrawTrackingAppButton(app.trackingApp);
+    ImGui::SameLine();
+    if (ImGui::Button("Shortcuts")) {
+        ui.showShortcuts = !ui.showShortcuts;
+    }
+    ImGui::SetItemTooltip("The draw key, and the keys for the drawing mode "
+                          "and cue");
 
     DrawToolButtons(ui);
     DrawColorButtons(ui);
@@ -786,5 +800,6 @@ void DrawEditorScreen(App& app) {
     if (!ui.exporter.IsCapturing()) {
         DrawShapeWindow(ui);
         DrawTrackpadAreaWindow(ui, app.input);
+        DrawShortcutsWindow(ui.shortcuts, ui.drawKey, ui.showShortcuts);
     }
 }

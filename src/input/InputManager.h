@@ -74,6 +74,8 @@ struct InputContext {
 
     // Absolute mode: touchpad contacts draw. Otherwise only the mouse does
     bool touchpadDraws = true;
+    // The draw key is down: the mouse draws as if its button were held
+    bool mouseDraws = false;
     // Part of the pad that maps onto the whole canvas, as fractions of the
     // pad, turned by trackpadRotation degrees
     Area trackpadArea = {0.5f, 0.5f, 1.0f, 1.0f};

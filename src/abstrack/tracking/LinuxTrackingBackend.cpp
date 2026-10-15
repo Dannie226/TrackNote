@@ -88,7 +88,6 @@ class LinuxTrackingBackend : public TrackingBackend {
     void ReaderLoop();            // runs on its own thread once the touchpad is set up
 
     void MoveCursor(ScreenPoint point, const Area& desktop);
-    void SetButtonLocked(bool down); // holds the left button for touch-to-draw, needs the mutex
 
     pid_t helperPid = -1;
     int toHelper   = -1;
@@ -107,7 +106,6 @@ class LinuxTrackingBackend : public TrackingBackend {
     bool  fingerDown = false;
     float fingerX = 0.0f;
     float fingerY = 0.0f;
-    bool  buttonHeld = false;
 
     std::atomic<int> uinputFd{ -1 };
 };
@@ -337,7 +335,6 @@ bool LinuxTrackingBackend::HandleTouchUpdate()
     TrackingSettings current;
     ScreenPoint point;
     bool moveCursor = false;
-    bool holdButton = false;
     {
         std::lock_guard<std::mutex> lock(mutex);
         for (uint64_t i = 0; i < count; ++i)
@@ -373,17 +370,12 @@ bool LinuxTrackingBackend::HandleTouchUpdate()
                 const float padHeight = trackpad.heightMm > 0.0f ? trackpad.heightMm : 1.0f;
                 point = MapFingerToScreen(current, fingerX, fingerY, padWidth, padHeight);
                 moveCursor = true;
-                holdButton = !current.requirePress;
             }
         }
     }
 
     if (moveCursor)
         MoveCursor(point, current.desktopArea);
-
-    // After the move, so the stroke starts where the finger is
-    std::lock_guard<std::mutex> lock(mutex);
-    SetButtonLocked(holdButton);
     return true;
 }
 
@@ -405,9 +397,6 @@ void LinuxTrackingBackend::ApplySettings(const TrackingSettings& newSettings)
     {
         std::lock_guard<std::mutex> lock(mutex);
         settings = newSettings;
-        // Let go straight away if tracking or touch-to-draw was switched off mid-stroke
-        if (!newSettings.enabled || newSettings.requirePress)
-            SetButtonLocked(false);
     }
 
     // The virtual cursor is only created once tracking is turned on
@@ -481,10 +470,6 @@ bool LinuxTrackingBackend::OpenVirtualCursor()
 
 void LinuxTrackingBackend::CloseVirtualCursor()
 {
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-        SetButtonLocked(false);
-    }
     const int fd = uinputFd.exchange(-1);
     if (fd < 0)
         return;
@@ -515,22 +500,6 @@ void LinuxTrackingBackend::MoveCursor(ScreenPoint point, const Area& desktop)
     events[2].code  = SYN_REPORT;
     if (write(fd, events, sizeof(events)) < 0)
         return; // dropped; the next touch frame tries again
-}
-
-void LinuxTrackingBackend::SetButtonLocked(bool down)
-{
-    const int fd = uinputFd;
-    if (down == buttonHeld || fd < 0)
-        return;
-
-    input_event events[2] = {};
-    events[0].type  = EV_KEY;
-    events[0].code  = BTN_LEFT;
-    events[0].value = down ? 1 : 0;
-    events[1].type  = EV_SYN;
-    events[1].code  = SYN_REPORT;
-    if (write(fd, events, sizeof(events)) == static_cast<ssize_t>(sizeof(events)))
-        buttonHeld = down;
 }
 
 } // namespace

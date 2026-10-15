@@ -3,7 +3,7 @@
 #include <vector>
 
 #include "abstrack/tracking/Tracking.hpp"
-#include "abstrack/ui/Hotkeys.hpp"
+#include "abstrack/ui/HotkeyEditor.hpp"
 
 struct Monitor {
     std::string name;
@@ -29,10 +29,8 @@ struct AppState {
     std::string statusMessage;
 
     // Settings window
-    HotkeyMap   hotkeys;
-    bool        showSettings    = false;
-    int         rebindingHotkey = -1; // action waiting for a new key, -1 if none
-    std::string hotkeyNotice;         // e.g. which action lost its key to a conflict
+    abstrack::HotkeyEditor hotkeys;
+    bool showSettings = false;
 };
 
 void InitState(AppState& state, TrackingBackend* backend, std::vector<Monitor> monitors);

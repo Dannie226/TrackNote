@@ -54,15 +54,26 @@ static float CheckboxWidth(const char* label) {
 }
 
 void DrawCueToggle(EditorUi& ui) {
-    if (!ImGui::GetIO().WantTextInput) {
-        // A key, since touching the pad to reach the button would draw
-        if (ImGui::IsKeyPressed(ImGuiKey_Space, false)) {
-            ui.trackpad = !ui.trackpad;
-        }
-        if (ImGui::IsKeyPressed(ImGuiKey_C, false)) {
-            ui.showCue = !ui.showCue;
-        }
+    // A key, since touching the pad to reach the button would draw. The
+    // keys are set in the Shortcuts window
+    if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutDrawingMode)) {
+        ui.trackpad = !ui.trackpad;
     }
+    if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutCue)) {
+        ui.showCue = !ui.showCue;
+    }
+    // The draw key toggle only lasts while it's the chosen kind and the
+    // mode is relative
+    if (ui.drawKey == DrawKeyMode::Toggle && !ui.trackpad &&
+        abstrack::HotkeyPressed(ui.shortcuts, kShortcutDraw)) {
+        ui.drawKeyOn = !ui.drawKeyOn;
+    }
+    if (ui.drawKey != DrawKeyMode::Toggle || ui.trackpad) {
+        ui.drawKeyOn = false;
+    }
+    std::string modeKey = ShortcutName(ui.shortcuts, kShortcutDrawingMode);
+    std::string cueKey = ShortcutName(ui.shortcuts, kShortcutCue);
+    std::string drawKey = ShortcutName(ui.shortcuts, kShortcutDraw);
 
     // Sized for the longer name so the row doesn't shift when it changes
     const ImGuiStyle& style = ImGui::GetStyle();
@@ -81,14 +92,35 @@ void DrawCueToggle(EditorUi& ui) {
     ImGui::SameLine();
     // ### keeps one id while the label changes
     const char* mode = ui.trackpad ? "Absolute###mode" : "Relative###mode";
+    // Filled with the accent while the draw key toggle is drawing
+    if (ui.drawKeyOn) {
+        ImGui::PushStyleColor(ImGuiCol_Button, Palette::Accent);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Palette::AccentHover);
+        ImGui::PushStyleColor(ImGuiCol_Text, Palette::White);
+    }
     if (ImGui::Button(mode, ImVec2(modeWidth, 0))) {
         ui.trackpad = !ui.trackpad;
     }
-    ImGui::SetItemTooltip(ui.trackpad
-                              ? "Absolute: the trackpad maps to the canvas "
-                                "and touching draws. Space switches"
-                              : "Relative: the trackpad moves the cursor and "
-                                "clicking draws. Space switches");
+    if (ui.drawKeyOn) {
+        ImGui::PopStyleColor(3);
+    }
+    if (ui.drawKeyOn) {
+        ImGui::SetItemTooltip("Relative, drawing over the canvas until %s "
+                              "is pressed again. %s switches mode",
+                              drawKey.c_str(), modeKey.c_str());
+    } else if (ui.trackpad) {
+        ImGui::SetItemTooltip("Absolute: the trackpad maps to the canvas "
+                              "and touching draws. %s switches",
+                              modeKey.c_str());
+    } else if (ui.drawKey == DrawKeyMode::Off) {
+        ImGui::SetItemTooltip("Relative: the trackpad moves the cursor and "
+                              "clicking draws. %s switches",
+                              modeKey.c_str());
+    } else {
+        ImGui::SetItemTooltip("Relative: the trackpad moves the cursor, and "
+                              "clicking or %s draws. %s switches",
+                              drawKey.c_str(), modeKey.c_str());
+    }
     ImGui::SameLine();
     if (ui::IconButton("##trackpadArea", ImGui::GetFont(), Icon::Settings,
                        ImVec2(iconSize, iconSize), ui.showTrackpadArea,
@@ -102,7 +134,9 @@ void DrawCueToggle(EditorUi& ui) {
     ImGui::Checkbox("Cue", &ui.showCue);
     ImGui::PopStyleColor();
     ImGui::SetItemTooltip("Cue mode: try strokes in red without adding them "
-                          "to the note. C again clears them");
+                          "to the note. %s turns it on, and again clears "
+                          "them",
+                          cueKey.c_str());
 
     if (!ui.showCue) {
         ui.cueCanvas = Canvas();

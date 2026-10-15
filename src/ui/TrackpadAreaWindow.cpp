@@ -35,8 +35,10 @@ void DrawTrackpadAreaWindow(EditorUi& ui, const InputManager& input) {
     ImGui::TextWrapped("In absolute mode this part of the trackpad maps "
                        "onto the whole canvas.");
     if (ui.trackpad) {
-        ImGui::TextDisabled("Touching the pad draws. Space switches to "
-                            "relative mode to use the pad here");
+        ImGui::TextDisabled(
+            "Touching the pad draws. %s switches to relative mode to use "
+            "the pad here",
+            ShortcutName(ui.shortcuts, kShortcutDrawingMode).c_str());
     }
     ImGui::Separator();
 

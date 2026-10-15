@@ -204,8 +204,9 @@ bool AreaPreview(const char* id, Area& area, float fullWidth, float fullHeight, 
 
     const ImU32 outlineColor = ImGui::GetColorU32(ImGuiCol_TextDisabled);
     const ImU32 boundsColor  = ImGui::GetColorU32(ImGuiCol_Text, 0.6f);
-    const ImU32 fillColor    = ImGui::GetColorU32(ImGuiCol_Button);
-    const ImU32 edgeColor    = ImGui::GetColorU32(ImGuiCol_ButtonActive);
+    // CheckMark is the theme's accent color
+    const ImU32 fillColor    = ImGui::GetColorU32(ImGuiCol_CheckMark, 0.15f);
+    const ImU32 edgeColor    = ImGui::GetColorU32(ImGuiCol_CheckMark);
     const ImU32 textColor    = ImGui::GetColorU32(ImGuiCol_Text);
 
     for (size_t i = 0; i < outlines.size(); ++i)

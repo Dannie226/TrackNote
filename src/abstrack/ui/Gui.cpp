@@ -8,6 +8,8 @@
 #include "imgui.h"
 
 #include "abstrack/ui/AreaEditor.hpp"
+#include "abstrack/ui/HotkeyEditor.hpp"
+#include "ui/Theme.hpp"
 
 using namespace abstrack;
 
@@ -17,11 +19,23 @@ constexpr float minScreenAreaSize       = 50.0f;  // px
 constexpr float buttonWidth             = 90.0f;
 constexpr float screenPreviewHeight     = 180.0f;
 constexpr float trackpadPreviewHeight   = 160.0f;
-const ImVec4    toggleOnColor           = { 0.20f, 0.52f, 0.30f, 1.0f };
-const ImVec4    toggleOnHoveredColor    = { 0.25f, 0.62f, 0.36f, 1.0f };
+
+Fonts fonts; // TrackNote's, loaded by ApplyStyle
+
+// Filled with TrackNote's accent, like its primary buttons
+void PushAccentButton()
+{
+    ImGui::PushStyleColor(ImGuiCol_Button, Palette::Accent);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Palette::AccentHover);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, Palette::AccentHover);
+    ImGui::PushStyleColor(ImGuiCol_Border, Palette::Accent);
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::White);
+}
+
+void PopAccentButton() { ImGui::PopStyleColor(5); }
 
 // Bindable actions, in the order InitState adds them
-enum HotkeyId { hotkeyToggleTracking, hotkeyTogglePressToDraw, hotkeyToggleOutline, hotkeyOpenSettings };
+enum HotkeyId { hotkeyToggleTracking, hotkeyToggleOutline, hotkeyOpenSettings };
 
 
 Area FullDesktop(const AppState& state)
@@ -70,24 +84,12 @@ void ApplySettings(AppState& state)
     state.statusMessage   = "Applied";
 }
 
-// Tracking on/off and press-to-draw take effect straight away, without also applying other pending edits
-void ApplyToggles(AppState& state)
-{
-    state.appliedSettings.enabled      = state.settings.enabled;
-    state.appliedSettings.requirePress = state.settings.requirePress;
-    state.backend->ApplySettings(SettingsForBackend(state, state.appliedSettings));
-}
-
+// Tracking on/off takes effect straight away, without also applying other pending edits
 void SetTracking(AppState& state, bool enabled)
 {
-    state.settings.enabled = enabled;
-    ApplyToggles(state);
-}
-
-void SetRequirePress(AppState& state, bool requirePress)
-{
-    state.settings.requirePress = requirePress;
-    ApplyToggles(state);
+    state.settings.enabled        = enabled;
+    state.appliedSettings.enabled = enabled;
+    state.backend->ApplySettings(SettingsForBackend(state, state.appliedSettings));
 }
 
 void RunHotkey(AppState& state, int id)
@@ -95,7 +97,6 @@ void RunHotkey(AppState& state, int id)
     switch (id)
     {
     case hotkeyToggleTracking:    SetTracking(state, !state.settings.enabled); break;
-    case hotkeyTogglePressToDraw: SetRequirePress(state, !state.settings.requirePress); break;
     case hotkeyToggleOutline:     state.showScreenOutline = !state.showScreenOutline; break;
     case hotkeyOpenSettings:      state.showSettings = !state.showSettings; break;
     }
@@ -104,71 +105,43 @@ void RunHotkey(AppState& state, int id)
 // Hotkeys work while the app's window is focused, but not while typing in a field or picking a new key
 void HandleHotkeys(AppState& state)
 {
-    if (state.rebindingHotkey >= 0 || ImGui::GetIO().WantTextInput)
-        return;
-    const std::vector<Hotkey>& hotkeys = state.hotkeys.All();
-    for (size_t i = 0; i < hotkeys.size(); ++i)
-        if (hotkeys[i].chord != 0 && ImGui::IsKeyChordPressed(hotkeys[i].chord))
+    for (size_t i = 0; i < state.hotkeys.map.All().size(); ++i)
+        if (HotkeyPressed(state.hotkeys, static_cast<int>(i)))
             RunHotkey(state, static_cast<int>(i));
-}
-
-// e.g. "Ctrl+Shift+T". ImGui already swaps Cmd and Ctrl on macOS, only the names differ.
-std::string ChordName(int chord)
-{
-    if (chord == 0)
-        return "Unbound";
-    const bool mac = ImGui::GetIO().ConfigMacOSXBehaviors;
-    std::string name;
-    if (chord & ImGuiMod_Ctrl)
-        name += mac ? "Cmd+" : "Ctrl+";
-    if (chord & ImGuiMod_Shift)
-        name += "Shift+";
-    if (chord & ImGuiMod_Alt)
-        name += mac ? "Option+" : "Alt+";
-    if (chord & ImGuiMod_Super)
-        name += mac ? "Ctrl+" : "Super+";
-    name += ImGui::GetKeyName(static_cast<ImGuiKey>(chord & ~ImGuiMod_Mask_));
-    return name;
-}
-
-// The key pressed this frame plus the held modifiers, or 0. Modifiers alone don't count.
-int PressedChord()
-{
-    for (int key = ImGuiKey_NamedKey_BEGIN; key < ImGuiKey_GamepadStart; ++key)
-    {
-        if (key == ImGuiKey_Escape || (key >= ImGuiKey_LeftCtrl && key <= ImGuiKey_RightSuper))
-            continue;
-        if (ImGui::IsKeyPressed(static_cast<ImGuiKey>(key), false))
-            return key | ImGui::GetIO().KeyMods;
-    }
-    return 0;
 }
 
 // Button that stays highlighted while on. Shows the action's hotkey on hover.
 bool ToggleButton(const char* label, bool on, const AppState& state, int hotkey, float width = 0.0f)
 {
     if (on)
-    {
-        ImGui::PushStyleColor(ImGuiCol_Button, toggleOnColor);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, toggleOnHoveredColor);
-    }
+        PushAccentButton();
     const bool clicked = ImGui::Button(label, ImVec2(width, 0));
     if (on)
-        ImGui::PopStyleColor(2);
+        PopAccentButton();
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Hotkey: %s", ChordName(state.hotkeys.Get(hotkey).chord).c_str());
+        ImGui::SetTooltip("Hotkey: %s", ChordName(state.hotkeys.map.Get(hotkey).chord).c_str());
     return clicked;
 }
 
+// A white card with a border and a bold title, like TrackNote's library cards
 void BeginSection(const char* title)
 {
+    ImGui::PushFont(fonts.medium);
     ImGui::TextUnformatted(title);
-    ImGui::BeginChild(title, ImVec2(0, 0), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
+    ImGui::PopFont();
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, Palette::CardBg);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 10.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14, 12));
+    ImGui::BeginChild(title, ImVec2(0, 0),
+                      ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
 }
 
 void EndSection()
 {
     ImGui::EndChild();
+    ImGui::PopStyleVar(3);
+    ImGui::PopStyleColor();
     ImGui::Spacing();
 }
 
@@ -192,13 +165,12 @@ void DrawMenuBar(AppState& state)
     {
         auto shortcut = [&](int hotkey) {
             static std::string text; // MenuItem only reads it during the call
-            text = state.hotkeys.Get(hotkey).chord ? ChordName(state.hotkeys.Get(hotkey).chord) : "";
+            const int chord = state.hotkeys.map.Get(hotkey).chord;
+            text = chord ? ChordName(chord) : "";
             return text.c_str();
         };
         if (ImGui::MenuItem("Absolute tracking", shortcut(hotkeyToggleTracking), state.settings.enabled))
             SetTracking(state, !state.settings.enabled);
-        if (ImGui::MenuItem("Press trackpad to draw", shortcut(hotkeyTogglePressToDraw), state.settings.requirePress))
-            SetRequirePress(state, !state.settings.requirePress);
         if (ImGui::MenuItem("Show screen outline", shortcut(hotkeyToggleOutline), state.showScreenOutline))
             state.showScreenOutline = !state.showScreenOutline;
         ImGui::Separator();
@@ -315,18 +287,13 @@ bool DrawTrackpadSection(AppState& state, bool& heightWasEdited)
     return editFinished;
 }
 
-// Absolute tracking and press-to-draw buttons. They apply immediately, Apply is only for the areas.
+// Absolute tracking button. It applies immediately, Apply is only for the areas.
 void DrawToggles(AppState& state)
 {
     const bool tracking = state.settings.enabled;
     if (ToggleButton(tracking ? "Absolute tracking: On###tracking" : "Absolute tracking: Off###tracking", tracking,
                      state, hotkeyToggleTracking, 180.0f))
         SetTracking(state, !tracking);
-    ImGui::SameLine();
-    const bool pressToDraw = state.settings.requirePress;
-    if (ToggleButton(pressToDraw ? "Press to draw: On###press" : "Press to draw: Off###press", pressToDraw,
-                     state, hotkeyTogglePressToDraw, 150.0f))
-        SetRequirePress(state, !pressToDraw);
 }
 
 void DrawFooter(AppState& state)
@@ -354,117 +321,18 @@ void DrawFooter(AppState& state)
 
     ImGui::SameLine();
     ImGui::BeginDisabled(!hasUnappliedChanges);
+    PushAccentButton();
     if (ImGui::Button("Apply", ImVec2(buttonWidth, 0)))
         ApplySettings(state);
+    PopAccentButton();
     ImGui::EndDisabled();
-}
-
-// Waits for a key combination for state.rebindingHotkey. Opened by DrawHotkeyTable.
-void DrawRebindPopup(AppState& state)
-{
-    if (!ImGui::BeginPopupModal("Set hotkey", nullptr,
-                                ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings))
-        return;
-
-    const int id = state.rebindingHotkey;
-    bool done = id < 0;
-    if (!done)
-    {
-        const Hotkey& hotkey = state.hotkeys.Get(id);
-        ImGui::Text("Press the new key for \"%s\"", hotkey.name.c_str());
-        ImGui::TextDisabled("Hold Ctrl, Shift or Alt for a combination. Esc cancels.");
-
-        // Skip the frame it opened, the key that opened it (Enter/Space) would be taken as the new hotkey
-        const int chord = ImGui::IsWindowAppearing() ? 0 : PressedChord();
-        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
-        {
-            done = true;
-        }
-        else if (chord != 0)
-        {
-            const std::string name = hotkey.name; // Bind may move things around, copy first
-            const int unbound = state.hotkeys.Bind(id, chord);
-            if (unbound >= 0)
-                state.hotkeyNotice = "\"" + name + "\" now uses " + ChordName(chord) + ". It was taken from \"" +
-                                     state.hotkeys.Get(unbound).name + "\", which is now unbound.";
-            else
-                state.hotkeyNotice = "\"" + name + "\" now uses " + ChordName(chord) + ".";
-            done = true;
-        }
-
-        // Kept out of keyboard navigation so Enter/Space can be bound
-        ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true);
-        if (ImGui::Button("Cancel", ImVec2(buttonWidth, 0)))
-            done = true;
-        ImGui::PopItemFlag();
-    }
-
-    if (done)
-    {
-        state.rebindingHotkey = -1;
-        ImGui::CloseCurrentPopup();
-    }
-    ImGui::EndPopup();
-}
-
-void DrawHotkeyTable(AppState& state)
-{
-    bool openRebind = false;
-    if (ImGui::BeginTable("hotkeys", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp))
-    {
-        ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch, 2.0f);
-        ImGui::TableSetupColumn("Hotkey", ImGuiTableColumnFlags_WidthStretch, 1.5f);
-        ImGui::TableSetupColumn("##buttons", ImGuiTableColumnFlags_WidthFixed);
-        ImGui::TableHeadersRow();
-
-        const std::vector<Hotkey>& hotkeys = state.hotkeys.All();
-        for (size_t i = 0; i < hotkeys.size(); ++i)
-        {
-            const int id = static_cast<int>(i);
-            ImGui::PushID(id);
-            ImGui::TableNextRow();
-
-            ImGui::TableNextColumn();
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted(hotkeys[i].name.c_str());
-
-            ImGui::TableNextColumn();
-            if (hotkeys[i].chord != 0)
-                ImGui::TextUnformatted(ChordName(hotkeys[i].chord).c_str());
-            else
-                ImGui::TextDisabled("Unbound");
-
-            ImGui::TableNextColumn();
-            if (ImGui::SmallButton("Change"))
-            {
-                state.rebindingHotkey = id;
-                openRebind = true;
-            }
-            ImGui::SameLine();
-            ImGui::BeginDisabled(hotkeys[i].chord == 0);
-            if (ImGui::SmallButton("Clear"))
-            {
-                state.hotkeys.Unbind(id);
-                state.hotkeyNotice = "\"" + hotkeys[i].name + "\" is now unbound.";
-            }
-            ImGui::EndDisabled();
-
-            ImGui::PopID();
-        }
-        ImGui::EndTable();
-    }
-
-    // Outside the table's ID scope so the popup's ID matches
-    if (openRebind)
-        ImGui::OpenPopup("Set hotkey");
-    DrawRebindPopup(state);
 }
 
 void DrawSettingsWindow(AppState& state)
 {
     if (!state.showSettings)
     {
-        state.rebindingHotkey = -1;
+        state.hotkeys.rebinding = -1;
         return;
     }
 
@@ -482,26 +350,13 @@ void DrawSettingsWindow(AppState& state)
 
     BeginSection("Tracking");
     DrawToggles(state);
-    ImGui::TextWrapped(state.settings.requirePress ?"Press to draw is on: the trackpad has to be clicked down to draw. "
-                                     "Touching only moves the cursor."
-                                   : "Press to draw is off: touching the trackpad draws, as if the mouse "
-                                     "button were held while your finger is down.");
+    ImGui::TextWrapped("Touching the trackpad moves the cursor. Click to draw, or set a draw key in TrackNote's "
+                       "Shortcuts window and use relative mode.");
     EndSection();
 
     BeginSection("Hotkeys");
     ImGui::TextDisabled("Hotkeys work while this app's window is focused.");
-    DrawHotkeyTable(state);
-    if (!state.hotkeyNotice.empty())
-    {
-        ImGui::PushStyleColor(ImGuiCol_Text, warningColor);
-        ImGui::TextWrapped("%s", state.hotkeyNotice.c_str());
-        ImGui::PopStyleColor();
-    }
-    if (ImGui::Button("Reset hotkeys"))
-    {
-        state.hotkeys.ResetToDefaults();
-        state.hotkeyNotice = "Hotkeys reset to their defaults.";
-    }
+    DrawHotkeyEditor(state.hotkeys);
     EndSection();
 
     ImGui::End();
@@ -544,15 +399,17 @@ void InitState(AppState& state, TrackingBackend* backend, std::vector<Monitor> m
     state.appliedSettings = state.settings;
 
     // Same order as HotkeyId
-    state.hotkeys.Add("Toggle absolute tracking", ImGuiMod_Ctrl | ImGuiKey_T);
-    state.hotkeys.Add("Toggle press to draw", ImGuiMod_Ctrl | ImGuiKey_D);
-    state.hotkeys.Add("Toggle screen outline", ImGuiMod_Ctrl | ImGuiKey_O);
-    state.hotkeys.Add("Open settings", ImGuiMod_Ctrl | ImGuiKey_Comma);
+    state.hotkeys.map.Add("Toggle absolute tracking", ImGuiMod_Ctrl | ImGuiKey_T);
+    state.hotkeys.map.Add("Toggle screen outline", ImGuiMod_Ctrl | ImGuiKey_O);
+    state.hotkeys.map.Add("Open settings", ImGuiMod_Ctrl | ImGuiKey_Comma);
 }
 
 void ApplyStyle()
 {
-    ImGui::StyleColorsDark();
+    // TrackNote's fonts, colors and spacing, on top of the light style like TrackNote's main
+    ImGui::StyleColorsLight();
+    fonts = LoadTheme();
+    ImGui::GetStyle().Colors[ImGuiCol_MenuBarBg] = ImGui::ColorConvertU32ToFloat4(Palette::HeaderBg);
 }
 
 void DrawUI(AppState& state)

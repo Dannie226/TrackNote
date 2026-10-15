@@ -7,6 +7,7 @@
 #include "input/InputManager.h"
 #include "library/Library.hpp"
 #include "tools/ColorOptions.hpp"
+#include "ui/Shortcuts.hpp"
 #include "ui/Theme.hpp"
 
 #include <cstdint>
@@ -40,6 +41,10 @@ struct EditorUi {
     float trackpadRotation = 0.0f;
     bool trackpadAreaLocked = false; // keeps the canvas's aspect ratio
     bool showTrackpadArea = false;
+    abstrack::HotkeyEditor shortcuts = MakeShortcuts();
+    bool showShortcuts = false;
+    DrawKeyMode drawKey = DrawKeyMode::Off;
+    bool drawKeyOn = false; // toggle mode: drawing until the next press
     bool shapeTool = false;
     bool selectTool = false; // moves imported images instead of drawing
     bool showShapes = false;

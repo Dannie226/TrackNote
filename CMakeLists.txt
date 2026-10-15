@@ -18,6 +18,9 @@ add_executable(TrackNote
     src/ui/Sidebar.cpp
     src/ui/MarketplaceScreen.cpp
     src/ui/EditorScreen.cpp
+    src/ui/ExportMenu.cpp
+    src/ui/ImportMenu.cpp
+    src/ui/ImageTexture.cpp
 
     src/input/InputManager.cpp
     src/input/InputManager.h
@@ -30,15 +33,57 @@ add_executable(TrackNote
     src/math/Vector3.cpp
     
     src/Camera.cpp
+
+    src/ui/ScreenCapture.cpp
+
+    src/files/export/ExportController.cpp
+    src/files/export/ExportPath.cpp
+    src/files/export/PdfExport.cpp
+    src/files/export/SvgExport.cpp
+
+    src/files/import/FileImporter.cpp
+    src/files/import/ImportController.cpp
 )
 # MT's DrawingController isn't built into the app. Its Stroke and Color
 # share names with the app's, and two types with one name crash at runtime
 
 target_include_directories(TrackNote PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/glfw/deps
     $<TARGET_PROPERTY:glfw,INTERFACE_INCLUDE_DIRECTORIES>
     $<TARGET_PROPERTY:glad,INTERFACE_INCLUDE_DIRECTORIES>
     $<TARGET_PROPERTY:imgui,INTERFACE_INCLUDE_DIRECTORIES>
 )
+
+target_include_directories(TrackNote PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/nanosvg
+)
+
+target_include_directories(TrackNote PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/stb_image
+)
+
+# PDF import renders with PDFium (BSD-3-Clause / Apache-2.0). Download a build
+# from https://github.com/bblanchon/pdfium-binaries/releases (MIT packaging)
+# and unpack it to libraries/pdfium, or point PDFium_DIR at the folder that
+# holds PDFiumConfig.cmake. Without it, importing a PDF shows an error
+# message and everything else still works.
+set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-linux-x64" CACHE PATH
+    "Folder with PDFiumConfig.cmake")
+find_package(PDFium QUIET)
+if (TARGET pdfium)
+    message(STATUS "PDFium found: PDF import enabled")
+    target_compile_definitions(TrackNote PRIVATE FILEIMPORTER_WITH_PDF)
+    target_link_libraries(TrackNote PRIVATE pdfium)
+    # Find libpdfium.so next to the build, and copy the DLL on Windows
+    set_target_properties(TrackNote PROPERTIES BUILD_RPATH "${PDFium_DIR}/lib")
+    if (WIN32)
+        add_custom_command(TARGET TrackNote POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${PDFium_LIBRARY}" $<TARGET_FILE_DIR:TrackNote>)
+    endif()
+else()
+    message(STATUS "PDFium not found: PDF import disabled")
+endif()
 
 target_link_libraries(TrackNote PRIVATE
         glfw

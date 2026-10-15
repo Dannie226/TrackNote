@@ -3,6 +3,10 @@
 #include "./Icons.hpp"
 #include "./Widgets.hpp"
 
+#include "ui/ExportMenu.hpp"
+#include "ui/ImageTexture.hpp"
+#include "ui/ImportMenu.hpp"
+
 #include "imgui.h"
 
 #include <algorithm>
@@ -43,14 +47,21 @@ static bool ToolButton(const char* label, bool active) {
 static void DrawToolButtons(EditorUi& ui) {
     for (int i = 0; i < kToolCount; i++) {
         Tool tool = static_cast<Tool>(i);
-        if (ToolButton(ToolName(tool), !ui.shapeTool && ui.tool == tool)) {
+        if (ToolButton(ToolName(tool),
+                       !ui.shapeTool && !ui.selectTool && ui.tool == tool)) {
             ui.tool = tool;
             ui.shapeTool = false;
+            ui.selectTool = false;
         }
     }
     if (ToolButton("Shapes", ui.shapeTool)) {
         ui.shapeTool = true;
+        ui.selectTool = false;
         ui.showShapes = true;
+    }
+    if (ToolButton("Select", ui.selectTool)) {
+        ui.selectTool = true;
+        ui.shapeTool = false;
     }
 
     ImGui::SetNextItemWidth(140.0f);
@@ -337,18 +348,77 @@ static void DrawStrokes(ImDrawList* draw, ImVec2 min, EditorUi& ui,
     }
 }
 
-static void DrawCanvas(EditorUi& ui, Canvas& canvas, InputManager& input) {
+// Imported images sit under the ink, lowest z level first. The texture
+// is made the first time an image is drawn and again if its bitmap changed
+static void DrawImages(ImDrawList* draw, ImVec2 origin,
+                       std::vector<PlacedImage>& images, int selected,
+                       bool showSelection) {
+    std::vector<PlacedImage*> order;
+    for (PlacedImage& image : images) {
+        order.push_back(&image);
+    }
+    std::stable_sort(order.begin(), order.end(),
+                     [](const PlacedImage* a, const PlacedImage* b) {
+                         return a->object.zLevel < b->object.zLevel;
+                     });
+
+    for (PlacedImage* image : order) {
+        const FileImporter::Object& o = image->object;
+        if (image->stale || image->texture == 0) {
+            image->texture = UploadTexture(o.bitmap, image->texture);
+            image->stale = false;
+        }
+        if (image->texture == 0) {
+            continue;
+        }
+
+        // Corners turn around the middle of the image
+        float cx = origin.x + static_cast<float>(o.x + o.scaledWidth / 2);
+        float cy = origin.y + static_cast<float>(o.y + o.scaledHeight / 2);
+        float hw = static_cast<float>(o.scaledWidth / 2);
+        float hh = static_cast<float>(o.scaledHeight / 2);
+        float radians = static_cast<float>(o.rotation * 3.14159265358979 / 180.0);
+        float c = std::cos(radians), s = std::sin(radians);
+        auto corner = [&](float dx, float dy) {
+            return ImVec2(cx + dx * c - dy * s, cy + dx * s + dy * c);
+        };
+        ImVec2 corners[4] = {corner(-hw, -hh), corner(hw, -hh), corner(hw, hh),
+                             corner(-hw, hh)};
+        draw->AddImageQuad(
+            static_cast<ImTextureID>(static_cast<intptr_t>(image->texture)),
+            corners[0], corners[1], corners[2], corners[3]);
+
+        if (showSelection && selected >= 0 && image == &images[selected]) {
+            ImU32 blue = IM_COL32(80, 100, 230, 255);
+            draw->AddPolyline(corners, 4, blue, ImDrawFlags_Closed, 2.0f);
+            for (const ImVec2& p : corners) {
+                draw->AddRectFilled(ImVec2(p.x - 4, p.y - 4),
+                                    ImVec2(p.x + 4, p.y + 4), blue);
+            }
+        }
+    }
+}
+
+static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
+                       InputManager& input) {
     ImVec2 min = ImGui::GetCursorScreenPos();
     ImVec2 size = ImGui::GetContentRegionAvail();
     ImVec2 max(min.x + size.x, min.y + size.y);
     ImGui::InvisibleButton("canvas", size);
     bool overCanvas = ImGui::IsItemHovered() || ImGui::IsItemActive();
+    ui.canvasRect = {min.x, min.y, size.x, size.y};
 
     double time = ImGui::GetTime();
 
     Vector2 dSize(size.x, size.y);
     ui.camera.SetSize(dSize);
     ui.camera.SetPosition(dSize / 2 + Vector2(std::sin(time) * 400, 0));
+
+    // Imported images are placed in canvas pixels, so they shift by how far
+    // the camera has panned to move along with the strokes
+    float panX = static_cast<float>(ui.camera.GetPosition().x - dSize.x / 2);
+    float panY = static_cast<float>(ui.camera.GetPosition().y - dSize.y / 2);
+    ImVec2 imageOrigin(min.x - panX, min.y - panY);
 
     // A mouse press that starts off the canvas belongs to the UI
     input.update({size.x, size.y}, !ImGui::IsItemHovered());
@@ -357,30 +427,63 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, InputManager& input) {
         if (event.source == BrushSource::Touchpad) {
             ui.lastTouch = point;
         }
-        HandleBrush(ui, canvas, event.phase, point, dSize);
+        // The select tool moves images instead of drawing, but the end of
+        // a stroke still gets through so none is left open
+        if (!ui.selectTool || event.phase == BrushPhase::Up) {
+            HandleBrush(ui, canvas, event.phase, point, dSize);
+        }
     }
+
+    if (ui.selectTool) {
+        // Click picks the image under the pointer, drag moves it
+        ImVec2 mouse = ImGui::GetIO().MousePos;
+        float x = mouse.x - min.x + panX;
+        float y = mouse.y - min.y + panY;
+        if (ImGui::IsItemActivated()) {
+            ui.importer.Select(noteId, x, y);
+        } else if (ImGui::IsItemActive()) {
+            ImVec2 delta = ImGui::GetIO().MouseDelta;
+            ui.importer.MoveSelected(noteId, delta.x, delta.y);
+            ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+        } else if (ImGui::IsItemHovered() &&
+                   ui.importer.HitTest(noteId, x, y) >= 0) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        }
+    }
+
+    // Overlays are left out of a PNG capture. Select works on images, so
+    // it shows the normal cursor rather than a tool's
+    bool capturing = ui.exporter.IsCapturing();
 
     // The tool's cursor goes where the next ink would: the last touch in
     // absolute mode, otherwise the mouse while it's over the canvas
     std::optional<ImVec2> at;
-    if (ui.trackpad && ui.lastTouch) {
-        at = ImVec2(min.x + ui.lastTouch->x, min.y + ui.lastTouch->y);
-    } else if (!ui.trackpad && overCanvas) {
-        at = ImGui::GetIO().MousePos;
-    }
-    if (overCanvas) {
-        ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+    if (!ui.selectTool && !capturing) {
+        if (ui.trackpad && ui.lastTouch) {
+            at = ImVec2(min.x + ui.lastTouch->x, min.y + ui.lastTouch->y);
+        } else if (!ui.trackpad && overCanvas) {
+            at = ImGui::GetIO().MousePos;
+        }
+        if (overCanvas) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+        }
     }
 
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->PushClipRect(min, max, true);
     draw->AddRectFilled(min, max, IM_COL32_WHITE);
-    if (ui.showCue) {
+    DrawImages(draw, imageOrigin, ui.importer.Images(noteId),
+               ui.importer.SelectedIndex(noteId),
+               ui.selectTool && !capturing);
+
+    if (ui.showCue && !capturing) {
         draw->AddRectFilled(
             min, max, IM_COL32(kCueColor.r, kCueColor.g, kCueColor.b, 16));
     }
     DrawStrokes(draw, min, ui, dSize, canvas);
-    DrawStrokes(draw, min, ui, dSize, ui.cueCanvas);
+    if (!capturing) {
+        DrawStrokes(draw, min, ui, dSize, ui.cueCanvas);
+    }
 
     if (!ui.shapeTool && ui.tool == Tool::Eraser && at) {
         ImU32 ring = ui.showCue ? IM_COL32(kCueColor.r, kCueColor.g,
@@ -454,22 +557,51 @@ static void DrawShapeWindow(EditorUi& ui, Canvas& canvas) {
 }
 
 void DrawEditorScreen(App& app) {
+    EditorUi& ui = app.editorUi;
     const NoteSummary* note = app.library.FindNote(app.openNoteId);
     if (ImGui::Button("< Library") || !note) {
+        ui.exporter.Cancel();
+        ui.importer.Cancel();
         app.screen = Screen::Library;
         return;
     }
     ImGui::SameLine();
     ImGui::TextUnformatted(note->title.c_str());
 
-    EditorUi& ui = app.editorUi;
+    // The export menu closed when its item was clicked, so a PNG
+    // requested last frame can be captured this one
+    ui.exporter.BeginFrame();
+    Canvas& canvas = ui.canvases[note->id];
+    ImGui::SameLine();
+    DrawExportMenu(ui.exporter, note->title, app.libraryUi.notesFolder,
+                   canvas.GetStrokes(), ui.canvasRect, ui.exportPath,
+                   sizeof(ui.exportPath));
+
+    // The canvas is drawn at framebuffer resolution, so PDFs and SVGs are
+    // rendered at that scale to stay sharp
+    ui.importer.SetCanvasScale(ImGui::GetIO().DisplayFramebufferScale.x);
+    ui.importer.ImportQueued(note->id, ui.canvasRect);
+    for (uint32_t texture : ui.importer.TakeReleasedTextures()) {
+        DeleteTexture(texture);
+    }
+    ImGui::SameLine();
+    DrawImportMenu(ui.importer, note->id, ui.canvasRect, ui.importPath,
+                   sizeof(ui.importPath));
+
     DrawToolButtons(ui);
     DrawColorButtons(ui);
     ImGui::Separator();
 
     // TODO: load and render strokes through StrokeDrawer and save them
     // in the note file
-    Canvas& canvas = ui.canvases[note->id];
-    DrawCanvas(ui, canvas, app.input);
-    DrawShapeWindow(ui, canvas);
+    // Delete removes the selected image
+    if (ui.selectTool && !ImGui::GetIO().WantTextInput &&
+        (ImGui::IsKeyPressed(ImGuiKey_Delete) ||
+         ImGui::IsKeyPressed(ImGuiKey_Backspace))) {
+        ui.importer.RemoveSelected(note->id);
+    }
+    DrawCanvas(ui, canvas, note->id, app.input);
+    if (!ui.exporter.IsCapturing()) {
+        DrawShapeWindow(ui, canvas);
+    }
 }

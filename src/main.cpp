@@ -13,6 +13,16 @@
 
 #include "input/GlfwMouseBackend.h"
 #include "ui/App.hpp"
+#include "ui/ScreenCapture.hpp"
+
+// Files dropped on the window are placed in the open note on the next frame
+static void OnDrop(GLFWwindow* window, int count, const char** paths) {
+    App* app = static_cast<App*>(glfwGetWindowUserPointer(window));
+    if (app == nullptr || app->screen != Screen::Editor) {
+        return;
+    }
+    app->editorUi.importer.QueueDrop(std::vector<std::string>(paths, paths + count));
+}
 
 #include <memory>
 
@@ -104,6 +114,9 @@ int main(int argc, char** argv) {
 
 #endif
 
+    glfwSetWindowUserPointer(window, &app);
+    glfwSetDropCallback(window, OnDrop);
+
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
 
@@ -122,6 +135,14 @@ int main(int argc, char** argv) {
         glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+
+        // A PNG asked for in the last frame is read back here, after
+        // rendering and before the buffers are swapped
+        app.editorUi.exporter.FinishFrame(
+            app.editorUi.canvasRect,
+            [&](const ScreenRect& area, const std::string& path) {
+                return SaveScreenPng(window, area, path);
+            });
 
         glfwSwapBuffers(window);
     }

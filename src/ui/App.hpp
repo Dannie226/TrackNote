@@ -1,6 +1,8 @@
 #pragma once
 
 #include "editor/Canvas.hpp"
+#include "files/export/ExportController.hpp"
+#include "files/import/ImportController.hpp"
 #include "input/InputManager.h"
 #include "library/Library.hpp"
 #include "tools/ColorOptions.hpp"
@@ -32,6 +34,7 @@ struct EditorUi {
     bool showCue = false;  // cue mode: practice in red, nothing is kept
     bool trackpad = false; // absolute drawing mode: the pad maps to the canvas
     bool shapeTool = false;
+    bool selectTool = false; // moves imported images instead of drawing
     bool showShapes = false;
     ShapeParams shape = {ShapeKind::Rectangle, 200.0f, 200.0f};
     RecentColors recentColors;
@@ -39,6 +42,12 @@ struct EditorUi {
     Camera camera = Camera(Vector2(), Vector2(1.0, 1.0));
     Canvas cueCanvas; // cue mode strokes, cleared when cue mode ends
     std::optional<InputPoint> lastTouch; // canvas coordinates
+
+    ScreenRect canvasRect; // where the canvas was drawn this frame
+    ExportController exporter;
+    char exportPath[512] = "";
+    ImportController importer;
+    char importPath[512] = "";
 };
 
 // Plugins are a backlog story, so installs only last until exit

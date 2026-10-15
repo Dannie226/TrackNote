@@ -36,6 +36,10 @@ static LRESULT CALLBACK TouchpadSubclass(HWND hwnd, UINT msg, WPARAM wParam,
 
 #endif
 
+#ifdef TRACK_MACOS
+#include "MacTrackpad/MacTouchpadBackend.h"
+#endif
+
 int main(int argc, char** argv) {
     if (!glfwInit()) {
         return -1;
@@ -84,6 +88,11 @@ int main(int argc, char** argv) {
     SetWindowSubclass(hwnd, TouchpadSubclass, 1, (DWORD_PTR)&touchpadReader);
     app.input.addBackend(
         std::make_unique<WindowsTouchpadBackend>(touchpadReader));
+#endif
+
+#ifdef TRACK_MACOS
+    app.input.addBackend(
+        std::make_unique<MacTouchpadBackend>(app.editorUi.trackpad));
 #endif
 
     while (!glfwWindowShouldClose(window)) {

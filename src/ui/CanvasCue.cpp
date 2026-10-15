@@ -53,19 +53,30 @@ void DrawCanvasCue(const EditorUi& ui, ImVec2 min, ImVec2 max) {
     draw->PopClipRect();
 }
 
+static float CheckboxWidth(const char* label) {
+    return ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x +
+           ImGui::CalcTextSize(label).x;
+}
+
 void DrawCueToggle(EditorUi& ui) {
-    if (!ImGui::GetIO().WantTextInput &&
-        ImGui::IsKeyPressed(ImGuiKey_Space, false)) {
-        ui.showCue = !ui.showCue;
+    if (!ImGui::GetIO().WantTextInput) {
+        if (ImGui::IsKeyPressed(ImGuiKey_Space, false)) {
+            ui.showCue = !ui.showCue;
+        }
+        // A key, since touching the pad to reach the checkbox would draw
+        if (ImGui::IsKeyPressed(ImGuiKey_T, false)) {
+            ui.trackpad = !ui.trackpad;
+        }
     }
 
-    const char* label = "Cue";
-    float width = ImGui::GetFrameHeight() +
-                  ImGui::GetStyle().ItemInnerSpacing.x +
-                  ImGui::CalcTextSize(label).x;
+    float width = CheckboxWidth("Trackpad") +
+                  ImGui::GetStyle().ItemSpacing.x + CheckboxWidth("Cue");
     ImGui::SameLine();
     float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
     ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), right - width));
-    ImGui::Checkbox(label, &ui.showCue);
+    ImGui::Checkbox("Trackpad", &ui.trackpad);
+    ImGui::SetItemTooltip("Draw where your finger touches the trackpad (T)");
+    ImGui::SameLine();
+    ImGui::Checkbox("Cue", &ui.showCue);
     ImGui::SetItemTooltip("Show where the tool is before drawing (Space)");
 }

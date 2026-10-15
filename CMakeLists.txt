@@ -112,5 +112,15 @@ elseif (CMAKE_SYSTEM_NAME STREQUAL Windows)
                 comctl32
         )
 elseif (CMAKE_SYSTEM_NAME STREQUAL Darwin)
+    target_sources(TrackNote PRIVATE
+        src/MacTrackpad/MacTouchpadBackend.cpp
+        src/MacTrackpad/MacTouchpadBackend.h
+    )
     target_compile_definitions(TrackNote PRIVATE TRACK_MACOS)
+    # MultitouchSupport is private, so it isn't on the default path
+    target_link_options(TrackNote PRIVATE
+        -F/System/Library/PrivateFrameworks
+        "SHELL:-framework MultitouchSupport"
+        "SHELL:-framework CoreFoundation"
+    )
 endif()

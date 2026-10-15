@@ -264,38 +264,54 @@ static void DrawStroke(ImDrawList* draw, ImVec2 origin, const Stroke& stroke) {
     }
 }
 
-// Mouse input for now. The trackpad mapping can call the same Canvas
-// functions with mapped points
-static void DrawCanvas(EditorUi& ui, Canvas& canvas) {
+// Mouse points are in window coordinates and touchpad points are
+// already in canvas coordinates, so only the mouse is shifted
+static InputPoint ToCanvas(const BrushEvent& event, ImVec2 min) {
+    if (event.source == BrushSource::Mouse) {
+        return {event.x - min.x, event.y - min.y};
+    }
+    return {event.x, event.y};
+}
+
+static void HandleBrush(EditorUi& ui, Canvas& canvas, BrushPhase phase,
+                        InputPoint point) {
+    float eraserRadius = ui.width * 2;
+    if (phase == BrushPhase::Up) {
+        if (canvas.IsDrawing()) {
+            canvas.EndStroke();
+        } else if (canvas.IsShaping()) {
+            canvas.EndShape();
+        }
+    } else if (ui.shapeTool) {
+        if (phase == BrushPhase::Down) {
+            canvas.BeginShape(ui.shape, point);
+        } else if (canvas.IsShaping()) {
+            canvas.DragShape(point);
+        }
+    } else if (ui.tool == Tool::Eraser) {
+        canvas.EraseAt(point, eraserRadius);
+    } else if (phase == BrushPhase::Down) {
+        canvas.BeginStroke(ui.tool, ui.color, ui.width, point);
+        ui.recentColors.Add(ui.color);
+    } else if (canvas.IsDrawing()) {
+        canvas.AddPoint(point);
+    }
+}
+
+static void DrawCanvas(EditorUi& ui, Canvas& canvas, InputManager& input) {
     ImVec2 min = ImGui::GetCursorScreenPos();
     ImVec2 size = ImGui::GetContentRegionAvail();
     ImVec2 max(min.x + size.x, min.y + size.y);
     ImGui::InvisibleButton("canvas", size);
 
-    ImVec2 mouse = ImGui::GetIO().MousePos;
-    InputPoint point{mouse.x - min.x, mouse.y - min.y};
-    float eraserRadius = ui.width * 2;
-
-    if (ImGui::IsItemActive()) {
-        if (ui.shapeTool) {
-            if (!canvas.IsShaping()) {
-                canvas.BeginShape(ui.shape, point);
-            } else {
-                canvas.DragShape(point);
-            }
-        } else if (ui.tool == Tool::Eraser) {
-            canvas.EraseAt(point, eraserRadius);
-        } else if (!canvas.IsDrawing()) {
-            canvas.BeginStroke(ui.tool, ui.color, ui.width, point);
-            ui.recentColors.Add(ui.color);
-        } else {
-            canvas.AddPoint(point);
-        }
-    } else if (canvas.IsDrawing()) {
-        canvas.EndStroke();
-    } else if (canvas.IsShaping()) {
-        canvas.EndShape();
+    // A mouse press that starts off the canvas belongs to the UI
+    input.update({size.x, size.y}, !ImGui::IsItemHovered());
+    for (const BrushEvent& event : input.events()) {
+        HandleBrush(ui, canvas, event.phase, ToCanvas(event, min));
     }
+
+    ImVec2 mouse = ImGui::GetIO().MousePos;
+    float eraserRadius = ui.width * 2;
 
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->PushClipRect(min, max, true);
@@ -393,6 +409,6 @@ void DrawEditorScreen(App& app) {
     // TODO: load and render strokes through StrokeDrawer and save them
     // in the note file
     Canvas& canvas = ui.canvases[note->id];
-    DrawCanvas(ui, canvas);
+    DrawCanvas(ui, canvas, app.input);
     DrawShapeWindow(ui, canvas);
 }

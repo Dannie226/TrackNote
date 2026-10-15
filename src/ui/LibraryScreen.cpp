@@ -1,0 +1,596 @@
+#include "./App.hpp"
+#include "./Icons.hpp"
+#include "./Widgets.hpp"
+
+#include <algorithm>
+#include <string>
+
+static constexpr float kSidebarWidth = 210.0f;
+static constexpr float kHeaderHeight = 72.0f;
+static constexpr float kBarHeight = 50.0f;
+static constexpr float kPad = 32.0f;
+static constexpr float kCardHeight = 210.0f;
+static constexpr float kRowHeight = 56.0f;
+
+static const char* SortLabel(SortKey key) {
+    switch (key) {
+    case SortKey::Edited:
+        return "Date Edited";
+    case SortKey::Opened:
+        return "Date Opened";
+    case SortKey::Created:
+        return "Date Created";
+    case SortKey::Name:
+        return "Name";
+    case SortKey::Tag:
+        return "Tag";
+    }
+    return "";
+}
+
+static bool UsingDisk(const App& app) {
+    return app.libraryUi.notesFolder[0] != '\0';
+}
+
+// Where notes come from: a folder on disk or the built-in samples
+static void DrawNotesFolderPopup(App& app) {
+    LibraryUi& ui = app.libraryUi;
+    ImGui::SetNextWindowSize(ImVec2(380, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16, 14));
+    if (ImGui::BeginPopup("##notes-folder")) {
+        ImGui::PushFont(app.fonts.medium, app.fonts.medium->LegacySize);
+        ImGui::TextUnformatted("Notes folder");
+        ImGui::PopFont();
+        ImGui::TextDisabled("TrackNote looks for .trkn notes in this folder");
+        ImGui::SetNextItemWidth(-1);
+        bool enter = ImGui::InputTextWithHint(
+            "##folder", "/path/to/notes", ui.notesFolder,
+            sizeof(ui.notesFolder), ImGuiInputTextFlags_EnterReturnsTrue);
+        if (ui::Button("##open", app.fonts, Icon::Folder, "Open", true, 32) ||
+            enter) {
+            if (app.UseNotesFolder(ui.notesFolder)) {
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        ImGui::SameLine();
+        if (ui::Button("##samples", app.fonts, "", "Sample notes", false,
+                       32)) {
+            app.UseSampleNotes();
+            ImGui::CloseCurrentPopup();
+        }
+        if (!ui.notesFolderError.empty()) {
+            ImGui::PushStyleColor(ImGuiCol_Text, Palette::Error);
+            ImGui::TextWrapped("%s", ui.notesFolderError.c_str());
+            ImGui::PopStyleColor();
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleVar();
+}
+
+static void DrawHeader(App& app, ImVec2 origin, float width) {
+    LibraryUi& ui = app.libraryUi;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(origin,
+                        ImVec2(origin.x + width, origin.y + kHeaderHeight),
+                        Palette::HeaderBg);
+
+    const std::string& name = app.library.GetCurrentUser().name;
+    std::string greeting = "Welcome back, " + name.substr(0, name.find(' '));
+    std::string where = UsingDisk(app)
+                            ? std::string(" notes in ") + ui.notesFolder
+                            : " sample notes";
+    std::string summary = "You have " +
+                          std::to_string(app.library.CountNotes("")) + where;
+    ui::DrawText(draw, app.fonts.heading,
+                 ImVec2(origin.x + kPad, origin.y + 14), Palette::Text,
+                 greeting.c_str());
+    ui::DrawText(draw, app.fonts.body, ImVec2(origin.x + kPad, origin.y + 40),
+                 Palette::TextMuted,
+                 ui::Ellipsize(app.fonts.body, summary, width * 0.4f).c_str());
+
+    // Laid out from the right edge
+    float right = origin.x + width - kPad;
+    float y = origin.y + 17;
+
+    float folderWidth = ui::Measure(app.fonts.medium, "Notes Folder").x + 64;
+    ImGui::SetCursorScreenPos(ImVec2(right - folderWidth, y));
+    if (ui::Button("##notes-folder-button", app.fonts, Icon::HardDrive,
+                   "Notes Folder", false)) {
+        ui.notesFolderError.clear();
+        ImGui::OpenPopup("##notes-folder");
+    }
+    DrawNotesFolderPopup(app);
+
+    float newWidth = ui::Measure(app.fonts.medium, "New Note").x + 64;
+    right -= folderWidth + 12;
+    ImGui::SetCursorScreenPos(ImVec2(right - newWidth, y));
+    if (ui::Button("##new-note", app.fonts, Icon::FilePlus, "New Note",
+                   true)) {
+        std::string id = app.library.CreateNote(ui.query.folderId, app.now);
+        if (!id.empty()) {
+            app.OpenNote(id);
+        }
+    }
+
+    right -= newWidth + 12;
+    float searchWidth = std::min(260.0f, std::max(140.0f, width * 0.22f));
+    ImGui::SetCursorScreenPos(ImVec2(right - searchWidth, y + 1));
+    if (ui::SearchBox("##search", app.fonts, ui.search, sizeof(ui.search),
+                      searchWidth, "Search notes, tags...")) {
+        ui.query.search = ui.search;
+    }
+}
+
+// Views first, then a chip per tag, then sort and layout on the right
+static void DrawFilterBar(App& app, ImVec2 origin, float width) {
+    LibraryUi& ui = app.libraryUi;
+    LibraryQuery& query = ui.query;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(origin,
+                        ImVec2(origin.x + width, origin.y + kBarHeight),
+                        Palette::BarBg);
+
+    struct ViewChip {
+        const char* label;
+        LibraryView view;
+    };
+    const ViewChip views[] = {{"All Notes", LibraryView::All},
+                              {"Favorites", LibraryView::Favorites},
+                              {"Recently Edited", LibraryView::Recent},
+                              {"Shared with Me", LibraryView::Shared}};
+    ImGui::SetCursorScreenPos(ImVec2(origin.x + kPad, origin.y + 12));
+    for (const ViewChip& chip : views) {
+        bool selected = query.view == chip.view && query.tag.empty();
+        ImGui::PushID(chip.label);
+        if (ui::Chip("##view", app.fonts.body, chip.label, selected)) {
+            query.view = chip.view;
+            query.tag.clear();
+            query.folderId.clear();
+            if (chip.view == LibraryView::Recent) {
+                query.sortKey = SortKey::Edited;
+                query.reversed = false;
+            }
+        }
+        ImGui::PopID();
+        ImGui::SameLine(0, 8);
+    }
+
+    // Tags stop before the sort controls instead of overlapping them
+    float tagLimit = origin.x + width - 360;
+    for (const std::string& tag : app.library.AllTags()) {
+        float chipWidth = ui::Measure(app.fonts.body, tag.c_str()).x + 20;
+        if (ImGui::GetCursorScreenPos().x + chipWidth > tagLimit) {
+            break;
+        }
+        ImGui::PushID(tag.c_str());
+        if (ui::Chip("##tag", app.fonts.body, tag.c_str(),
+                     query.tag == tag)) {
+            query.tag = query.tag == tag ? "" : tag;
+            query.view = LibraryView::All;
+        }
+        ImGui::PopID();
+        ImGui::SameLine(0, 8);
+    }
+
+    float right = origin.x + width - kPad;
+    ImGui::SetCursorScreenPos(ImVec2(right - 64, origin.y + 11));
+    if (ui::IconButton("##grid", app.fonts.body, Icon::LayoutGrid,
+                       ImVec2(28, 28), ui.grid, "Grid")) {
+        ui.grid = true;
+    }
+    ImGui::SameLine(0, 4);
+    if (ui::IconButton("##list", app.fonts.body, Icon::List, ImVec2(28, 28),
+                       !ui.grid, "List")) {
+        ui.grid = false;
+    }
+
+    // Sort by date opened, date created, tag, or name
+    std::string sortText =
+        std::string(SortLabel(query.sortKey)) + "  " + Icon::ChevronDown;
+    float sortWidth = ui::Measure(app.fonts.medium, sortText.c_str()).x;
+    float sortX = right - 84 - sortWidth;
+    ui::DrawText(draw, app.fonts.body, ImVec2(sortX - 56, origin.y + 17),
+                 Palette::Rgb(0x5E574B), "Sort by:");
+    ImGui::SetCursorScreenPos(ImVec2(sortX, origin.y + 11));
+    if (ImGui::InvisibleButton("##sort", ImVec2(sortWidth, 28))) {
+        ImGui::OpenPopup("##sort-menu");
+    }
+    ui::DrawText(draw, app.fonts.medium, ImVec2(sortX, origin.y + 17),
+                 Palette::Text, sortText.c_str());
+
+    ImGui::SetCursorScreenPos(ImVec2(sortX - 56 - 38, origin.y + 11));
+    if (ui::IconButton("##direction", app.fonts.body,
+                       query.reversed ? Icon::SortAsc : Icon::SortDesc,
+                       ImVec2(28, 28), false,
+                       query.reversed ? "Reversed order" : "Default order")) {
+        query.reversed = !query.reversed;
+    }
+
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6, 6));
+    if (ImGui::BeginPopup("##sort-menu")) {
+        for (SortKey key : {SortKey::Edited, SortKey::Opened,
+                            SortKey::Created, SortKey::Name, SortKey::Tag}) {
+            if (ImGui::Selectable(SortLabel(key), query.sortKey == key, 0,
+                                  ImVec2(160, 0))) {
+                query.sortKey = key;
+            }
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleVar();
+}
+
+// The path to the open folder. Click any part to go back up
+static void DrawBreadcrumbs(App& app) {
+    LibraryQuery& query = app.libraryUi.query;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    std::vector<const Folder*> path = app.library.FolderPath(query.folderId);
+
+    auto crumb = [&](const std::string& label, bool last,
+                     const std::string& folderId) {
+        ImVec2 pos = ImGui::GetCursorScreenPos();
+        ImVec2 size = ui::Measure(app.fonts.medium, label.c_str());
+        if (ImGui::InvisibleButton("##crumb", ImVec2(size.x, 24)) && !last) {
+            query.folderId = folderId;
+        }
+        bool hovered = ImGui::IsItemHovered() && !last;
+        ui::DrawText(draw, app.fonts.medium, ImVec2(pos.x, pos.y + 4),
+                     last      ? Palette::Text
+                     : hovered ? Palette::Accent
+                               : Palette::TextMuted,
+                     label.c_str());
+        if (!last) {
+            ImGui::SameLine(0, 6);
+            ui::DrawText(draw, app.fonts.body,
+                         ImVec2(ImGui::GetCursorScreenPos().x, pos.y + 4),
+                         Palette::TextFaint, Icon::ChevronRight);
+            ImGui::SameLine(0, 22);
+        }
+    };
+
+    ImGui::PushID("root");
+    crumb(std::string(Icon::Home) + "  My Library", path.empty(), "");
+    ImGui::PopID();
+    for (size_t i = 0; i < path.size(); i++) {
+        ImGui::PushID(static_cast<int>(i));
+        crumb(path[i]->name, i + 1 == path.size(), path[i]->id);
+        ImGui::PopID();
+    }
+}
+
+static void DrawNewFolderPopup(App& app) {
+    LibraryUi& ui = app.libraryUi;
+    ImGui::SetNextWindowSize(ImVec2(320, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18, 16));
+    if (ImGui::BeginPopupModal("New Folder", nullptr,
+                               ImGuiWindowFlags_NoResize |
+                                   ImGuiWindowFlags_NoTitleBar)) {
+        ImGui::PushFont(app.fonts.medium, app.fonts.medium->LegacySize);
+        ImGui::TextUnformatted("New folder");
+        ImGui::PopFont();
+        if (ImGui::IsWindowAppearing()) {
+            ImGui::SetKeyboardFocusHere();
+        }
+        ImGui::SetNextItemWidth(-1);
+        bool enter = ImGui::InputTextWithHint(
+            "##name", "Folder name", ui.newFolderName,
+            sizeof(ui.newFolderName), ImGuiInputTextFlags_EnterReturnsTrue);
+        if (ui.newFolderError) {
+            ImGui::PushStyleColor(ImGuiCol_Text, Palette::Error);
+            ImGui::TextUnformatted("Name is empty or already used here");
+            ImGui::PopStyleColor();
+        }
+
+        if (ui::Button("##create", app.fonts, Icon::Check, "Create", true,
+                       34) ||
+            enter) {
+            std::string id =
+                app.library.CreateFolder(ui.newFolderName, ui.query.folderId);
+            ui.newFolderError = id.empty();
+            if (!id.empty()) {
+                ui.query.folderId = id;
+                ui.newFolderName[0] = '\0';
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        ImGui::SameLine();
+        if (ui::Button("##cancel", app.fonts, "", "Cancel", false, 34) ||
+            ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleVar();
+}
+
+// Subfolders of the open folder, then a tile to make a new one
+static void DrawFolders(App& app, float width) {
+    LibraryUi& ui = app.libraryUi;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    constexpr float kTileWidth = 190.0f;
+    constexpr float kTileHeight = 52.0f;
+    float x0 = ImGui::GetCursorScreenPos().x;
+    float x = x0;
+    float y = ImGui::GetCursorScreenPos().y;
+    auto nextTile = [&]() {
+        if (x + kTileWidth > x0 + width) {
+            x = x0;
+            y += kTileHeight + 12;
+        }
+        ImGui::SetCursorScreenPos(ImVec2(x, y));
+    };
+
+    for (const Folder* folder : app.library.ChildFolders(ui.query.folderId)) {
+        nextTile();
+        ImGui::PushID(folder->id.c_str());
+        if (ImGui::InvisibleButton("##folder",
+                                   ImVec2(kTileWidth, kTileHeight))) {
+            ui.query.folderId = folder->id;
+        }
+        bool hovered = ImGui::IsItemHovered();
+        ImGui::PopID();
+
+        ImVec2 end(x + kTileWidth, y + kTileHeight);
+        draw->AddRectFilled(ImVec2(x, y), end, Palette::CardBg, 10);
+        draw->AddRect(ImVec2(x, y), end,
+                      hovered ? Palette::Accent : Palette::CardBorder, 10);
+        ui::DrawText(draw, app.fonts.icon, ImVec2(x + 14, y + 16),
+                     Palette::Accent, Icon::Folder);
+        std::string name =
+            ui::Ellipsize(app.fonts.medium, folder->name, kTileWidth - 60);
+        ui::DrawText(draw, app.fonts.medium, ImVec2(x + 44, y + 9),
+                     Palette::Text, name.c_str());
+        int notes = app.library.CountNotes(folder->id);
+        std::string count =
+            std::to_string(notes) + (notes == 1 ? " note" : " notes");
+        ui::DrawText(draw, app.fonts.small, ImVec2(x + 44, y + 28),
+                     Palette::TextMuted, count.c_str());
+        x += kTileWidth + 12;
+    }
+
+    nextTile();
+    if (ImGui::InvisibleButton("##new-folder",
+                               ImVec2(kTileWidth, kTileHeight))) {
+        ui.newFolderName[0] = '\0';
+        ui.newFolderError = false;
+        ImGui::OpenPopup("New Folder");
+    }
+    bool hovered = ImGui::IsItemHovered();
+    ImU32 color = hovered ? Palette::Accent : Palette::TextMuted;
+    draw->AddRect(ImVec2(x, y), ImVec2(x + kTileWidth, y + kTileHeight),
+                  hovered ? Palette::Accent : Palette::ChipBorder, 10, 0,
+                  1.5f);
+    ui::DrawText(draw, app.fonts.icon, ImVec2(x + 14, y + 16), color,
+                 Icon::FolderPlus);
+    ui::DrawText(draw, app.fonts.medium, ImVec2(x + 44, y + 17), color,
+                 "New Folder");
+    DrawNewFolderPopup(app);
+
+    ImGui::SetCursorScreenPos(ImVec2(x0, y + kTileHeight + 24));
+}
+
+// The handwriting preview waits on text recognition, so the box only
+// keeps the mockup's shape for now
+static void DrawPreview(App& app, ImDrawList* draw, ImVec2 pos, ImVec2 size) {
+    draw->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y),
+                        Palette::PreviewBg, 6);
+    ui::DrawText(draw, app.fonts.small, ImVec2(pos.x + 10, pos.y + 12),
+                 Palette::TextFaint, "No preview yet");
+    float lineY = pos.y + 36;
+    draw->AddLine(ImVec2(pos.x + 10, lineY), ImVec2(pos.x + 50, lineY),
+                  Palette::Accent, 2);
+    draw->AddLine(ImVec2(pos.x + 54, lineY), ImVec2(pos.x + 74, lineY),
+                  Palette::Star, 2);
+}
+
+static void DrawTags(App& app, ImDrawList* draw, ImVec2 pos, float maxX,
+                     const NoteSummary& note) {
+    for (const std::string& tag : note.tags) {
+        float width = ui::Measure(app.fonts.small, tag.c_str()).x + 12;
+        if (pos.x + width > maxX) {
+            break;
+        }
+        ImVec2 end(pos.x + width, pos.y + 18);
+        draw->AddRectFilled(pos, end, Palette::ChipBg, 4);
+        draw->AddRect(pos, end, Palette::CardBorder, 4);
+        ui::DrawText(draw, app.fonts.small, ImVec2(pos.x + 6, pos.y + 2),
+                     Palette::TextMuted, tag.c_str());
+        pos.x += width + 6;
+    }
+}
+
+// The edit date, and for shared notes the owner's avatar and name.
+// Returns where the text starts so tags can stop before it
+static float DrawFooterRight(App& app, ImDrawList* draw, ImVec2 right,
+                             const NoteSummary& note) {
+    std::string date = ui::RelativeDate(note.editedAt, app.now);
+    float x = right.x - ui::Measure(app.fonts.small, date.c_str()).x;
+    ui::DrawText(draw, app.fonts.small, ImVec2(x, right.y), Palette::TextMuted,
+                 date.c_str());
+    if (!app.library.IsShared(note)) {
+        return x;
+    }
+
+    std::string owner = note.owner.name + "  ·";
+    x -= ui::Measure(app.fonts.small, owner.c_str()).x + 6;
+    ui::DrawText(draw, app.fonts.small, ImVec2(x, right.y), Palette::Text,
+                 owner.c_str());
+    x -= 14;
+    ui::Avatar(draw, app.fonts.badge, ImVec2(x, right.y + 8), 9,
+               note.owner.id, note.owner.name);
+    return x - 12;
+}
+
+// Hidden until the card is hovered unless the note is a favorite. The
+// empty star is amber so it stands out on the white title area
+static void DrawFavoriteStar(App& app, ImVec2 center, bool cardHovered,
+                             const NoteSummary& note) {
+    ImGui::SetCursorScreenPos(ImVec2(center.x - 12, center.y - 12));
+    bool clicked = ImGui::InvisibleButton("##star", ImVec2(24, 24));
+    bool hovered = ImGui::IsItemHovered();
+    if (clicked) {
+        app.library.ToggleFavorite(note.id);
+    }
+    if (note.favorite || cardHovered || hovered) {
+        ui::Star(ImGui::GetWindowDrawList(), center, 8, note.favorite,
+                 hovered && !note.favorite ? Palette::Accent : Palette::Star);
+    }
+    ui::Tooltip(note.favorite ? "Remove from favorites" : "Add to favorites");
+}
+
+static void DrawBadge(App& app, ImDrawList* draw, ImVec2 pos,
+                      const NoteSummary& note) {
+    bool disk = UsingDisk(app);
+    float width = ui::Badge(draw, app.fonts.badge, pos,
+                            disk ? "LOCAL" : "SAMPLE",
+                            disk ? Palette::LocalBadge : Palette::CloudBadge,
+                            disk ? Palette::LocalBadgeText : Palette::White);
+    const Folder* folder = app.library.FindFolder(note.folderId);
+    ui::DrawText(draw, app.fonts.small, ImVec2(pos.x + width + 8, pos.y + 1),
+                 Palette::TextFaint, folder ? folder->name.c_str() : "Library");
+}
+
+static void DrawCard(App& app, ImVec2 pos, float width,
+                     const NoteSummary& note) {
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    ImGui::PushID(note.id.c_str());
+
+    // The card opens the note. The star sits on top and takes its own clicks
+    ImGui::SetCursorScreenPos(pos);
+    ImGui::SetNextItemAllowOverlap();
+    if (ImGui::InvisibleButton("##card", ImVec2(width, kCardHeight))) {
+        app.OpenNote(note.id);
+    }
+    bool hovered = ImGui::IsItemHovered();
+
+    ImVec2 end(pos.x + width, pos.y + kCardHeight);
+    draw->AddRectFilled(ImVec2(pos.x, pos.y + 2), ImVec2(end.x, end.y + 2),
+                        Palette::Shadow, 10);
+    draw->AddRectFilled(pos, end, Palette::CardBg, 10);
+    draw->AddRect(pos, end, hovered ? Palette::Accent : Palette::CardBorder,
+                  10);
+
+    float inner = width - 32;
+    DrawBadge(app, draw, ImVec2(pos.x + 16, pos.y + 16), note);
+    std::string title =
+        ui::Ellipsize(app.fonts.cardTitle, note.title, inner - 24);
+    ui::DrawText(draw, app.fonts.cardTitle, ImVec2(pos.x + 16, pos.y + 40),
+                 Palette::Text, title.c_str());
+    DrawPreview(app, draw, ImVec2(pos.x + 16, pos.y + 74), ImVec2(inner, 70));
+    float footerY = pos.y + kCardHeight - 30;
+    float textStart = DrawFooterRight(
+        app, draw, ImVec2(pos.x + width - 16, footerY + 1), note);
+    DrawTags(app, draw, ImVec2(pos.x + 16, footerY), textStart - 8, note);
+    DrawFavoriteStar(app, ImVec2(pos.x + width - 24, pos.y + 24), hovered,
+                     note);
+    ImGui::PopID();
+}
+
+static void DrawRow(App& app, ImVec2 pos, float width,
+                    const NoteSummary& note) {
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    ImGui::PushID(note.id.c_str());
+    ImGui::SetCursorScreenPos(pos);
+    ImGui::SetNextItemAllowOverlap();
+    if (ImGui::InvisibleButton("##row", ImVec2(width, kRowHeight - 8))) {
+        app.OpenNote(note.id);
+    }
+    bool hovered = ImGui::IsItemHovered();
+
+    ImVec2 end(pos.x + width, pos.y + kRowHeight - 8);
+    draw->AddRectFilled(pos, end, Palette::CardBg, 8);
+    draw->AddRect(pos, end, hovered ? Palette::Accent : Palette::CardBorder,
+                  8);
+    ui::DrawText(draw, app.fonts.medium, ImVec2(pos.x + 44, pos.y + 14),
+                 Palette::Text,
+                 ui::Ellipsize(app.fonts.medium, note.title, width * 0.35f)
+                     .c_str());
+    float textStart =
+        DrawFooterRight(app, draw, ImVec2(end.x - 16, pos.y + 15), note);
+    DrawTags(app, draw, ImVec2(pos.x + 60 + width * 0.35f, pos.y + 14),
+             textStart - 8, note);
+    DrawFavoriteStar(app, ImVec2(pos.x + 22, pos.y + 24), hovered, note);
+    ImGui::PopID();
+}
+
+static void DrawNotes(App& app, float width,
+                      const std::vector<const NoteSummary*>& notes) {
+    ImVec2 start = ImGui::GetCursorScreenPos();
+    if (notes.empty()) {
+        bool filtered = !app.libraryUi.query.search.empty() ||
+                        !app.libraryUi.query.tag.empty() ||
+                        app.libraryUi.query.view != LibraryView::All;
+        ui::DrawText(ImGui::GetWindowDrawList(), app.fonts.body,
+                     ImVec2(start.x, start.y + 8), Palette::TextMuted,
+                     filtered ? "No notes match these filters"
+                              : "No notes here yet");
+        ImGui::Dummy(ImVec2(width, 40));
+        return;
+    }
+
+    if (!app.libraryUi.grid) {
+        for (size_t i = 0; i < notes.size(); i++) {
+            DrawRow(app, ImVec2(start.x, start.y + i * kRowHeight), width,
+                    *notes[i]);
+        }
+        ImGui::SetCursorScreenPos(
+            ImVec2(start.x, start.y + notes.size() * kRowHeight));
+        ImGui::Dummy(ImVec2(width, kPad));
+        return;
+    }
+
+    // As many columns as fit, and the cards stretch to fill the row
+    constexpr float kGap = 20.0f;
+    constexpr float kMinCard = 280.0f;
+    int columns = std::max(1, static_cast<int>((width + kGap) /
+                                               (kMinCard + kGap)));
+    float cardWidth = (width - kGap * (columns - 1)) / columns;
+    for (size_t i = 0; i < notes.size(); i++) {
+        int column = static_cast<int>(i) % columns;
+        int row = static_cast<int>(i) / columns;
+        DrawCard(app,
+                 ImVec2(start.x + column * (cardWidth + kGap),
+                        start.y + row * (kCardHeight + kGap)),
+                 cardWidth, *notes[i]);
+    }
+    int rows = static_cast<int>(notes.size() + columns - 1) / columns;
+    ImGui::SetCursorScreenPos(
+        ImVec2(start.x, start.y + rows * (kCardHeight + kGap)));
+    ImGui::Dummy(ImVec2(width, kPad));
+}
+
+void DrawLibraryScreen(App& app) {
+    DrawSidebar(app, kSidebarWidth);
+
+    ImVec2 window = ImGui::GetWindowPos();
+    ImVec2 size = ImGui::GetWindowSize();
+    ImVec2 origin(window.x + kSidebarWidth, window.y);
+    float width = size.x - kSidebarWidth;
+
+    DrawHeader(app, origin, width);
+    DrawFilterBar(app, ImVec2(origin.x, origin.y + kHeaderHeight), width);
+
+    LibraryQuery& query = app.libraryUi.query;
+    query.now = app.now;
+    std::vector<const NoteSummary*> notes = app.library.Query(query);
+
+    // Scrolling content below the bars
+    float top = kHeaderHeight + kBarHeight;
+    ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + top));
+    ImGui::BeginChild("##library-content", ImVec2(width, size.y - top));
+    ImGui::SetCursorPos(ImVec2(kPad, 22));
+    float inner = ImGui::GetContentRegionAvail().x - kPad;
+    DrawBreadcrumbs(app);
+    ImGui::SetCursorPosX(kPad);
+    ImGui::Dummy(ImVec2(0, 4));
+    ImGui::SetCursorPosX(kPad);
+    // Folders only make sense when browsing, not in a view or a search
+    if (query.view == LibraryView::All && query.search.empty() &&
+        query.tag.empty()) {
+        DrawFolders(app, inner);
+        ImGui::SetCursorPosX(kPad);
+    }
+    DrawNotes(app, inner, notes);
+    ImGui::EndChild();
+}

@@ -1,7 +1,3 @@
-//
-// Created by mt917 on 10/4/2026.
-//
-
 #ifdef TRACK_WINDOWS
 #define GLFW_EXPOSE_NATIVE_WIN32
 #endif
@@ -192,4 +188,3 @@ int main() {
   glfwTerminate();
 
   return 0;
-}

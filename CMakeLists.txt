@@ -9,7 +9,15 @@ add_subdirectory(libraries/imgui)
 add_subdirectory(libraries/glad)
 
 add_executable(TrackNote
-        src/main.cpp
+    src/main.cpp
+    src/ui/App.cpp
+    src/ui/LibraryScreen.cpp
+    src/ui/CanvasCue.cpp
+    src/ui/Theme.cpp
+    src/ui/Widgets.cpp
+    src/ui/Sidebar.cpp
+    src/ui/MarketplaceScreen.cpp
+    src/ui/EditorScreen.cpp
 
         src/input/InputManager.cpp
         src/input/InputManager.h
@@ -28,7 +36,61 @@ target_link_libraries(TrackNote PRIVATE
         glfw
         imgui
         glad
+        tracknote_library
+        tracknote_tools
 )
+
+# Fonts are read from the source tree, so the app runs from any folder
+target_compile_definitions(TrackNote PRIVATE
+    TRACKNOTE_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+)
+
+# Plain C++ tool logic, kept out of the app target so tests
+# can link it without a window
+add_library(tracknote_tools STATIC
+    src/math/Color.cpp
+    src/tools/ColorOptions.cpp
+    src/tools/Tool.cpp
+    src/tools/Shape.cpp
+    src/tools/Cue.cpp
+    src/editor/Canvas.cpp
+)
+
+target_include_directories(tracknote_tools PUBLIC src)
+
+enable_testing()
+
+add_executable(ColorOptionsTests tests/ColorOptionsTests.cpp)
+target_link_libraries(ColorOptionsTests PRIVATE tracknote_tools)
+add_test(NAME ColorOptionsTests COMMAND ColorOptionsTests)
+
+add_executable(ToolTests tests/ToolTests.cpp)
+target_link_libraries(ToolTests PRIVATE tracknote_tools)
+add_test(NAME ToolTests COMMAND ToolTests)
+
+add_executable(CueTests tests/CueTests.cpp)
+target_link_libraries(CueTests PRIVATE tracknote_tools)
+add_test(NAME CueTests COMMAND CueTests)
+
+add_executable(ShapeTests tests/ShapeTests.cpp)
+target_link_libraries(ShapeTests PRIVATE tracknote_tools)
+add_test(NAME ShapeTests COMMAND ShapeTests)
+# Notes, folders, and library queries. No UI code
+add_library(tracknote_library STATIC
+    src/model/MockNoteSource.cpp
+    src/model/DiskNoteSource.cpp
+    src/library/Library.cpp
+)
+
+target_include_directories(tracknote_library PUBLIC src)
+
+add_executable(LibraryTests tests/LibraryTests.cpp)
+target_link_libraries(LibraryTests PRIVATE tracknote_library)
+add_test(NAME LibraryTests COMMAND LibraryTests)
+
+add_executable(DiskNoteSourceTests tests/DiskNoteSourceTests.cpp)
+target_link_libraries(DiskNoteSourceTests PRIVATE tracknote_library)
+add_test(NAME DiskNoteSourceTests COMMAND DiskNoteSourceTests)
 
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         target_sources(TrackNote PRIVATE

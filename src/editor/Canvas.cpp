@@ -1,0 +1,133 @@
+#include "./Canvas.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+static void Reshape(Stroke& stroke) {
+    stroke.ink =
+        ShapeStroke(stroke.tool, stroke.color, stroke.width, stroke.input);
+    if (GetToolStyle(stroke.tool).grain) {
+        stroke.grain = PencilGrain(stroke.ink);
+    }
+}
+
+void Canvas::BeginStroke(Tool tool, Color color, float width,
+                         InputPoint point) {
+    strokes.push_back({tool, color, width, {point}, {}});
+    Reshape(strokes.back());
+    drawing = true;
+}
+
+void Canvas::AddPoint(InputPoint point) {
+    if (!drawing) {
+        return;
+    }
+    Stroke& stroke = strokes.back();
+
+    // Holding still adds nothing
+    const InputPoint& last = stroke.input.back();
+    if (std::hypot(point.x - last.x, point.y - last.y) < 1.0f) {
+        return;
+    }
+    stroke.input.push_back(point);
+    Reshape(stroke);
+}
+
+void Canvas::EndStroke() { drawing = false; }
+constexpr float kMinShapeSize = 3.0f;
+
+static Stroke MakeShapeStroke(const ShapeParams& params) {
+    Stroke stroke{Tool::Pen, params.borderColor, params.borderWidth,
+                  ShapeOutline(params), {}, params};
+    stroke.ink =
+        ShapeStroke(stroke.tool, stroke.color, stroke.width, stroke.input);
+    return stroke;
+}
+
+void Canvas::AddShape(const ShapeParams& params) {
+    strokes.push_back(MakeShapeStroke(params));
+}
+
+void Canvas::BeginShape(const ShapeParams& base, InputPoint start) {
+    shapeBase = base;
+    shapeStart = start;
+    strokes.push_back(MakeShapeStroke(ShapeFromDrag(base, start, start)));
+    shaping = true;
+}
+
+void Canvas::DragShape(InputPoint point) {
+    if (!shaping) {
+        return;
+    }
+    strokes.back() = MakeShapeStroke(ShapeFromDrag(shapeBase, shapeStart, point));
+}
+
+void Canvas::EndShape() {
+    if (!shaping) {
+        return;
+    }
+    shaping = false;
+
+    // A click without a drag places the shape the cue showed
+    const ShapeParams& params = *strokes.back().shape;
+    if (std::max(params.width, params.height) < kMinShapeSize) {
+        ShapeParams placed = shapeBase;
+        placed.x = shapeStart.x;
+        placed.y = shapeStart.y;
+        strokes.back() = MakeShapeStroke(placed);
+    }
+}
+
+static float DistanceToSegment(InputPoint p, const InkPoint& a,
+                               const InkPoint& b) {
+    float dx = b.x - a.x;
+    float dy = b.y - a.y;
+    float lengthSq = dx * dx + dy * dy;
+    float t = lengthSq > 0.0f
+                  ? std::clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / lengthSq,
+                               0.0f, 1.0f)
+                  : 0.0f;
+    return std::hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+static bool Inside(const std::vector<InkPoint>& outline, InputPoint p) {
+    bool inside = false;
+    for (size_t i = 0, j = outline.size() - 1; i < outline.size(); j = i++) {
+        const InkPoint& a = outline[i];
+        const InkPoint& b = outline[j];
+        if ((a.y > p.y) != (b.y > p.y) &&
+            p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) {
+            inside = !inside;
+        }
+    }
+    return inside;
+}
+
+static bool Touches(const Stroke& stroke, InputPoint point, float radius) {
+    const std::vector<InkPoint>& ink = stroke.ink;
+    // lets filled shape be erased from anywhere inside it
+    if (stroke.shape && stroke.shape->filled && Inside(ink, point)) {
+        return true;
+    }
+    for (size_t i = 0; i < ink.size(); i++) {
+        const InkPoint& next = stroke.shape
+                                   ? ink[(i + 1) % ink.size()]
+                                   : ink[std::min(i + 1, ink.size() - 1)];
+        if (DistanceToSegment(point, ink[i], next) <=
+            radius + ink[i].width / 2) {
+            return true;
+        }
+    }
+    return false;
+}
+
+int Canvas::EraseAt(InputPoint point, float radius) {
+    // TODO: record removals as undo actions
+    size_t before = strokes.size();
+    strokes.erase(std::remove_if(strokes.begin(), strokes.end(),
+                                 [&](const Stroke& stroke) {
+                                     return Touches(stroke, point, radius);
+                                 }),
+                  strokes.end());
+    return static_cast<int>(before - strokes.size());
+}

@@ -6,3 +6,11 @@
 # CLion
 
 /.idea
+
+# Dear ImGui window layout, written on every run
+
+imgui.ini
+
+# clangd
+
+/.cache

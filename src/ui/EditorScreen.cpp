@@ -6,6 +6,7 @@
 #include "ui/ExportMenu.hpp"
 #include "ui/ImageTexture.hpp"
 #include "ui/ImportMenu.hpp"
+#include "ui/TrackpadAreaWindow.hpp"
 
 #include "imgui.h"
 
@@ -432,7 +433,26 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
     ImVec2 imageOrigin(min.x - panX, min.y - panY);
 
     // A mouse press that starts off the canvas belongs to the UI
-    input.update({size.x, size.y}, !ImGui::IsItemHovered());
+    KeepTrackpadAreaShape(ui, input, size.x, size.y);
+    // In relative mode the draw key can stand in for the mouse button, but
+    // only over the canvas, so the pointer can still reach the toolbar.
+    // With a touchpad it also needs a finger on the pad: lifting ends the
+    // stroke, so touching elsewhere (where the tracking app jumps the
+    // cursor) starts a new one instead of drawing a line there. The finger
+    // is from the last update, which gives the tracking app a frame to
+    // move the cursor before the new stroke starts
+    float fingerX = 0, fingerY = 0;
+    bool fingerOnPad =
+        !input.trackpad().found || input.padFinger(fingerX, fingerY);
+    bool keyDraws = !ui.trackpad && ImGui::IsItemHovered() && fingerOnPad &&
+                    (ui.drawKey == DrawKeyMode::Toggle
+                         ? ui.drawKeyOn
+                         : ui.drawKey == DrawKeyMode::Hold &&
+                               abstrack::HotkeyHeld(ui.shortcuts,
+                                                    kShortcutDraw));
+    input.update({size.x, size.y, ui.trackpad, keyDraws, ui.trackpadArea,
+                  ui.trackpadRotation},
+                 !ImGui::IsItemHovered());
     for (const BrushEvent& event : input.events()) {
         InputPoint point = ToCanvas(event, min);
         if (event.source == BrushSource::Touchpad) {
@@ -718,6 +738,20 @@ static void DrawShapeWindow(EditorUi& ui) {
     ImGui::End();
 }
 
+// Opens the absolute tracking app, which maps the trackpad onto the
+// screen for every app rather than onto this canvas
+static void DrawTrackingAppButton(TrackingAppLauncher& trackingApp) {
+    if (ImGui::Button("Absolute tracking")) {
+        trackingApp.Open();
+    }
+    ImGui::SetItemTooltip("Opens the absolute tracking app, which maps the "
+                          "trackpad onto the screen for every app");
+    if (!trackingApp.Message().empty()) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", trackingApp.Message().c_str());
+    }
+}
+
 void DrawEditorScreen(App& app) {
     EditorUi& ui = app.editorUi;
     const NoteSummary* note = app.library.FindNote(app.openNoteId);
@@ -749,6 +783,14 @@ void DrawEditorScreen(App& app) {
     ImGui::SameLine();
     DrawImportMenu(ui.importer, note->id, ui.canvasRect, ui.importPath,
                    sizeof(ui.importPath));
+    ImGui::SameLine();
+    DrawTrackingAppButton(app.trackingApp);
+    ImGui::SameLine();
+    if (ImGui::Button("Shortcuts")) {
+        ui.showShortcuts = !ui.showShortcuts;
+    }
+    ImGui::SetItemTooltip("The draw key, and the keys for the drawing mode "
+                          "and cue");
 
     DrawToolButtons(ui);
     DrawColorButtons(ui);
@@ -765,5 +807,7 @@ void DrawEditorScreen(App& app) {
     DrawCanvas(ui, canvas, note->id, app.input);
     if (!ui.exporter.IsCapturing()) {
         DrawShapeWindow(ui);
+        DrawTrackpadAreaWindow(ui, app.input);
+        DrawShortcutsWindow(ui.shortcuts, ui.drawKey, ui.showShortcuts);
     }
 }

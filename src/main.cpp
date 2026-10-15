@@ -28,7 +28,7 @@ static void OnDrop(GLFWwindow* window, int count, const char** paths) {
 
 #ifdef TRACK_WINDOWS
 #include "WindowsTrackpad/WindowsTouchpadBackend.h"
-#include "WindowsTrackpad/WindowsTouchpadReader.h"
+#include "abstrack/tracking/windows_touchpad/WindowsTouchpadReader.hpp"
 #include <commctrl.h>
 #include <windows.h>
 
@@ -38,7 +38,7 @@ static LRESULT CALLBACK TouchpadSubclass(HWND hwnd, UINT msg, WPARAM wParam,
 
     if (msg == WM_INPUT) {
 
-        ((WindowsTouchpadReader*)ref)->handleRaw((HRAWINPUT)lParam);
+        ((WindowsTouchpadReader*)ref)->HandleRawInput((HRAWINPUT)lParam);
     }
 
     return DefSubclassProc(hwnd, msg, wParam, lParam);
@@ -98,7 +98,7 @@ int main(int argc, char** argv) {
 #ifdef TRACK_WINDOWS
     WindowsTouchpadReader touchpadReader;
     HWND hwnd = glfwGetWin32Window(window);
-    touchpadReader.init(hwnd);
+    touchpadReader.Register(hwnd);
     SetWindowSubclass(hwnd, TouchpadSubclass, 1, (DWORD_PTR)&touchpadReader);
     app.input.addBackend(
         std::make_unique<WindowsTouchpadBackend>(touchpadReader));
@@ -106,7 +106,7 @@ int main(int argc, char** argv) {
 
 #ifdef TRACK_MACOS
     app.input.addBackend(
-        std::make_unique<MacTouchpadBackend>(app.editorUi.trackpad));
+        std::make_unique<MacTouchpadBackend>());
 #endif
 
 #ifdef TRACK_LINUX

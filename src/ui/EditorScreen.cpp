@@ -168,17 +168,18 @@ static void DrawColorButtons(EditorUi& ui) {
     DrawCueToggle(ui);
 }
 
-static void DrawStroke(ImDrawList* draw, ImVec2 origin, EditorUi& ui,  Vector2 canvasSize, const Stroke& stroke) {
+static void DrawStroke(ImDrawList* draw, ImVec2 origin, EditorUi& ui,
+                       Vector2 canvasSize, const Stroke& stroke) {
     const std::vector<InkPoint>& ink = stroke.ink;
     ToolStyle style = GetToolStyle(stroke.tool);
 
     auto at = [&](const InkPoint& p) {
         Vector2 local_point = ui.camera.WorldSpaceToLocal(Vector2(p.x, p.y));
-        local_point += Vector2(1,1);
+        local_point += Vector2(1, 1);
         local_point.x *= canvasSize.x / 2;
         local_point.y *= canvasSize.y / 2;
 
-        return ImVec2(local_point.x, local_point.y);
+        return ImVec2(local_point.x + origin.x, local_point.y + origin.y);
     };
 
     if (stroke.shape) {
@@ -336,7 +337,8 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, InputManager& input) {
         for (const Stroke& stroke : canvas.GetStrokes()) {
             if (GetToolStyle(stroke.tool).underInk == under) {
                 DrawStroke(draw, min, ui, dSize, stroke);
-                // ImDrawList* draw, ImVec2 origin, EditorUi& ui,  Vector2 canvasSize, const Stroke& stroke
+                // ImDrawList* draw, ImVec2 origin, EditorUi& ui,  Vector2
+                // canvasSize, const Stroke& stroke
             }
         }
     }

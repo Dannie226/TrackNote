@@ -1,9 +1,12 @@
 #include "./CanvasCue.hpp"
 
+#include <algorithm>
+
 // Absolute tracking moves the system pointer, so the mouse position is
 // also where the finger is on the trackpad
 void DrawCanvasCue(const EditorUi& ui, ImVec2 min, ImVec2 max) {
-    if (!ImGui::IsItemHovered() && !ImGui::IsItemActive()) {
+    // With the cue off the system cursor stays and nothing is drawn
+    if (!ui.showCue || (!ImGui::IsItemHovered() && !ImGui::IsItemActive())) {
         return;
     }
     ImGui::SetMouseCursor(ImGuiMouseCursor_None);
@@ -25,4 +28,21 @@ void DrawCanvasCue(const EditorUi& ui, ImVec2 min, ImVec2 max) {
         draw->AddCircle(at, 4.0f, outline);
     }
     draw->PopClipRect();
+}
+
+void DrawCueToggle(EditorUi& ui) {
+    if (!ImGui::GetIO().WantTextInput &&
+        ImGui::IsKeyPressed(ImGuiKey_Space, false)) {
+        ui.showCue = !ui.showCue;
+    }
+
+    const char* label = "Cue";
+    float width = ImGui::GetFrameHeight() +
+                  ImGui::GetStyle().ItemInnerSpacing.x +
+                  ImGui::CalcTextSize(label).x;
+    ImGui::SameLine();
+    float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
+    ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), right - width));
+    ImGui::Checkbox(label, &ui.showCue);
+    ImGui::SetItemTooltip("Show where the tool is before drawing (Space)");
 }

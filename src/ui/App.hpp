@@ -26,6 +26,7 @@ struct EditorUi {
     Tool tool = Tool::Pen;
     Color color = Color(0x1F2937);
     float width = 4.0f;
+    bool showCue = false;
     bool shapeTool = false;
     bool showShapes = false;
     ShapeParams shape = {ShapeKind::Rectangle, 200.0f, 200.0f};

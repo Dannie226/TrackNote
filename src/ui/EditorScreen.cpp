@@ -140,6 +140,7 @@ static void DrawColorButtons(EditorUi& ui) {
         ImGui::OpenPopup("color");
     }
     DrawColorPopup(ui);
+    DrawCueToggle(ui);
 }
 
 static void DrawStroke(ImDrawList* draw, ImVec2 origin, const Stroke& stroke) {

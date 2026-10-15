@@ -14,7 +14,8 @@ inline const Color kCueColor = Color(220, 38, 38);
 void DrawToolCursor(const EditorUi& ui, ImVec2 at, ImVec2 min, ImVec2 max);
 
 /*
- * The drawing mode and the Cue checkbox at the right end of the toolbar.
+ * The drawing mode, the trackpad area button, and the Cue checkbox at the
+ * right end of the toolbar.
  * Space and C also switch them, unless a text field is taking the keys.
  * Ending cue mode clears its strokes
  */

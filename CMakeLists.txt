@@ -18,6 +18,16 @@ add_executable(TrackNote
     src/ui/Sidebar.cpp
     src/ui/MarketplaceScreen.cpp
     src/ui/EditorScreen.cpp
+    src/ui/ExportMenu.cpp
+    src/ui/ImportMenu.cpp
+    src/ui/ImageTexture.cpp
+    src/ui/TrackpadAreaWindow.cpp
+    src/ui/Shortcuts.cpp
+
+    src/abstrack/Launcher.cpp
+    src/abstrack/ui/AreaEditor.cpp
+    src/abstrack/ui/HotkeyEditor.cpp
+    src/abstrack/ui/Hotkeys.cpp
 
     src/input/InputManager.cpp
     src/input/InputManager.h
@@ -30,15 +40,74 @@ add_executable(TrackNote
     src/math/Vector3.cpp
     
     src/Camera.cpp
+
+    src/ui/ScreenCapture.cpp
+
+    src/files/export/ExportController.cpp
+    src/files/export/ExportPath.cpp
+    src/files/export/PdfExport.cpp
+    src/files/export/SvgExport.cpp
+
+    src/files/import/FileImporter.cpp
+    src/files/import/ImportController.cpp
 )
 # MT's DrawingController isn't built into the app. Its Stroke and Color
 # share names with the app's, and two types with one name crash at runtime
 
 target_include_directories(TrackNote PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/glfw/deps
     $<TARGET_PROPERTY:glfw,INTERFACE_INCLUDE_DIRECTORIES>
     $<TARGET_PROPERTY:glad,INTERFACE_INCLUDE_DIRECTORIES>
     $<TARGET_PROPERTY:imgui,INTERFACE_INCLUDE_DIRECTORIES>
 )
+
+target_include_directories(TrackNote PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/nanosvg
+)
+
+target_include_directories(TrackNote PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/stb_image
+)
+
+
+# PDF import renders with PDFium (BSD-3-Clause / Apache-2.0). Download a build
+# from https://github.com/bblanchon/pdfium-binaries/releases (MIT packaging)
+# and unpack it to libraries/pdfium, or point PDFium_DIR at the folder that
+# holds PDFiumConfig.cmake. Without it, importing a PDF shows an error
+# message and everything else still works.
+if(WIN32)
+    set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-win-x64"
+        CACHE PATH "Folder with PDFiumConfig.cmake")
+elseif(APPLE)
+    set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-mac-univ"
+        CACHE PATH "Folder with PDFiumConfig.cmake")
+elseif(UNIX)
+    set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-linux-x64"
+        CACHE PATH "Folder with PDFiumConfig.cmake")
+endif()
+find_package(PDFium QUIET)
+if (TARGET pdfium)
+    message(STATUS "PDFium found: PDF import enabled")
+    target_compile_definitions(TrackNote PRIVATE FILEIMPORTER_WITH_PDF)
+    target_link_libraries(TrackNote PRIVATE pdfium)
+    # Find libpdfium.so next to the build, and copy the DLL on Windows
+    set_target_properties(TrackNote PROPERTIES BUILD_RPATH "${PDFium_DIR}/lib")
+    if (APPLE)
+        # The dylib calls itself ./libpdfium.dylib, which only loads when
+        # the app starts from the dylib's folder. Point it at the rpath
+        add_custom_command(TARGET TrackNote POST_BUILD
+            COMMAND install_name_tool -change ./libpdfium.dylib
+                    @rpath/libpdfium.dylib $<TARGET_FILE:TrackNote>
+            COMMAND codesign --force -s - $<TARGET_FILE:TrackNote>)
+    endif()
+    if (WIN32)
+        add_custom_command(TARGET TrackNote POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                    "${PDFium_LIBRARY}" $<TARGET_FILE_DIR:TrackNote>)
+    endif()
+else()
+    message(STATUS "PDFium not found: PDF import disabled")
+endif()
 
 target_link_libraries(TrackNote PRIVATE
         glfw
@@ -51,6 +120,80 @@ target_link_libraries(TrackNote PRIVATE
 # Fonts are read from the source tree, so the app runs from any folder
 target_compile_definitions(TrackNote PRIVATE
     TRACKNOTE_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+)
+
+# Absolute tracking app (src/abstrack): maps the trackpad onto the screen
+# for every app. Its own program, since it moves the system cursor and
+# Windows only gives one window per process the touchpad's raw input.
+# The editor's "Absolute tracking" button starts it from where it's built
+add_executable(AbsTrackGui
+    src/abstrack/main.cpp
+    src/abstrack/ui/Gui.cpp
+    src/abstrack/ui/AreaEditor.cpp
+    src/abstrack/ui/HotkeyEditor.cpp
+    src/abstrack/ui/Hotkeys.cpp
+    src/abstrack/ui/ScreenOutline.cpp
+    # TrackNote's look: fonts, colors and spacing
+    src/ui/Theme.cpp
+)
+target_include_directories(AbsTrackGui PRIVATE src)
+target_link_libraries(AbsTrackGui PRIVATE glfw imgui glad)
+target_compile_definitions(AbsTrackGui PRIVATE
+    TRACKNOTE_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+)
+# Its own folder, so its linux_poll helper doesn't replace TrackNote's
+set_target_properties(AbsTrackGui PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/abstrack")
+
+# One tracking backend per OS, the fake one anywhere else
+if(APPLE)
+    target_sources(AbsTrackGui PRIVATE src/abstrack/tracking/MacTrackingBackend.cpp)
+    target_compile_definitions(AbsTrackGui PRIVATE GL_SILENCE_DEPRECATION)
+    # MultitouchSupport is private, so it lives outside the default search path
+    target_link_options(AbsTrackGui PRIVATE
+        -F/System/Library/PrivateFrameworks
+        "SHELL:-framework MultitouchSupport"
+        "SHELL:-framework ApplicationServices"
+        "SHELL:-framework CoreFoundation")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_sources(AbsTrackGui PRIVATE src/abstrack/tracking/LinuxTrackingBackend.cpp)
+    find_package(Threads REQUIRED)
+    target_link_libraries(AbsTrackGui PRIVATE Threads::Threads)
+
+    # Helper that reads /dev/input for the app (see src/abstrack/tracking/README.md).
+    # It's built next to AbsTrackGui, which is where the app looks for it.
+    add_executable(abstrack_linux_poll
+        src/abstrack/tracking/linux_poll/poll.c
+        src/abstrack/tracking/linux_poll/device.c
+        src/abstrack/tracking/linux_poll/write.c)
+    set_target_properties(abstrack_linux_poll PROPERTIES
+        OUTPUT_NAME linux_poll
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/abstrack")
+    add_dependencies(AbsTrackGui abstrack_linux_poll)
+
+    # Run once, and again whenever the helper is rebuilt: cmake --build build --target linux_poll_permissions
+    add_custom_target(linux_poll_permissions
+        COMMAND sudo chown :input $<TARGET_FILE:abstrack_linux_poll>
+        COMMAND sudo chmod g+s $<TARGET_FILE:abstrack_linux_poll>
+        DEPENDS abstrack_linux_poll
+        COMMENT "Giving linux_poll read access to /dev/input (setgid input)")
+elseif(WIN32)
+    target_sources(AbsTrackGui PRIVATE
+        src/abstrack/tracking/WindowsTrackingBackend.cpp
+        src/abstrack/tracking/windows_touchpad/WindowsTouchpadReader.cpp)
+    # HidP_* functions for parsing the touchpad's reports
+    target_link_libraries(AbsTrackGui PRIVATE hid)
+else()
+    target_sources(AbsTrackGui PRIVATE src/abstrack/tracking/FakeTrackingBackend.cpp)
+endif()
+
+if(MSVC)
+    target_link_options(AbsTrackGui PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
+endif()
+
+add_dependencies(TrackNote AbsTrackGui)
+target_compile_definitions(TrackNote PRIVATE
+    TRACKNOTE_ABSTRACK_APP="$<TARGET_FILE:AbsTrackGui>"
 )
 
 # Plain C++ tool logic, kept out of the app target so tests
@@ -108,13 +251,16 @@ if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         target_compile_definitions(TrackNote PRIVATE TRACK_LINUX)
         add_subdirectory(src/LinuxDrawing/poll)
 elseif (CMAKE_SYSTEM_NAME STREQUAL Windows)
+        # Touchpad contacts are read with the tracking app's reader
         target_sources(TrackNote PRIVATE
-                src/WindowsTrackpad/WindowsTouchpadReader.cpp
-                src/WindowsTrackpad/WindowsTouchpadReader.h
+                src/abstrack/tracking/windows_touchpad/WindowsTouchpadReader.cpp
                 src/WindowsTrackpad/WindowsTouchpadBackend.h
         )
 
-        target_compile_definitions(TrackNote PRIVATE TRACK_WINDOWS)
+        # windows.h otherwise defines min and max as macros, which
+        # breaks std::min
+        target_compile_definitions(TrackNote PRIVATE TRACK_WINDOWS
+                NOMINMAX)
         target_link_libraries(TrackNote PRIVATE
                 hid
                 comctl32

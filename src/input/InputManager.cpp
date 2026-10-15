@@ -2,10 +2,30 @@
 // Created by mt917 on 10/3/2026.
 //
 #include "InputManager.h"
+#include "abstrack/tracking/Mapping.hpp"
 #include <iterator>
 
 void InputManager::addBackend(std::unique_ptr<InputBackend> backend) {
     backends_vec.push_back(std::move(backend));
+}
+
+TrackpadInfo InputManager::trackpad() const {
+    for (const auto& backend : backends_vec) {
+        TrackpadInfo info = backend->trackpadInfo();
+        if (info.found) {
+            return info;
+        }
+    }
+    return {};
+}
+
+bool InputManager::padFinger(float& x, float& y) const {
+    if (!padFingerDown) {
+        return false;
+    }
+    x = padFingerX;
+    y = padFingerY;
+    return true;
 }
 
 void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
@@ -15,6 +35,39 @@ void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
     std::vector<BrushDetails> raw;
     for (auto& backend : backends_vec) {
         backend->poll(ctx, raw);
+    }
+
+    // Touchpad contacts come in as fractions of the pad. In absolute mode
+    // the trackpad area maps onto the canvas, otherwise they don't draw
+    TrackingSettings mapping;
+    mapping.screenArea = {ctx.canvasWidth / 2, ctx.canvasHeight / 2,
+                          ctx.canvasWidth, ctx.canvasHeight};
+    mapping.trackpadArea = ctx.trackpadArea;
+    mapping.rotation = ctx.trackpadRotation;
+    TrackpadInfo pad = trackpad();
+    float padWidth = pad.widthMm > 0 ? pad.widthMm : 1.0f;
+    float padHeight = pad.heightMm > 0 ? pad.heightMm : 1.0f;
+
+    padFingerDown = false;
+    for (auto it = raw.begin(); it != raw.end();) {
+        if (it->source != BrushSource::Touchpad) {
+            ++it;
+            continue;
+        }
+        if (!padFingerDown) {
+            padFingerDown = true;
+            padFingerX = it->x;
+            padFingerY = it->y;
+        }
+        if (!ctx.touchpadDraws) {
+            it = raw.erase(it);
+            continue;
+        }
+        ScreenPoint p = MapFingerToScreen(mapping, it->x, it->y, padWidth,
+                                          padHeight);
+        it->x = p.x;
+        it->y = p.y;
+        ++it;
     }
 
     // Ignore mouse presses that began on an ImGui widget, until released

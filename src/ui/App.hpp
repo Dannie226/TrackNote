@@ -1,9 +1,13 @@
 #pragma once
 
+#include "abstrack/Launcher.hpp"
 #include "editor/Canvas.hpp"
+#include "files/export/ExportController.hpp"
+#include "files/import/ImportController.hpp"
 #include "input/InputManager.h"
 #include "library/Library.hpp"
 #include "tools/ColorOptions.hpp"
+#include "ui/Shortcuts.hpp"
 #include "ui/Theme.hpp"
 
 #include <cstdint>
@@ -31,14 +35,33 @@ struct EditorUi {
     float width = 4.0f;
     bool showCue = false;  // cue mode: practice in red, nothing is kept
     bool trackpad = false; // absolute drawing mode: the pad maps to the canvas
+    // Part of the pad that maps onto the canvas in absolute mode, as
+    // fractions of the pad. Set in the trackpad area window
+    Area trackpadArea = {0.5f, 0.5f, 1.0f, 1.0f};
+    float trackpadRotation = 0.0f;
+    bool trackpadAreaLocked = false; // keeps the canvas's aspect ratio
+    bool showTrackpadArea = false;
+    abstrack::HotkeyEditor shortcuts = MakeShortcuts();
+    bool showShortcuts = false;
+    DrawKeyMode drawKey = DrawKeyMode::Off;
+    bool drawKeyOn = false; // toggle mode: drawing until the next press
     bool shapeTool = false;
+    bool selectTool = false; // moves imported images instead of drawing
     bool showShapes = false;
     ShapeParams shape = {ShapeKind::Rectangle, 200.0f, 200.0f};
+    bool shapeColor = false;   // off draws the border in the ink color
+    bool placingShape = false; // the shape follows the mouse until a click
     RecentColors recentColors;
     std::map<std::string, Canvas> canvases; // by note id, kept until exit
     Camera camera = Camera(Vector2(), Vector2(1.0, 1.0));
     Canvas cueCanvas; // cue mode strokes, cleared when cue mode ends
     std::optional<InputPoint> lastTouch; // canvas coordinates
+
+    ScreenRect canvasRect; // where the canvas was drawn this frame
+    ExportController exporter;
+    char exportPath[512] = "";
+    ImportController importer;
+    char importPath[512] = "";
 };
 
 // Plugins are a backlog story, so installs only last until exit
@@ -70,6 +93,9 @@ struct App {
 
     // Mouse and trackpad strokes, from every backend main adds
     InputManager input;
+
+    // The absolute tracking app, opened from the editor
+    TrackingAppLauncher trackingApp;
 
     int64_t now = 0; // unix seconds, refreshed every frame
 

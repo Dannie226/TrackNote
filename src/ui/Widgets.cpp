@@ -69,9 +69,11 @@ bool IconButton(const char* id, ImFont* font, const char* icon, ImVec2 size,
     return clicked;
 }
 
-bool Chip(const char* id, ImFont* font, const char* label, bool selected) {
+bool Chip(const char* id, ImFont* font, const char* label, bool selected,
+          bool star) {
     ImVec2 text = Measure(font, label);
-    ImVec2 size(text.x + 20, 26);
+    float iconWidth = star ? 16 : 0;
+    ImVec2 size(text.x + 20 + iconWidth, 26);
     ImVec2 pos = ImGui::GetCursorScreenPos();
     bool clicked = ImGui::InvisibleButton(id, size);
     bool hovered = ImGui::IsItemHovered();
@@ -84,7 +86,12 @@ bool Chip(const char* id, ImFont* font, const char* label, bool selected) {
     draw->AddRectFilled(pos, end, background, 6);
     draw->AddRect(pos, end, selected ? Palette::Accent : Palette::ChipBorder, 6,
                   0, selected ? 1.5f : 1.0f);
-    DrawText(draw, font, ImVec2(pos.x + 10, pos.y + (size.y - text.y) / 2),
+    if (star) {
+        Star(draw, ImVec2(pos.x + 16, pos.y + size.y / 2), 5.5f, true,
+             Palette::BarBg);
+    }
+    DrawText(draw, font,
+             ImVec2(pos.x + 10 + iconWidth, pos.y + (size.y - text.y) / 2),
              selected ? Palette::Accent : Palette::Text, label);
     return clicked;
 }

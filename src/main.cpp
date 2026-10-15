@@ -13,12 +13,22 @@
 
 #include "input/GlfwMouseBackend.h"
 #include "ui/App.hpp"
+#include "ui/ScreenCapture.hpp"
+
+// Files dropped on the window are placed in the open note on the next frame
+static void OnDrop(GLFWwindow* window, int count, const char** paths) {
+    App* app = static_cast<App*>(glfwGetWindowUserPointer(window));
+    if (app == nullptr || app->screen != Screen::Editor) {
+        return;
+    }
+    app->editorUi.importer.QueueDrop(std::vector<std::string>(paths, paths + count));
+}
 
 #include <memory>
 
 #ifdef TRACK_WINDOWS
 #include "WindowsTrackpad/WindowsTouchpadBackend.h"
-#include "WindowsTrackpad/WindowsTouchpadReader.h"
+#include "abstrack/tracking/windows_touchpad/WindowsTouchpadReader.hpp"
 #include <commctrl.h>
 #include <windows.h>
 
@@ -28,7 +38,7 @@ static LRESULT CALLBACK TouchpadSubclass(HWND hwnd, UINT msg, WPARAM wParam,
 
     if (msg == WM_INPUT) {
 
-        ((WindowsTouchpadReader*)ref)->handleRaw((HRAWINPUT)lParam);
+        ((WindowsTouchpadReader*)ref)->HandleRawInput((HRAWINPUT)lParam);
     }
 
     return DefSubclassProc(hwnd, msg, wParam, lParam);
@@ -88,7 +98,7 @@ int main(int argc, char** argv) {
 #ifdef TRACK_WINDOWS
     WindowsTouchpadReader touchpadReader;
     HWND hwnd = glfwGetWin32Window(window);
-    touchpadReader.init(hwnd);
+    touchpadReader.Register(hwnd);
     SetWindowSubclass(hwnd, TouchpadSubclass, 1, (DWORD_PTR)&touchpadReader);
     app.input.addBackend(
         std::make_unique<WindowsTouchpadBackend>(touchpadReader));
@@ -96,13 +106,16 @@ int main(int argc, char** argv) {
 
 #ifdef TRACK_MACOS
     app.input.addBackend(
-        std::make_unique<MacTouchpadBackend>(app.editorUi.trackpad));
+        std::make_unique<MacTouchpadBackend>());
 #endif
 
 #ifdef TRACK_LINUX
     app.input.addBackend(std::make_unique<LinuxDrawingBackend>());
 
 #endif
+
+    glfwSetWindowUserPointer(window, &app);
+    glfwSetDropCallback(window, OnDrop);
 
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
@@ -122,6 +135,14 @@ int main(int argc, char** argv) {
         glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+
+        // A PNG asked for in the last frame is read back here, after
+        // rendering and before the buffers are swapped
+        app.editorUi.exporter.FinishFrame(
+            app.editorUi.canvasRect,
+            [&](const ScreenRect& area, const std::string& path) {
+                return SaveScreenPng(window, area, path);
+            });
 
         glfwSwapBuffers(window);
     }

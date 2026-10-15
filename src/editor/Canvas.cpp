@@ -63,7 +63,7 @@ void Canvas::AddPoint(InputPoint point, Camera& cam, Vector2 canvasSize) {
 void Canvas::EndStroke() { drawing = false; }
 constexpr float kMinShapeSize = 3.0f;
 
-static Stroke MakeShapeStroke(const ShapeParams& params) {
+Stroke MakeShapeStroke(const ShapeParams& params) {
     Stroke stroke{Tool::Pen,
                   params.borderColor,
                   params.borderWidth,

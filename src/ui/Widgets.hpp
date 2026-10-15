@@ -31,7 +31,8 @@ bool IconButton(const char* id, ImFont* font, const char* icon, ImVec2 size,
                 ImU32 color = Palette::Text);
 
 // Rounded filter pill. Selected chips get the accent outline
-bool Chip(const char* id, ImFont* font, const char* label, bool selected);
+bool Chip(const char* id, ImFont* font, const char* label, bool selected,
+          bool star = false);
 
 // Icon and label button, filled with the accent when primary
 bool Button(const char* id, const Fonts& fonts, const char* icon,

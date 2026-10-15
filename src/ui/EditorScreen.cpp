@@ -4,6 +4,7 @@
 #include "imgui.h"
 
 #include <algorithm>
+#include <cmath>
 
 static ImU32 ToImColor(Color color, uint8_t alpha) {
     return IM_COL32(color.r, color.g, color.b, alpha);
@@ -172,15 +173,29 @@ static void DrawStroke(ImDrawList* draw, ImVec2 origin, const Stroke& stroke) {
         draw->AddCircleFilled(at(ink[0]), ink[0].width / 2,
                               ToImColor(stroke.color, ink[0].alpha));
     } else if (style.speedWidth || style.taper) {
-        // Width changes per point, so each segment is its own quad with
-        // round joints. The brush is opaque, so overlaps don't show
+        // Each point gets its own edge points, and neighboring quads share
+        // them, so width changes leave a smooth edge instead of steps.
+        // Circles round the joints. The brush is opaque, so overlaps
+        // don't show
+        ImU32 color = ToImColor(stroke.color, ink[0].alpha);
+        std::vector<ImVec2> left, right;
         for (size_t i = 0; i < ink.size(); i++) {
-            ImU32 color = ToImColor(stroke.color, ink[i].alpha);
-            draw->AddCircleFilled(at(ink[i]), ink[i].width / 2, color);
-            if (i + 1 < ink.size()) {
-                draw->AddLine(at(ink[i]), at(ink[i + 1]), color,
-                              (ink[i].width + ink[i + 1].width) / 2);
-            }
+            const InkPoint& prev = ink[i > 0 ? i - 1 : i];
+            const InkPoint& next = ink[i + 1 < ink.size() ? i + 1 : i];
+            float dx = next.x - prev.x;
+            float dy = next.y - prev.y;
+            float length = std::max(std::hypot(dx, dy), 0.001f);
+            float half = ink[i].width / 2;
+            ImVec2 p = at(ink[i]);
+            left.push_back(ImVec2(p.x - dy / length * half,
+                                  p.y + dx / length * half));
+            right.push_back(ImVec2(p.x + dy / length * half,
+                                   p.y - dx / length * half));
+            draw->AddCircleFilled(p, half, color);
+        }
+        for (size_t i = 0; i + 1 < ink.size(); i++) {
+            draw->AddQuadFilled(left[i], left[i + 1], right[i + 1], right[i],
+                                color);
         }
     } else if (style.grain) {
         // A light continuous base keeps the tone even along the stroke,

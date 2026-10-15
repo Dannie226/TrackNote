@@ -72,7 +72,7 @@ if(WIN32)
     set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-win-x64"
         CACHE PATH "Folder with PDFiumConfig.cmake")
 elseif(APPLE)
-    set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-mac-x64"
+    set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-mac-univ"
         CACHE PATH "Folder with PDFiumConfig.cmake")
 elseif(UNIX)
     set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-linux-x64"

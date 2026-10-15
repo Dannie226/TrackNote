@@ -12,7 +12,7 @@
  * asked for, whether this frame is being captured, and what to tell
  * the person afterwards.
  *
- * A PDF is built from the strokes straight away. A PNG is read back
+ * A PDF or SVG is built from the strokes straight away. A PNG is read back
  * from the screen, so it takes three steps across two frames:
  *
  *   RequestPng()   from the menu, in frame N
@@ -33,6 +33,14 @@ class ExportController {
      * false if it couldn't be saved. Either way the message is set
      */
     bool SavePdf(const std::vector<Stroke>& strokes, const ScreenRect& canvas,
+                 const std::string& path);
+
+    /*
+     * Writes the strokes as a vector SVG the size of the canvas.
+     * Returns false if it couldn't be saved. Either way the message
+     * is set
+     */
+    bool SaveSvg(const std::vector<Stroke>& strokes, const ScreenRect& canvas,
                  const std::string& path);
 
     // A second request before the capture replaces the first

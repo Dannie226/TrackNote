@@ -16,6 +16,9 @@ void DrawExportMenu(ExportController& exporter, const std::string& title,
         if (ImGui::MenuItem("PDF (vector)")) {
             exporter.SavePdf(strokes, canvas, UniquePath(folder, name, ".pdf"));
         }
+        if (ImGui::MenuItem("SVG (vector)")) {
+            exporter.SaveSvg(strokes, canvas, UniquePath(folder, name, ".svg"));
+        }
         if (ImGui::MenuItem("PNG (image)")) {
             exporter.RequestPng(UniquePath(folder, name, ".png"));
         }

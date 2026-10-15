@@ -6,7 +6,7 @@
 #include <vector>
 
 /*
- * The Export button, its PDF and PNG choices, and the result of the
+ * The Export button, its PDF, SVG and PNG choices, and the result of the
  * last export. Files are named after the title and saved in the
  * folder, which may be empty for the current one. Takes no app state
  * so any screen with a canvas can use it

@@ -6,6 +6,17 @@
 #include "GestureMatcher.hpp"
 #include <vector>
 
+
+/*
+ *
+ *
+ * Call 
+ * ViewDelta d = bridge.update(glfwGetTime(), touchpadReader.getContacts(),
+ *                           touchpadReader.aspectRatio(), width, height);
+ * Each frame to get the deltas since the last frame
+ */
+
+
 /*
  * What the two finger gesture changed this frame, in window pixels.
  * Nothing is applied here, the caller decides what to do with it:

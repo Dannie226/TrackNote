@@ -72,7 +72,7 @@ if(WIN32)
     set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-win-x64"
         CACHE PATH "Folder with PDFiumConfig.cmake")
 elseif(APPLE)
-    set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-mac-x64"
+    set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-mac-univ"
         CACHE PATH "Folder with PDFiumConfig.cmake")
 elseif(UNIX)
     set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-linux-x64"
@@ -85,6 +85,14 @@ if (TARGET pdfium)
     target_link_libraries(TrackNote PRIVATE pdfium)
     # Find libpdfium.so next to the build, and copy the DLL on Windows
     set_target_properties(TrackNote PROPERTIES BUILD_RPATH "${PDFium_DIR}/lib")
+    if (APPLE)
+        # The dylib calls itself ./libpdfium.dylib, which only loads when
+        # the app starts from the dylib's folder. Point it at the rpath
+        add_custom_command(TARGET TrackNote POST_BUILD
+            COMMAND install_name_tool -change ./libpdfium.dylib
+                    @rpath/libpdfium.dylib $<TARGET_FILE:TrackNote>
+            COMMAND codesign --force -s - $<TARGET_FILE:TrackNote>)
+    endif()
     if (WIN32)
         add_custom_command(TARGET TrackNote POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different

@@ -60,7 +60,27 @@ void Canvas::AddPoint(InputPoint point, Camera& cam, Vector2 canvasSize) {
     Reshape(stroke);
 }
 
-void Canvas::EndStroke() { drawing = false; }
+void Canvas::EndStroke() {
+    drawing = false;
+
+    uint64_t strokeId = tree.GetItemID();
+
+    std::vector<Vector2> points;
+
+    const Stroke& stroke = strokes.back();
+
+    for (InputPoint p : stroke.input) {
+        points.emplace_back(p.x, p.y);
+    }
+
+    StrokeData d;
+    d.strokeType = stroke.tool;
+    d.strokeWidth = stroke.width;
+    d.strokeColor = stroke.color;
+    d.points = std::move(points);
+
+    Action a(strokeId, std::move(d), 0, 0);
+}
 constexpr float kMinShapeSize = 3.0f;
 
 Stroke MakeShapeStroke(const ShapeParams& params) {

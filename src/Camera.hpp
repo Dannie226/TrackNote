@@ -9,6 +9,9 @@ public:
     Vector2 GetSize() const;
     void SetSize(Vector2 pos);
 
+    double GetRotation() const;
+    void SetRotation(double rotation);
+
     Vector2 GetPosition() const;
     void SetPosition(Vector2 pos);
     void MoveCamera(Vector2 offset);
@@ -39,4 +42,5 @@ public:
 private:
     Vector2 position;
     Vector2 size;
+    double rotation;
 };

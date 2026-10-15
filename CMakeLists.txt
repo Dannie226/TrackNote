@@ -62,13 +62,22 @@ target_include_directories(TrackNote PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/libraries/stb_image
 )
 
+
 # PDF import renders with PDFium (BSD-3-Clause / Apache-2.0). Download a build
 # from https://github.com/bblanchon/pdfium-binaries/releases (MIT packaging)
 # and unpack it to libraries/pdfium, or point PDFium_DIR at the folder that
 # holds PDFiumConfig.cmake. Without it, importing a PDF shows an error
 # message and everything else still works.
-set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-linux-x64" CACHE PATH
-    "Folder with PDFiumConfig.cmake")
+if(WIN32)
+    set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-windows-x64"
+        CACHE PATH "Folder with PDFiumConfig.cmake")
+elseif(APPLE)
+    set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-macos-x64"
+        CACHE PATH "Folder with PDFiumConfig.cmake")
+elseif(UNIX)
+    set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-linux-x64"
+        CACHE PATH "Folder with PDFiumConfig.cmake")
+endif()
 find_package(PDFium QUIET)
 if (TARGET pdfium)
     message(STATUS "PDFium found: PDF import enabled")

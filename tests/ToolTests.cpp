@@ -112,6 +112,28 @@ static void TestEraserRemovesTouchedStrokes() {
     CHECK(canvas.EraseAt({203, 200}, 2.0f) == 1);
 }
 
+static void TestArrowPointsItsWay() {
+    ShapeParams arrow;
+    arrow.kind = ShapeKind::Arrow;
+    arrow.width = 100.0f;
+    arrow.height = 40.0f;
+
+    // The tip touches the middle of the side it points to
+    arrow.direction = ArrowDirection::Right;
+    std::vector<InputPoint> right = ShapeOutline(arrow);
+    CHECK(right[3].x == 50.0f && right[3].y == 0.0f);
+
+    arrow.direction = ArrowDirection::Up;
+    std::vector<InputPoint> up = ShapeOutline(arrow);
+    CHECK(up[3].x == 0.0f && up[3].y == -20.0f);
+
+    arrow.direction = ArrowDirection::Left;
+    CHECK(ShapeOutline(arrow)[3].x == -50.0f);
+
+    arrow.direction = ArrowDirection::Down;
+    CHECK(ShapeOutline(arrow)[3].y == 20.0f);
+}
+
 int main() {
     TestSameInputDiffersPerTool();
     TestPenIsSteady();
@@ -121,5 +143,6 @@ int main() {
     TestPencilGrainIsStable();
     TestCanvasDrawsStrokes();
     TestEraserRemovesTouchedStrokes();
+    TestArrowPointsItsWay();
     return CheckResult("ToolTests");
 }

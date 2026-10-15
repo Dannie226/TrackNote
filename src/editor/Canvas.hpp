@@ -16,6 +16,12 @@ struct Stroke {
 };
 
 /*
+ * The stroke a shape is stored as. Also used to preview a shape
+ * before it is placed
+ */
+Stroke MakeShapeStroke(const ShapeParams& params);
+
+/*
  * The strokes of an open note, in canvas coordinates.
  * Input can come from the mouse or the trackpad mapping
  */

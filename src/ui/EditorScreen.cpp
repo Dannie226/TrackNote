@@ -3,6 +3,7 @@
 #include "imgui.h"
 
 #include <algorithm>
+#include <cmath>
 
 static ImU32 ToImColor(Color color, uint8_t alpha) {
     return IM_COL32(color.r, color.g, color.b, alpha);
@@ -29,6 +30,7 @@ static void DrawToolButtons(EditorUi& ui) {
         if (ToolButton(ToolName(tool), !ui.shapeTool && ui.tool == tool)) {
             ui.tool = tool;
             ui.shapeTool = false;
+            ui.placingShape = false;
         }
     }
     if (ToolButton("Shapes", ui.shapeTool)) {
@@ -205,6 +207,16 @@ static void DrawStroke(ImDrawList* draw, ImVec2 origin, const Stroke& stroke) {
     }
 }
 
+// The shape as it will be drawn. Without its own color the border
+// uses the ink color
+static ShapeParams ActiveShape(const EditorUi& ui) {
+    ShapeParams shape = ui.shape;
+    if (!ui.shapeColor) {
+        shape.borderColor = ui.color;
+    }
+    return shape;
+}
+
 // Mouse input for now. The trackpad mapping can call the same Canvas
 // functions with mapped points
 static void DrawCanvas(EditorUi& ui, Canvas& canvas) {
@@ -217,10 +229,23 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas) {
     InputPoint point{mouse.x - min.x, mouse.y - min.y};
     float eraserRadius = ui.width * 2;
 
-    if (ImGui::IsItemActive()) {
+    ShapeParams placed = ActiveShape(ui);
+    placed.x = point.x;
+    placed.y = point.y;
+
+    if (ui.placingShape) {
+        // Placed on release so the same click doesn't start a stroke
+        if (ImGui::IsItemDeactivated() && ImGui::IsMouseHoveringRect(min, max)) {
+            canvas.AddShape(placed);
+            ui.placingShape = false;
+        } else if (ImGui::IsKeyPressed(ImGuiKey_Escape) ||
+                   ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+            ui.placingShape = false;
+        }
+    } else if (ImGui::IsItemActive()) {
         if (ui.shapeTool) {
             if (!canvas.IsShaping()) {
-                canvas.BeginShape(ui.shape, point);
+                canvas.BeginShape(ActiveShape(ui), point);
             } else {
                 canvas.DragShape(point);
             }
@@ -251,14 +276,133 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas) {
         }
     }
 
-    if (!ui.shapeTool && ui.tool == Tool::Eraser && ImGui::IsItemHovered()) {
+    bool hovered =
+        ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+    if (ui.placingShape && hovered) {
+        // Faded so it reads as a preview
+        placed.borderColor =
+            WithOpacity(placed.borderColor, GetOpacity(placed.borderColor) / 2);
+        placed.fillColor =
+            WithOpacity(placed.fillColor, GetOpacity(placed.fillColor) / 2);
+        DrawStroke(draw, min, MakeShapeStroke(placed));
+    } else if (!ui.shapeTool && ui.tool == Tool::Eraser && hovered) {
         draw->AddCircle(mouse, eraserRadius, IM_COL32(120, 120, 120, 255));
     }
     draw->PopClipRect();
 }
 
+// Button background for the last item, highlighted while on
+static void DrawButtonBackground(bool on) {
+    ImGuiCol background = on || ImGui::IsItemActive() ? ImGuiCol_ButtonActive
+                          : ImGui::IsItemHovered()    ? ImGuiCol_ButtonHovered
+                                                      : ImGuiCol_Button;
+    ImGui::GetWindowDrawList()->AddRectFilled(
+        ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
+        ImGui::GetColorU32(background), ImGui::GetStyle().FrameRounding);
+}
+
+// Square button with an icon drawn in it, highlighted while on
+static bool IconButton(const char* id, bool on,
+                       void (*drawIcon)(ImDrawList*, ImVec2, float, ImU32)) {
+    float size = ImGui::GetFrameHeight();
+    bool clicked = ImGui::InvisibleButton(id, ImVec2(size, size));
+    DrawButtonBackground(on);
+    drawIcon(ImGui::GetWindowDrawList(), ImGui::GetItemRectMin(), size,
+             ImGui::GetColorU32(ImGuiCol_Text));
+    return clicked;
+}
+
+// Icons are drawn in a size by size box, with points given as parts of it
+static void DrawPenIcon(ImDrawList* draw, ImVec2 min, float size,
+                        ImU32 color) {
+    auto at = [&](float x, float y) {
+        return ImVec2(min.x + x * size, min.y + y * size);
+    };
+    draw->AddQuadFilled(at(0.68f, 0.18f), at(0.82f, 0.32f), at(0.42f, 0.72f),
+                        at(0.28f, 0.58f), color);
+    draw->AddTriangleFilled(at(0.28f, 0.58f), at(0.42f, 0.72f),
+                            at(0.2f, 0.8f), color);
+}
+
+static void DrawBucketIcon(ImDrawList* draw, ImVec2 min, float size,
+                           ImU32 color) {
+    auto at = [&](float x, float y) {
+        return ImVec2(min.x + x * size, min.y + y * size);
+    };
+    draw->AddQuadFilled(at(0.22f, 0.42f), at(0.7f, 0.42f), at(0.63f, 0.84f),
+                        at(0.29f, 0.84f), color);
+    draw->AddBezierQuadratic(at(0.24f, 0.42f), at(0.46f, 0.02f),
+                             at(0.68f, 0.42f), color, 1.5f);
+    // Paint drop
+    draw->AddTriangleFilled(at(0.84f, 0.56f), at(0.9f, 0.72f),
+                            at(0.78f, 0.72f), color);
+    draw->AddCircleFilled(at(0.84f, 0.74f), 0.065f * size, color);
+}
+
+// Thin, medium, and thick presets drawn at their real width, then a
+// slider for any width. Widths are shown in screen pixels, which are
+// smaller than canvas units on high DPI screens
+static void DrawThickness(ShapeParams& shape) {
+    static const float kPresets[] = {2.0f, 6.0f, 12.0f};
+    float scale = ImGui::GetIO().DisplayFramebufferScale.x;
+    float size = ImGui::GetFrameHeight();
+
+    // No border is only allowed with a fill or the shape is invisible
+    float minBorder = shape.filled ? 0.0f : 1.0f;
+    shape.borderWidth = std::max(shape.borderWidth, minBorder);
+    float pixels = shape.borderWidth * scale;
+
+    for (int i = 0; i < IM_ARRAYSIZE(kPresets); i++) {
+        ImGui::PushID(i);
+        bool on = std::abs(pixels - kPresets[i]) < 0.5f;
+        if (ImGui::InvisibleButton("##thickness", ImVec2(size * 2, size))) {
+            shape.borderWidth = std::max(kPresets[i] / scale, minBorder);
+        }
+        ImGui::SetItemTooltip("%.0f px", kPresets[i]);
+        DrawButtonBackground(on);
+        ImVec2 min = ImGui::GetItemRectMin();
+        ImVec2 max = ImGui::GetItemRectMax();
+        float y = (min.y + max.y) / 2;
+        ImGui::GetWindowDrawList()->AddLine(
+            ImVec2(min.x + size * 0.3f, y), ImVec2(max.x - size * 0.3f, y),
+            ImGui::GetColorU32(ImGuiCol_Text), kPresets[i] / scale);
+        ImGui::PopID();
+        ImGui::SameLine();
+    }
+    ImGui::NewLine();
+
+    if (ImGui::SliderFloat("Thickness", &pixels, minBorder * scale,
+                           30.0f * scale, "%.0f px")) {
+        shape.borderWidth = pixels / scale;
+    }
+}
+
+// Up, down, left, and right buttons with the chosen one highlighted
+static void DrawArrowDirections(ArrowDirection& direction) {
+    static const ImGuiDir kDirs[] = {ImGuiDir_Up, ImGuiDir_Down, ImGuiDir_Left,
+                                     ImGuiDir_Right};
+    for (int i = 0; i < IM_ARRAYSIZE(kDirs); i++) {
+        ArrowDirection option = static_cast<ArrowDirection>(i);
+        bool active = direction == option;
+        ImGui::PushID(i);
+        if (active) {
+            ImGui::PushStyleColor(ImGuiCol_Button,
+                                  ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+        }
+        if (ImGui::ArrowButton("##direction", kDirs[i])) {
+            direction = option;
+        }
+        if (active) {
+            ImGui::PopStyleColor();
+        }
+        ImGui::PopID();
+        ImGui::SameLine();
+    }
+    ImGui::TextUnformatted("Direction");
+}
+
 // currently barebones ui, param shapes still works but needs the move/resizing feature to be useful
-static void DrawShapeWindow(EditorUi& ui, Canvas& canvas) {
+static void DrawShapeWindow(EditorUi& ui) {
     if (!ui.showShapes) {
         return;
     }
@@ -279,8 +423,6 @@ static void DrawShapeWindow(EditorUi& ui, Canvas& canvas) {
     shape.kind = static_cast<ShapeKind>(kind);
 
     ImGui::Separator();
-    ImGui::DragFloat("X", &shape.x, 1.0f);
-    ImGui::DragFloat("Y", &shape.y, 1.0f);
     if (LocksAspect(shape.kind)) {
         ImGui::DragFloat("Size", &shape.width, 1.0f, 1.0f, 5000.0f);
     } else {
@@ -294,24 +436,44 @@ static void DrawShapeWindow(EditorUi& ui, Canvas& canvas) {
     } else if (shape.kind == ShapeKind::Star) {
         ImGui::SliderInt("Points", &shape.points, 3, 12);
         ImGui::SliderFloat("Inner", &shape.innerRatio, 0.1f, 0.95f, "%.2f");
+    } else if (shape.kind == ShapeKind::Arrow) {
+        DrawArrowDirections(shape.direction);
     }
 
     ImGui::Separator();
-    EditColor("Border", shape.borderColor);
-    // No border is only allowed with a fill or the shape is invisible
-    float minBorder = shape.filled ? 0.0f : 1.0f;
-    shape.borderWidth = std::max(shape.borderWidth, minBorder);
-    ImGui::SliderFloat("Thickness", &shape.borderWidth, minBorder, 30.0f,
-                       "%.0f px");
-    ImGui::Checkbox("Fill", &shape.filled);
+    if (IconButton("##shapeColor", ui.shapeColor, DrawPenIcon)) {
+        ui.shapeColor = !ui.shapeColor;
+    }
+    ImGui::SetItemTooltip(ui.shapeColor ? "Using a shape color"
+                                        : "Using the ink color");
+    ImGui::SameLine();
+    if (ui.shapeColor) {
+        EditColor("Border", shape.borderColor);
+    } else {
+        Swatch("Ink color", ui.color, false);
+        ImGui::SameLine();
+        ImGui::TextDisabled("Border uses the ink color");
+    }
+    DrawThickness(shape);
+    if (IconButton("##fill", shape.filled, DrawBucketIcon)) {
+        shape.filled = !shape.filled;
+    }
+    ImGui::SetItemTooltip(shape.filled ? "Fill on" : "Fill off");
+    ImGui::SameLine();
     if (shape.filled) {
-        EditColor("Fill color", shape.fillColor);
+        EditColor("Fill", shape.fillColor);
+    } else {
+        ImGui::TextDisabled("No fill");
     }
 
-    if (ImGui::Button("Add shape")) {
-        canvas.AddShape(shape);
+    ImGui::Separator();
+    // Clicking again while placing cancels
+    if (ImGui::Button(ui.placingShape ? "Cancel###place" : "Place shape###place")) {
+        ui.placingShape = !ui.placingShape;
     }
-    ImGui::TextDisabled("Or drag on the canvas with Shapes on");
+    ImGui::TextDisabled(ui.placingShape
+                            ? "Click the canvas to place it, Esc to cancel"
+                            : "Or drag on the canvas with Shapes on");
     ImGui::End();
 }
 
@@ -333,5 +495,5 @@ void DrawEditorScreen(App& app) {
     // in the note file
     Canvas& canvas = ui.canvases[note->id];
     DrawCanvas(ui, canvas);
-    DrawShapeWindow(ui, canvas);
+    DrawShapeWindow(ui);
 }

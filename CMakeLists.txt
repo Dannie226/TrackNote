@@ -21,10 +21,10 @@ add_executable(TrackNote
 
         src/input/InputManager.cpp
         src/input/InputManager.h
-        src/drawing/DrawingController.cpp
-        src/drawing/DrawingController.h
         src/input/GlfwMouseBackend.h
 )
+# MT's DrawingController isn't built into the app. Its Stroke and Color
+# share names with the app's, and two types with one name crash at runtime
 
 target_include_directories(TrackNote PRIVATE
     $<TARGET_PROPERTY:glfw,INTERFACE_INCLUDE_DIRECTORIES>

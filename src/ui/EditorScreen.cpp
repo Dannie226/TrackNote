@@ -476,7 +476,8 @@ void DrawEditorScreen(App& app) {
     Canvas& canvas = ui.canvases[note->id];
     ImGui::SameLine();
     DrawExportMenu(ui.exporter, note->title, app.libraryUi.notesFolder,
-                   canvas.GetStrokes(), ui.canvasRect);
+                   canvas.GetStrokes(), ui.canvasRect, ui.exportPath,
+                   sizeof(ui.exportPath));
 
     // The canvas is drawn at framebuffer resolution, so PDFs and SVGs are
     // rendered at that scale to stay sharp

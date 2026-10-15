@@ -39,6 +39,7 @@ struct EditorUi {
 
     ScreenRect canvasRect; // where the canvas was drawn this frame
     ExportController exporter;
+    char exportPath[512] = "";
     ImportController importer;
     char importPath[512] = "";
 };

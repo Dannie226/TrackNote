@@ -58,8 +58,10 @@ struct GroupData {
 
 struct Action {
     Action() : itemId(0), data(std::monostate{}) {}
-    Action(uint64_t itemId, ActionData data)
-        : itemId(itemId), data(std::move(data)) {}
+    Action(uint64_t itemId, ActionData data, uint32_t pageNumber,
+           uint32_t layerNumber)
+        : itemId(itemId), data(std::move(data)), pageNumber(pageNumber),
+          layerNumber(layerNumber) {}
     Action(const Action& other) = delete;
     Action(Action&& other) = default;
 
@@ -67,5 +69,7 @@ struct Action {
     Action& operator=(Action&& other) = default;
 
     uint64_t itemId;
+    uint32_t pageNumber;
+    uint32_t layerNumber;
     ActionData data;
 };

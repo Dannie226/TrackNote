@@ -8,7 +8,7 @@ void DrawExportMenu(ExportController& exporter, const std::string& title,
                     const std::string& folder,
                     const std::vector<Stroke>& strokes,
                     const ScreenRect& canvas) {
-    if (ImGui::Button("Export")) {
+    if (ImGui::Button("Export▶")) {
         ImGui::OpenPopup("export");
     }
     if (ImGui::BeginPopup("export")) {

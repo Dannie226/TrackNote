@@ -313,8 +313,8 @@ static void HandleBrush(EditorUi& ui, Canvas& note, BrushPhase phase,
             ShapeParams shape = ui.shape;
             if (ui.showCue) {
                 shape.borderColor = kCueColor;
-                shape.fillColor = Color(kCueColor.r, kCueColor.g, kCueColor.b,
-                                        60);
+                shape.fillColor =
+                    Color(kCueColor.r, kCueColor.g, kCueColor.b, 60);
             }
             canvas.BeginShape(shape, point);
         } else if (canvas.IsShaping()) {
@@ -412,7 +412,7 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
 
     Vector2 dSize(size.x, size.y);
     ui.camera.SetSize(dSize);
-    ui.camera.SetPosition(dSize / 2 + Vector2(std::sin(time) * 400, 0));
+    ui.camera.SetPosition(dSize / 2);
 
     // Imported images are placed in canvas pixels, so they shift by how far
     // the camera has panned to move along with the strokes
@@ -486,9 +486,9 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
     }
 
     if (!ui.shapeTool && ui.tool == Tool::Eraser && at) {
-        ImU32 ring = ui.showCue ? IM_COL32(kCueColor.r, kCueColor.g,
-                                           kCueColor.b, 255)
-                                : IM_COL32(120, 120, 120, 255);
+        ImU32 ring = ui.showCue
+                         ? IM_COL32(kCueColor.r, kCueColor.g, kCueColor.b, 255)
+                         : IM_COL32(120, 120, 120, 255);
         draw->AddCircle(*at, ui.width * 2, ring);
     }
     draw->PopClipRect();

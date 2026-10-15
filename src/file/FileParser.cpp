@@ -175,12 +175,17 @@ Action ParseAction(std::istream& input,
     uint16_t actionType = 0;
     uint64_t itemId = 0;
 
+    uint32_t pageNumber = 0;
+    uint32_t layerNumber = 0;
+
     read_u16(input, actionType);
     read_u64(input, itemId);
+    read_u32(input, pageNumber);
+    read_u32(input, layerNumber);
 
     switch (actionType) {
     case 0: {
-        return Action(0, std::monostate());
+        return Action(0, std::monostate(), pageNumber, layerNumber);
     }
 
     case 1: {
@@ -216,7 +221,7 @@ Action ParseAction(std::istream& input,
 
         d.points.insert(d.points.begin(), b + dataOff, b + dataLen);
 
-        return Action(itemId, std::move(d));
+        return Action(itemId, std::move(d), pageNumber, layerNumber);
     }
 
     case 2: {
@@ -225,7 +230,7 @@ Action ParseAction(std::istream& input,
         read_vec2(input, d.position);
         read_vec2(input, d.size);
 
-        return Action(itemId, d);
+        return Action(itemId, d, pageNumber, layerNumber);
     }
 
     case 3: {
@@ -234,7 +239,7 @@ Action ParseAction(std::istream& input,
         read_vec2(input, d.position);
         read_vec2(input, d.size);
 
-        return Action(itemId, d);
+        return Action(itemId, d, pageNumber, layerNumber);
     }
 
     case 4: {
@@ -242,7 +247,7 @@ Action ParseAction(std::istream& input,
 
         read_vec2(input, d.positionDelta);
 
-        return Action(itemId, d);
+        return Action(itemId, d, pageNumber, layerNumber);
     }
 
     case 5: {
@@ -250,7 +255,7 @@ Action ParseAction(std::istream& input,
 
         read_vec2(input, d.sizeDelta);
 
-        return Action(itemId, d);
+        return Action(itemId, d, pageNumber, layerNumber);
     }
 
     case 6: {
@@ -259,11 +264,11 @@ Action ParseAction(std::istream& input,
         read_color(input, d.previous);
         read_color(input, d.current);
 
-        return Action(itemId, d);
+        return Action(itemId, d, pageNumber, layerNumber);
     }
 
     case 7: {
-        return Action(itemId, DeleteData{});
+        return Action(itemId, DeleteData{}, pageNumber, layerNumber);
     }
     case 8: {
         GroupData d;
@@ -274,7 +279,7 @@ Action ParseAction(std::istream& input,
             d.actions.emplace_back(ParseAction(input, strokeData));
         }
 
-        return Action(0, std::move(d));
+        return Action(0, std::move(d), pageNumber, layerNumber);
     }
 
     default:

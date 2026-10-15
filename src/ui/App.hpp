@@ -3,6 +3,7 @@
 #include "editor/Canvas.hpp"
 #include "library/Library.hpp"
 #include "tools/ColorOptions.hpp"
+#include "ui/Theme.hpp"
 
 #include <cstdint>
 #include <map>
@@ -44,6 +45,7 @@ struct App {
      */
     explicit App(const std::string& notesFolder);
 
+    Fonts fonts;
     std::unique_ptr<NoteSource> source;
     Library library;
 

@@ -8,7 +8,8 @@
 #include <ctime>
 #include <filesystem>
 
-App::App(const std::string& notesFolder) : now(std::time(nullptr)) {
+App::App(const std::string& notesFolder)
+    : fonts(LoadTheme()), now(std::time(nullptr)) {
     if (notesFolder.empty() || !UseNotesFolder(notesFolder)) {
         UseSampleNotes();
     }

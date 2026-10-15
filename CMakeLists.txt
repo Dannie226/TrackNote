@@ -13,6 +13,8 @@ add_executable(TrackNote
     src/ui/App.cpp
     src/ui/LibraryScreen.cpp
     src/ui/CanvasCue.cpp
+    src/ui/Theme.cpp
+    src/ui/Widgets.cpp
     src/ui/EditorScreen.cpp
 
     src/input/InputManager.cpp
@@ -31,6 +33,11 @@ target_link_libraries(TrackNote PRIVATE
         glad
         tracknote_library
         tracknote_tools
+)
+
+# Fonts are read from the source tree, so the app runs from any folder
+target_compile_definitions(TrackNote PRIVATE
+    TRACKNOTE_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets"
 )
 
 # Plain C++ tool logic, kept out of the app target so tests

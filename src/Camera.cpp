@@ -1,4 +1,5 @@
 #include "./Camera.hpp"
+#include <cmath>
 
 Camera::Camera(Vector2 position, Vector2 size)
     : position(position), size(size) {}
@@ -6,6 +7,10 @@ Camera::Camera(Vector2 position, Vector2 size)
 Vector2 Camera::GetSize() const { return size; }
 
 void Camera::SetSize(Vector2 size) { this->size = size; }
+
+double Camera::GetRotation() const { return rotation; }
+
+void Camera::SetRotation(double rotation) { this->rotation = rotation; }
 
 Vector2 Camera::GetPosition() const { return position; }
 
@@ -31,16 +36,28 @@ Vector2 Camera::LocalToWorldSpace(Vector2 local) const {
     local.x *= size.x / 2;
     local.y *= size.y / 2;
 
-    return local + position;
+    double c = std::cos(rotation), s = std::sin(rotation);
+
+    Vector2 rotated;
+    rotated.x = local.x * c + local.y * s;
+    rotated.y = local.x * -s + local.y * c;
+
+    return rotated + position;
 }
 
 Vector2 Camera::WorldSpaceToLocal(Vector2 world) const {
     world -= position;
 
-    world.x /= size.x / 2;
-    world.y /= size.y / 2;
+    double c = std::cos(rotation), s = std::sin(rotation);
 
-    return world;
+    Vector2 rotated;
+    rotated.x = world.x * c + world.y * -s;
+    rotated.y = world.x * s + world.y * c;
+
+    rotated.x /= size.x / 2;
+    rotated.y /= size.y / 2;
+
+    return rotated;
 }
 
 void Camera::ZoomAroundPoint(Vector2 local, double widthDelta) {

@@ -411,6 +411,20 @@ static void DrawImages(ImDrawList* draw, ImVec2 origin,
     }
 }
 
+/*
+ * Where a two finger gesture reaches the editor. The delta is what the
+ * gesture changed this frame, in canvas pixels, and is neutral when
+ * there is no gesture:
+ *   pan:    delta.dx, delta.dy
+ *   zoom:   delta.scale about (delta.ax, delta.ay)
+ *   rotate: delta.rotation about (delta.ax, delta.ay)
+ * Applying it to the camera is not done yet
+ */
+static void OnViewDelta(EditorUi& ui, const ViewDelta& delta) {
+    (void)ui;
+    (void)delta;
+}
+
 static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
                        InputManager& input) {
     ImVec2 min = ImGui::GetCursorScreenPos();
@@ -453,6 +467,7 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
     input.update({size.x, size.y, ui.trackpad, keyDraws, ui.trackpadArea,
                   ui.trackpadRotation},
                  !ImGui::IsItemHovered());
+    OnViewDelta(ui, input.viewDelta());
     for (const BrushEvent& event : input.events()) {
         InputPoint point = ToCanvas(event, min);
         if (event.source == BrushSource::Touchpad) {

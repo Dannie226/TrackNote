@@ -4,6 +4,7 @@
 #include "InputManager.h"
 #include "abstrack/tracking/Mapping.hpp"
 #include <iterator>
+#include <map>
 
 void InputManager::addBackend(std::unique_ptr<InputBackend> backend) {
     backends_vec.push_back(std::move(backend));
@@ -48,12 +49,20 @@ void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
     float padWidth = pad.widthMm > 0 ? pad.widthMm : 1.0f;
     float padHeight = pad.heightMm > 0 ? pad.heightMm : 1.0f;
 
+    // Every finger on the pad, 0 to 1 across it, for the gesture bridge
+    struct PadContact {
+        float x;
+        float y;
+    };
+    std::map<int, PadContact> padContacts;
+
     padFingerDown = false;
     for (auto it = raw.begin(); it != raw.end();) {
         if (it->source != BrushSource::Touchpad) {
             ++it;
             continue;
         }
+        padContacts[it->id] = {it->x, it->y};
         if (!padFingerDown) {
             padFingerDown = true;
             padFingerX = it->x;
@@ -68,6 +77,18 @@ void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
         it->x = p.x;
         it->y = p.y;
         ++it;
+    }
+
+    // Two finger gestures only in relative mode, where the pad doesn't
+    // draw. Fed every frame, even with no fingers, so a lift is noticed.
+    // The aspect ratio is pad height over width, 1 if the size is unknown
+    if (ctx.touchpadDraws) {
+        gestures.Reset();
+        view_delta = ViewDelta();
+    } else {
+        float aspect = padHeight / padWidth;
+        view_delta = gestures.update(glfwGetTime(), padContacts, aspect,
+                                     ctx.canvasWidth, ctx.canvasHeight);
     }
 
     // Ignore mouse presses that began on an ImGui widget, until released

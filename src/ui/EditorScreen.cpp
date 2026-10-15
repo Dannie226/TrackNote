@@ -6,6 +6,7 @@
 #include "ui/ExportMenu.hpp"
 #include "ui/ImageTexture.hpp"
 #include "ui/ImportMenu.hpp"
+#include "ui/TrackpadAreaWindow.hpp"
 
 #include "imgui.h"
 
@@ -432,7 +433,10 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
     ImVec2 imageOrigin(min.x - panX, min.y - panY);
 
     // A mouse press that starts off the canvas belongs to the UI
-    input.update({size.x, size.y}, !ImGui::IsItemHovered());
+    KeepTrackpadAreaShape(ui, input, size.x, size.y);
+    input.update({size.x, size.y, ui.trackpad, ui.trackpadArea,
+                  ui.trackpadRotation},
+                 !ImGui::IsItemHovered());
     for (const BrushEvent& event : input.events()) {
         InputPoint point = ToCanvas(event, min);
         if (event.source == BrushSource::Touchpad) {
@@ -718,6 +722,20 @@ static void DrawShapeWindow(EditorUi& ui) {
     ImGui::End();
 }
 
+// Opens the absolute tracking app, which maps the trackpad onto the
+// screen for every app rather than onto this canvas
+static void DrawTrackingAppButton(TrackingAppLauncher& trackingApp) {
+    if (ImGui::Button("Absolute tracking")) {
+        trackingApp.Open();
+    }
+    ImGui::SetItemTooltip("Opens the absolute tracking app, which maps the "
+                          "trackpad onto the screen for every app");
+    if (!trackingApp.Message().empty()) {
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", trackingApp.Message().c_str());
+    }
+}
+
 void DrawEditorScreen(App& app) {
     EditorUi& ui = app.editorUi;
     const NoteSummary* note = app.library.FindNote(app.openNoteId);
@@ -749,6 +767,8 @@ void DrawEditorScreen(App& app) {
     ImGui::SameLine();
     DrawImportMenu(ui.importer, note->id, ui.canvasRect, ui.importPath,
                    sizeof(ui.importPath));
+    ImGui::SameLine();
+    DrawTrackingAppButton(app.trackingApp);
 
     DrawToolButtons(ui);
     DrawColorButtons(ui);
@@ -765,5 +785,6 @@ void DrawEditorScreen(App& app) {
     DrawCanvas(ui, canvas, note->id, app.input);
     if (!ui.exporter.IsCapturing()) {
         DrawShapeWindow(ui);
+        DrawTrackpadAreaWindow(ui, app.input);
     }
 }

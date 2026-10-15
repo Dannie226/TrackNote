@@ -1,5 +1,6 @@
 #pragma once
 
+#include "abstrack/Launcher.hpp"
 #include "editor/Canvas.hpp"
 #include "files/export/ExportController.hpp"
 #include "files/import/ImportController.hpp"
@@ -33,6 +34,12 @@ struct EditorUi {
     float width = 4.0f;
     bool showCue = false;  // cue mode: practice in red, nothing is kept
     bool trackpad = false; // absolute drawing mode: the pad maps to the canvas
+    // Part of the pad that maps onto the canvas in absolute mode, as
+    // fractions of the pad. Set in the trackpad area window
+    Area trackpadArea = {0.5f, 0.5f, 1.0f, 1.0f};
+    float trackpadRotation = 0.0f;
+    bool trackpadAreaLocked = false; // keeps the canvas's aspect ratio
+    bool showTrackpadArea = false;
     bool shapeTool = false;
     bool selectTool = false; // moves imported images instead of drawing
     bool showShapes = false;
@@ -81,6 +88,9 @@ struct App {
 
     // Mouse and trackpad strokes, from every backend main adds
     InputManager input;
+
+    // The absolute tracking app, opened from the editor
+    TrackingAppLauncher trackingApp;
 
     int64_t now = 0; // unix seconds, refreshed every frame
 

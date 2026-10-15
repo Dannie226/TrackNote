@@ -21,6 +21,10 @@ add_executable(TrackNote
     src/ui/ExportMenu.cpp
     src/ui/ImportMenu.cpp
     src/ui/ImageTexture.cpp
+    src/ui/TrackpadAreaWindow.cpp
+
+    src/abstrack/Launcher.cpp
+    src/abstrack/ui/AreaEditor.cpp
 
     src/input/InputManager.cpp
     src/input/InputManager.h
@@ -115,6 +119,74 @@ target_compile_definitions(TrackNote PRIVATE
     TRACKNOTE_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets"
 )
 
+# Absolute tracking app (src/abstrack): maps the trackpad onto the screen
+# for every app. Its own program, since it moves the system cursor and
+# Windows only gives one window per process the touchpad's raw input.
+# The editor's "Absolute tracking" button starts it from where it's built
+add_executable(AbsTrackGui
+    src/abstrack/main.cpp
+    src/abstrack/ui/Gui.cpp
+    src/abstrack/ui/AreaEditor.cpp
+    src/abstrack/ui/Hotkeys.cpp
+    src/abstrack/ui/ScreenOutline.cpp
+)
+target_include_directories(AbsTrackGui PRIVATE src)
+target_link_libraries(AbsTrackGui PRIVATE glfw imgui glad)
+# Its own folder, so its linux_poll helper doesn't replace TrackNote's
+set_target_properties(AbsTrackGui PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/abstrack")
+
+# One tracking backend per OS, the fake one anywhere else
+if(APPLE)
+    target_sources(AbsTrackGui PRIVATE src/abstrack/tracking/MacTrackingBackend.cpp)
+    target_compile_definitions(AbsTrackGui PRIVATE GL_SILENCE_DEPRECATION)
+    # MultitouchSupport is private, so it lives outside the default search path
+    target_link_options(AbsTrackGui PRIVATE
+        -F/System/Library/PrivateFrameworks
+        "SHELL:-framework MultitouchSupport"
+        "SHELL:-framework ApplicationServices"
+        "SHELL:-framework CoreFoundation")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_sources(AbsTrackGui PRIVATE src/abstrack/tracking/LinuxTrackingBackend.cpp)
+    find_package(Threads REQUIRED)
+    target_link_libraries(AbsTrackGui PRIVATE Threads::Threads)
+
+    # Helper that reads /dev/input for the app (see src/abstrack/tracking/README.md).
+    # It's built next to AbsTrackGui, which is where the app looks for it.
+    add_executable(abstrack_linux_poll
+        src/abstrack/tracking/linux_poll/poll.c
+        src/abstrack/tracking/linux_poll/device.c
+        src/abstrack/tracking/linux_poll/write.c)
+    set_target_properties(abstrack_linux_poll PROPERTIES
+        OUTPUT_NAME linux_poll
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/abstrack")
+    add_dependencies(AbsTrackGui abstrack_linux_poll)
+
+    # Run once, and again whenever the helper is rebuilt: cmake --build build --target linux_poll_permissions
+    add_custom_target(linux_poll_permissions
+        COMMAND sudo chown :input $<TARGET_FILE:abstrack_linux_poll>
+        COMMAND sudo chmod g+s $<TARGET_FILE:abstrack_linux_poll>
+        DEPENDS abstrack_linux_poll
+        COMMENT "Giving linux_poll read access to /dev/input (setgid input)")
+elseif(WIN32)
+    target_sources(AbsTrackGui PRIVATE
+        src/abstrack/tracking/WindowsTrackingBackend.cpp
+        src/abstrack/tracking/windows_touchpad/WindowsTouchpadReader.cpp)
+    # HidP_* functions for parsing the touchpad's reports
+    target_link_libraries(AbsTrackGui PRIVATE hid)
+else()
+    target_sources(AbsTrackGui PRIVATE src/abstrack/tracking/FakeTrackingBackend.cpp)
+endif()
+
+if(MSVC)
+    target_link_options(AbsTrackGui PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
+endif()
+
+add_dependencies(TrackNote AbsTrackGui)
+target_compile_definitions(TrackNote PRIVATE
+    TRACKNOTE_ABSTRACK_APP="$<TARGET_FILE:AbsTrackGui>"
+)
+
 # Plain C++ tool logic, kept out of the app target so tests
 # can link it without a window
 add_library(tracknote_tools STATIC
@@ -170,9 +242,9 @@ if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         target_compile_definitions(TrackNote PRIVATE TRACK_LINUX)
         add_subdirectory(src/LinuxDrawing/poll)
 elseif (CMAKE_SYSTEM_NAME STREQUAL Windows)
+        # Touchpad contacts are read with the tracking app's reader
         target_sources(TrackNote PRIVATE
-                src/WindowsTrackpad/WindowsTouchpadReader.cpp
-                src/WindowsTrackpad/WindowsTouchpadReader.h
+                src/abstrack/tracking/windows_touchpad/WindowsTouchpadReader.cpp
                 src/WindowsTrackpad/WindowsTouchpadBackend.h
         )
 

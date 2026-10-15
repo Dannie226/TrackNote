@@ -1,4 +1,5 @@
 #include "./CanvasCue.hpp"
+#include "./Icons.hpp"
 #include "./Widgets.hpp"
 #include "tools/Cue.hpp"
 
@@ -68,8 +69,10 @@ void DrawCueToggle(EditorUi& ui) {
     float modeWidth =
         ImGui::CalcTextSize("Absolute").x + style.FramePadding.x * 2;
     float spacing = style.ItemSpacing.x;
+    float iconSize = ImGui::GetFrameHeight();
     float width = ImGui::CalcTextSize("Drawing mode").x + spacing +
-                  modeWidth + spacing + CheckboxWidth("Cue");
+                  modeWidth + spacing + iconSize + spacing +
+                  CheckboxWidth("Cue");
     ImGui::SameLine();
     float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
     ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), right - width));
@@ -86,6 +89,13 @@ void DrawCueToggle(EditorUi& ui) {
                                 "and touching draws. Space switches"
                               : "Relative: the trackpad moves the cursor and "
                                 "clicking draws. Space switches");
+    ImGui::SameLine();
+    if (ui::IconButton("##trackpadArea", ImGui::GetFont(), Icon::Settings,
+                       ImVec2(iconSize, iconSize), ui.showTrackpadArea,
+                       "Trackpad area: the part of the pad that maps onto "
+                       "the canvas")) {
+        ui.showTrackpadArea = !ui.showTrackpadArea;
+    }
     ImGui::SameLine();
     // Only the label uses the text color, the check mark keeps its own
     ImGui::PushStyleColor(ImGuiCol_Text, Palette::White);

@@ -286,8 +286,16 @@ void LinuxDrawingBackend::poll(const InputContext& ctx,
     for (auto& d : i->contacts) {
         if (d.id != -1) {
             out.push_back({BrushSource::Touchpad, d.id,
-                           ((d.x - i->x_min) / x_range) * ctx.canvasWidth,
-                           ((d.y - i->y_min) / y_range) * ctx.canvasHeight});
+                           (d.x - i->x_min) / x_range,
+                           (d.y - i->y_min) / y_range});
         }
     }
+}
+
+// The helper doesn't send the pad's resolution, so its size in mm is unknown
+TrackpadInfo LinuxDrawingBackend::trackpadInfo() const {
+    std::scoped_lock<std::mutex> s(i->mut);
+    TrackpadInfo info;
+    info.found = i->x_max > i->x_min && i->y_max > i->y_min;
+    return info;
 }

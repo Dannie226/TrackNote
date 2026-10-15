@@ -7,9 +7,8 @@
 
 /*
  * Touchpad contacts on macOS from Apple's private MultitouchSupport
- * framework. Like the other touchpad backends, contacts come out in
- * canvas coordinates, (0, 0) at the top-left and (width, height) at the
- * bottom-right
+ * framework. Like the other touchpad backends, contacts come out as 0 to
+ * 1 across the pad, (0, 0) at the top-left
  */
 class MacTouchpadBackend : public InputBackend {
   public:
@@ -19,6 +18,7 @@ class MacTouchpadBackend : public InputBackend {
     ~MacTouchpadBackend() override;
 
     void poll(const InputContext& ctx, std::vector<BrushDetails>& out) override;
+    TrackpadInfo trackpadInfo() const override { return info; }
 
     struct Contact {
         float x; // 0 to 1 across the pad, left to right
@@ -31,6 +31,7 @@ class MacTouchpadBackend : public InputBackend {
   private:
     const bool& enabled;
     void* device = nullptr;
+    TrackpadInfo info;
     std::mutex mutex;
     std::map<int, Contact> contacts;
 };

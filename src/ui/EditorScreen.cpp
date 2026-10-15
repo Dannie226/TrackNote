@@ -168,11 +168,17 @@ static void DrawColorButtons(EditorUi& ui) {
     DrawCueToggle(ui);
 }
 
-static void DrawStroke(ImDrawList* draw, ImVec2 origin, const Stroke& stroke) {
+static void DrawStroke(ImDrawList* draw, ImVec2 origin, EditorUi& ui,  Vector2 canvasSize, const Stroke& stroke) {
     const std::vector<InkPoint>& ink = stroke.ink;
     ToolStyle style = GetToolStyle(stroke.tool);
+
     auto at = [&](const InkPoint& p) {
-        return ImVec2(origin.x + p.x, origin.y + p.y);
+        Vector2 local_point = ui.camera.WorldSpaceToLocal(Vector2(p.x, p.y));
+        local_point += Vector2(1,1);
+        local_point.x *= canvasSize.x / 2;
+        local_point.y *= canvasSize.y / 2;
+
+        return ImVec2(local_point.x, local_point.y);
     };
 
     if (stroke.shape) {
@@ -305,11 +311,11 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, InputManager& input) {
     ImVec2 max(min.x + size.x, min.y + size.y);
     ImGui::InvisibleButton("canvas", size);
 
-    double time = ImGui::GetTime() / 10;
+    double time = ImGui::GetTime();
 
     Vector2 dSize(size.x, size.y);
     ui.camera.SetSize(dSize);
-    ui.camera.SetPosition(dSize + Vector2(std::sin(time) * 400, 0));
+    ui.camera.SetPosition(dSize / 2 + Vector2(std::sin(time) * 400, 0));
 
     // A mouse press that starts off the canvas belongs to the UI
     input.update({size.x, size.y}, !ImGui::IsItemHovered());
@@ -329,7 +335,8 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, InputManager& input) {
     for (bool under : {true, false}) {
         for (const Stroke& stroke : canvas.GetStrokes()) {
             if (GetToolStyle(stroke.tool).underInk == under) {
-                DrawStroke(draw, min, stroke);
+                DrawStroke(draw, min, ui, dSize, stroke);
+                // ImDrawList* draw, ImVec2 origin, EditorUi& ui,  Vector2 canvasSize, const Stroke& stroke
             }
         }
     }

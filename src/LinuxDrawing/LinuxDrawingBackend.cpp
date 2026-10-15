@@ -148,6 +148,7 @@ void poll_input(std::shared_ptr<LinuxDrawingBackend::ProcessInfo> i,
                 std::cout << "Name: " << e.get() << ", Slots: " << numSlots
                           << std::endl;
             }
+            break;
         }
 
         case List: {
@@ -211,12 +212,19 @@ void poll_input(std::shared_ptr<LinuxDrawingBackend::ProcessInfo> i,
             i->mut.lock();
 
             i->contacts.resize(slotCount);
+
+            for (int32_t j = 0; j < slotCount; j++) {
+                i->contacts[j].id = -1;
+            }
+
             i->x_max = x_max;
             i->x_min = x_min;
             i->y_max = y_max;
             i->y_min = y_min;
 
             i->mut.unlock();
+            std::cout << "Got bounds" << std::endl;
+
             break;
         }
 
@@ -237,12 +245,12 @@ void poll_input(std::shared_ptr<LinuxDrawingBackend::ProcessInfo> i,
                 p->Read(&x, 4);
                 p->Read(&y, 4);
 
-                if (trackingId != -1) {
-                    i->contacts[slot].id = trackingId;
-                    i->contacts[slot].x = x;
-                    i->contacts[slot].y = y;
-                }
+                i->contacts[slot].id = trackingId;
+                i->contacts[slot].x = x;
+                i->contacts[slot].y = y;
             }
+
+            std::cout << "Got update" << std::endl;
         }
         }
     }
@@ -273,8 +281,14 @@ void LinuxDrawingBackend::poll(const InputContext& ctx,
     float x_range = i->x_max - i->x_min;
     float y_range = i->y_max - i->y_min;
 
+    std::cout << "Polling" << std::endl;
+
     for (auto& d : i->contacts) {
         if (d.id != -1) {
+
+            float x_perc = ((d.x - i->x_min) / x_range);
+            float y_perc = ((d.y - i->y_min) / y_range);
+
             out.push_back({BrushSource::Touchpad, d.id,
                            ((d.x - i->x_min) / x_range) * ctx.canvasWidth,
                            ((d.y - i->y_min) / y_range) * ctx.canvasWidth});

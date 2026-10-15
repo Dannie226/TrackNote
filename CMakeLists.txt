@@ -69,10 +69,10 @@ target_include_directories(TrackNote PRIVATE
 # holds PDFiumConfig.cmake. Without it, importing a PDF shows an error
 # message and everything else still works.
 if(WIN32)
-    set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-windows-x64"
+    set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-win-x64"
         CACHE PATH "Folder with PDFiumConfig.cmake")
 elseif(APPLE)
-    set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-macos-x64"
+    set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-mac-x64"
         CACHE PATH "Folder with PDFiumConfig.cmake")
 elseif(UNIX)
     set(PDFium_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-linux-x64"

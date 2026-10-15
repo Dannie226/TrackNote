@@ -4,6 +4,8 @@
 #include "./Check.hpp"
 #include "editor/Canvas.hpp"
 
+#include <cmath>
+
 static std::vector<InputPoint> Line(int count, float step) {
     std::vector<InputPoint> points;
     for (int i = 0; i < count; i++) {
@@ -77,6 +79,38 @@ static void TestPencilGrainIsStable() {
     CHECK(SameInk(a, b));
 }
 
+// The pencil's tone is even along the stroke, and its texture comes
+// from grain inside the stroke instead of opacity jumping per segment
+static void TestPencilToneIsEven() {
+    auto ink = ShapeStroke(Tool::Pencil, Color(0, 0, 0), 4.0f, Line(20, 5));
+    for (const InkPoint& p : ink) {
+        CHECK(p.alpha == ink[0].alpha);
+    }
+}
+
+static void TestPencilGrainStaysInsideStroke() {
+    auto ink = ShapeStroke(Tool::Pencil, Color(0, 0, 0), 10.0f, Line(20, 5));
+    auto grain = PencilGrain(ink);
+    CHECK(grain.size() > 100); // about 2 marks per pixel of stroke
+    for (const InkPoint& g : grain) {
+        CHECK(std::abs(g.y) <= ink[0].width / 2);
+        CHECK(g.alpha > 0 && g.alpha < ink[0].alpha);
+    }
+}
+
+// Drawing more of the stroke doesn't move the grain already drawn
+static void TestPencilGrainKeepsItsPlaceAsStrokeGrows() {
+    Color black(0, 0, 0);
+    auto shorter = PencilGrain(ShapeStroke(Tool::Pencil, black, 4.0f,
+                                           Line(10, 5)));
+    auto longer = PencilGrain(ShapeStroke(Tool::Pencil, black, 4.0f,
+                                          Line(20, 5)));
+    CHECK(longer.size() > shorter.size());
+    CHECK(SameInk(shorter, std::vector<InkPoint>(
+                               longer.begin(),
+                               longer.begin() + shorter.size())));
+}
+
 static void TestCanvasDrawsStrokes() {
     Canvas canvas;
     canvas.BeginStroke(Tool::Pen, Color(0, 0, 0), 4.0f, {0, 0});
@@ -119,6 +153,9 @@ int main() {
     TestColorOpacityCounts();
     TestBrushTapersAndThinsWithSpeed();
     TestPencilGrainIsStable();
+    TestPencilToneIsEven();
+    TestPencilGrainStaysInsideStroke();
+    TestPencilGrainKeepsItsPlaceAsStrokeGrows();
     TestCanvasDrawsStrokes();
     TestEraserRemovesTouchedStrokes();
     return CheckResult("ToolTests");

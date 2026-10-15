@@ -35,10 +35,13 @@ ToolStyle GetToolStyle(Tool tool) {
     return style;
 }
 
-// Fixed noise per point index, so a stroke looks the same every frame
-static float Grain(size_t i) {
-    uint32_t h = static_cast<uint32_t>(i) * 2654435761u;
-    return ((h >> 16) & 0xFF) / 255.0f;
+// Fixed noise from 0 to 1 per index, so grain looks the same every frame
+static float Noise(uint32_t i) {
+    uint32_t h = i * 2654435761u;
+    h ^= h >> 15;
+    h *= 2246822519u;
+    h ^= h >> 13;
+    return (h & 0xFFFF) / 65535.0f;
 }
 
 std::vector<InkPoint> ShapeStroke(Tool tool, Color color, float width,
@@ -73,11 +76,51 @@ std::vector<InkPoint> ShapeStroke(Tool tool, Color color, float width,
             point.width *= std::min(1.0f, (fromEnd + 1) / kTaperPoints);
         }
 
-        if (style.grain) {
-            point.alpha =
-                static_cast<uint8_t>(alpha * (0.6f + 0.4f * Grain(i)));
-        }
         ink.push_back(point);
     }
     return ink;
+}
+
+std::vector<InkPoint> PencilGrain(const std::vector<InkPoint>& ink) {
+    constexpr float kStep = 0.5f; // px of stroke between groups of marks
+    std::vector<InkPoint> grain;
+    uint32_t index = 0;
+    float carry = 0.0f; // distance into the current segment of the next mark
+
+    for (size_t i = 0; i + 1 < ink.size(); i++) {
+        const InkPoint& a = ink[i];
+        const InkPoint& b = ink[i + 1];
+        float length = std::hypot(b.x - a.x, b.y - a.y);
+        if (length == 0.0f) {
+            continue;
+        }
+        float nx = -(b.y - a.y) / length;
+        float ny = (b.x - a.x) / length;
+
+        for (float d = carry; d < length; d += kStep, index++) {
+            float t = d / length;
+            float x = a.x + (b.x - a.x) * t;
+            float y = a.y + (b.y - a.y) * t;
+            float width = a.width + (b.width - a.width) * t;
+            // Darker marks toward the middle, lighter and sparser at the
+            // edges, like graphite catching on paper
+            for (uint32_t j = 0; j < 2; j++) {
+                uint32_t seed = index * 4 + j;
+                float across = Noise(seed) - 0.5f;
+                float edge = 1.0f - 2.0f * std::abs(across);
+                if (Noise(seed + 1) > 0.35f + 0.6f * edge) {
+                    continue;
+                }
+                float size = 0.5f + 0.7f * Noise(seed + 2);
+                float strength = 0.4f + 0.4f * edge * Noise(seed + 3);
+                grain.push_back({x + nx * across * width, y + ny * across * width,
+                                 size, static_cast<uint8_t>(a.alpha * strength)});
+            }
+        }
+        carry = std::fmod(carry - length, kStep);
+        if (carry < 0.0f) {
+            carry += kStep;
+        }
+    }
+    return grain;
 }

@@ -183,11 +183,21 @@ static void DrawStroke(ImDrawList* draw, ImVec2 origin, const Stroke& stroke) {
             }
         }
     } else if (style.grain) {
-        // Separate segments so each one keeps its own opacity
-        for (size_t i = 0; i + 1 < ink.size(); i++) {
-            draw->AddLine(at(ink[i]), at(ink[i + 1]),
-                          ToImColor(stroke.color, ink[i].alpha),
-                          ink[i].width);
+        // A light continuous base keeps the tone even along the stroke,
+        // then the grain on top gives it the texture of graphite
+        std::vector<ImVec2> points;
+        for (const InkPoint& p : ink) {
+            points.push_back(at(p));
+        }
+        draw->AddPolyline(points.data(), static_cast<int>(points.size()),
+                          ToImColor(stroke.color, ink[0].alpha / 2),
+                          ImDrawFlags_None, ink[0].width * 0.8f);
+        for (const InkPoint& g : stroke.grain) {
+            ImVec2 c = at(g);
+            float half = g.width / 2;
+            draw->AddRectFilled(ImVec2(c.x - half, c.y - half),
+                                ImVec2(c.x + half, c.y + half),
+                                ToImColor(stroke.color, g.alpha));
         }
     } else {
         // One path, so see-through ink doesn't darken where segments meet

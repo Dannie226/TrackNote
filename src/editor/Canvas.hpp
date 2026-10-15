@@ -13,6 +13,8 @@ struct Stroke {
     std::vector<InputPoint> input;
     std::vector<InkPoint> ink;
     std::optional<ShapeParams> shape;
+    // Pencil only, kept so it isn't worked out again every frame
+    std::vector<InkPoint> grain;
 };
 
 /*

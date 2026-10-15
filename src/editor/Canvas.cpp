@@ -61,9 +61,13 @@ void Canvas::EndShape() {
     }
     shaping = false;
 
+    // A click without a drag places the shape the cue showed
     const ShapeParams& params = *strokes.back().shape;
     if (std::max(params.width, params.height) < kMinShapeSize) {
-        strokes.pop_back();
+        ShapeParams placed = shapeBase;
+        placed.x = shapeStart.x;
+        placed.y = shapeStart.y;
+        strokes.back() = MakeShapeStroke(placed);
     }
 }
 

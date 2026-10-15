@@ -40,6 +40,7 @@ add_library(tracknote_tools STATIC
     src/tools/ColorOptions.cpp
     src/tools/Tool.cpp
     src/tools/Shape.cpp
+    src/tools/Cue.cpp
     src/editor/Canvas.cpp
 )
 
@@ -54,6 +55,10 @@ add_test(NAME ColorOptionsTests COMMAND ColorOptionsTests)
 add_executable(ToolTests tests/ToolTests.cpp)
 target_link_libraries(ToolTests PRIVATE tracknote_tools)
 add_test(NAME ToolTests COMMAND ToolTests)
+
+add_executable(CueTests tests/CueTests.cpp)
+target_link_libraries(CueTests PRIVATE tracknote_tools)
+add_test(NAME CueTests COMMAND CueTests)
 # Notes, folders, and library queries. No UI code
 add_library(tracknote_library STATIC
     src/model/MockNoteSource.cpp

@@ -17,6 +17,8 @@ add_executable(TrackNote
         src/drawing/DrawingController.h
         src/WindowsTrackpad/WindowsTouchpadReader.cpp
         src/WindowsTrackpad/WindowsTouchpadReader.h
+        src/Input/GlfwMouseBackend.h
+        src/WindowsTrackpad/WindowsTouchpadBackend.h
 )
 
 target_include_directories(TrackNote PRIVATE

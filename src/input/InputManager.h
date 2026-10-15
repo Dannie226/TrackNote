@@ -6,7 +6,31 @@
 #define TRACKNOTE_INPUTMANAGER_H
 
 #pragma once
+#include <memory>
+#include <set>
+#include <utility>
+#include <vector>
+
 #include <GLFW/glfw3.h>
+
+enum class BrushSource
+{
+
+    Mouse,
+    Touchpad
+    //others later
+
+};
+
+enum class BrushPhase
+{
+
+    Up, // connects to endStroke
+    Down, // connects to startStroke
+    Drawing // connects to addPoint
+
+};
+
 
 enum class InputType {
 
@@ -16,62 +40,73 @@ enum class InputType {
 
 };
 
-struct input_interface {
 
-    InputType type;
+struct BrushDetails
+{
+
+    BrushSource source;
+    int id;
     float x;
     float y;
-    float dx;
-    float dy;
 
 };
 
-struct brush_details {
+struct BrushEvent
+{
 
-    enum BrushType {
-        Pencil,
-        Eraser,
-        Bucket,
-        Highlighter
-    }; // more can be added later
+    BrushSource source;
+    int id;
+    BrushPhase phase;
+    float x;
+    float y;
 
-    BrushType type;
+};
 
-    float size; // size of brush in px
-    int *R; // text field for red value in RGB
-    int *G; // text field for green value in RGB
-    int *B; // text field for blue value in RGB
+struct InputContext {
+
+    float canvasWidth;
+    float canvasHeight;
+
+};
+
+class InputBackend
+{
+public:
+    virtual ~InputBackend() = default;
+    virtual void poll(const InputContext& ctx, std::vector<BrushDetails>& out) = 0;
 
 };
 
 class InputManager {
 public:
 
-    void init(GLFWwindow* window);
+    void addBackend(std::unique_ptr<InputBackend> backend);
 
-    void update();
+    void update(const InputContext& ctx, bool uiWantsMouse);
 
-    float getX();
-    float getY();
-
-    float getDX();
-    float getDY();
-
-    bool isMouseDown();
+    const std::vector<BrushEvent>& events() const {return event_vec; }
 
 private:
-    GLFWwindow* window = nullptr;
 
-    float x = 0.0;
-    float y = 0.0;
+    using Key = std::pair<int, int>;
+    static Key keyOf(const BrushDetails& s)
+    {
+        return { (int)s.source, s.id };
+    }
 
-    float dx = 0.0;
-    float dy = 0.0;
+    std::vector<std::unique_ptr<InputBackend>> backends_vec;
+    std::vector<BrushDetails> brushes_vec;
+    std::vector<BrushEvent> event_vec;
 
-    float oldX = 0.0;
-    float oldY = 0.0;
+    std::set<Key> blocked;
+    std::set<Key> seen;
 
-    bool mouseDown = false; // will remove later, using for now for testing
+    bool hasPrimary = false;
+    Key primary_{};
+    BrushSource primarySource = BrushSource::Mouse;
+    float last_x = 0;
+    float last_y = 0;
+    bool lockout = false; // if primary lifts. No one gets anything
 
 };
 

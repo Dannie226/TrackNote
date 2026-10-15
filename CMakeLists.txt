@@ -34,5 +34,5 @@ target_link_libraries(TrackNote PRIVATE
 )
 
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)
-    add_subdirectory(src/linux_trackpad_poll)
+        add_subdirectory(src/LinuxDrawing/poll)
 endif()

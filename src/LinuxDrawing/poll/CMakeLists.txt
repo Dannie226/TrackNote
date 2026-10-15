@@ -10,7 +10,7 @@ target_sources(
 )
 
 set_target_properties(linux_poll PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY ../../
+    RUNTIME_OUTPUT_DIRECTORY ../../../
 )
 
 add_custom_command(

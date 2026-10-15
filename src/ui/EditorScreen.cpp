@@ -1,5 +1,7 @@
 #include "./App.hpp"
 #include "./CanvasCue.hpp"
+#include "./Icons.hpp"
+#include "./Widgets.hpp"
 
 #include "imgui.h"
 
@@ -10,16 +12,29 @@ static ImU32 ToImColor(Color color, uint8_t alpha) {
     return IM_COL32(color.r, color.g, color.b, alpha);
 }
 
-// Returns true when clicked. The active tool is highlighted
+// Toolbar icons by button label. Labels without one stay text buttons
+static const char* ToolIcon(const char* label) {
+    static const char* const kIcons[][2] = {
+        {"Pen", Icon::Pen},         {"Pencil", Icon::Pencil},
+        {"Brush", Icon::Brush},     {"Highlighter", Icon::Highlighter},
+        {"Eraser", Icon::Eraser},   {"Shapes", Icon::Shapes},
+        {"Select", Icon::Pointer}};
+    for (const auto& entry : kIcons) {
+        if (label == std::string(entry[0])) {
+            return entry[1];
+        }
+    }
+    return nullptr;
+}
+
+// Returns true when clicked. The active tool is raised in white
 static bool ToolButton(const char* label, bool active) {
-    if (active) {
-        ImGui::PushStyleColor(ImGuiCol_Button,
-                              ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-    }
-    bool clicked = ImGui::Button(label);
-    if (active) {
-        ImGui::PopStyleColor();
-    }
+    const char* icon = ToolIcon(label);
+    float size = ImGui::GetFrameHeight();
+    bool clicked =
+        icon ? ui::IconButton(label, ImGui::GetFont(), icon,
+                              ImVec2(size, size), active, label)
+             : ImGui::Button(label);
     ImGui::SameLine();
     return clicked;
 }
@@ -45,20 +60,31 @@ static void DrawToolButtons(EditorUi& ui) {
     ImGui::SameLine();
 }
 
-static ImVec4 ToImVec4(Color color) {
-    return ImVec4(color.GetFloatR(), color.GetFloatG(), color.GetFloatB(),
-                  color.GetFloatA());
-}
-
 // Returns true when clicked
 static bool Swatch(const char* id, Color color, bool selected) {
-    bool clicked = ImGui::ColorButton(id, ToImVec4(color),
-                                      ImGuiColorEditFlags_AlphaPreviewHalf,
-                                      ImVec2(22, 22));
+    constexpr float kRadius = 11.0f;
+    ImVec2 min = ImGui::GetCursorScreenPos();
+    bool clicked =
+        ImGui::InvisibleButton(id, ImVec2(2 * kRadius, 2 * kRadius));
+    ImVec2 center(min.x + kRadius, min.y + kRadius);
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+
+    // Gray quarters under the color show through see-through colors
+    draw->AddCircleFilled(center, kRadius, Palette::White);
+    constexpr float kPi = 3.14159265f;
+    for (float start : {kPi, 0.0f}) {
+        draw->PathLineTo(center);
+        draw->PathArcTo(center, kRadius, start, start + kPi / 2);
+        draw->PathFillConvex(Palette::Rgb(0xC9C5BD));
+    }
+    draw->AddCircleFilled(center, kRadius,
+                          IM_COL32(color.r, color.g, color.b, color.a));
+    draw->AddCircle(center, kRadius, Palette::Rgb(0x000000, 40));
     if (selected) {
-        ImGui::GetWindowDrawList()->AddRect(
-            ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
-            IM_COL32(80, 100, 230, 255), 0.0f, 0, 2.0f);
+        draw->AddCircle(center, kRadius + 3, Palette::Accent, 0, 2.0f);
+    }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("%s", id[0] == '#' ? "Pick this color" : id);
     }
     return clicked;
 }

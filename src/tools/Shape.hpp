@@ -12,10 +12,13 @@ enum class ShapeKind : uint8_t {
     Circle,
     Triangle,
     Polygon,
-    Star
+    Star,
+    Arrow
 };
 
-constexpr int kShapeKindCount = 7;
+constexpr int kShapeKindCount = 8;
+
+enum class ArrowDirection : uint8_t { Up, Down, Left, Right };
 
 const char* ShapeName(ShapeKind kind);
 
@@ -38,6 +41,7 @@ struct ShapeParams {
     float rotation = 0.0f;   // degrees, clockwise
     int points = 5;          // polygon sides or star points
     float innerRatio = 0.5f; // star inner radius as a part of the outer
+    ArrowDirection direction = ArrowDirection::Right;
 
     Color borderColor = Color(0, 0, 0);
     float borderWidth = 2.0f; // 0 leaves only the fill

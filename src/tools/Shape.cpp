@@ -8,7 +8,7 @@ constexpr int kEllipseSegments = 64;
 
 const char* ShapeName(ShapeKind kind) {
     static const char* kNames[] = {"Rectangle", "Square",  "Ellipse", "Circle",
-                                   "Triangle",  "Polygon", "Star"};
+                                   "Triangle",  "Polygon", "Star",   "Arrow"};
     return kNames[static_cast<int>(kind)];
 }
 
@@ -24,6 +24,31 @@ static std::vector<InputPoint> Ring(int count, float inner) {
         float angle = -kPi / 2 + 2 * kPi * i / count;
         float radius = (inner != 1.0f && i % 2 == 1) ? inner : 1.0f;
         points.push_back({radius * std::cos(angle), radius * std::sin(angle)});
+    }
+    return points;
+}
+
+// Block arrow with its tip on the side it points to. Built pointing
+// right, then turned so up and down arrows still fill the whole box
+static std::vector<InputPoint> Arrow(ArrowDirection direction) {
+    std::vector<InputPoint> points = {{-1, -0.4f}, {0.2f, -0.4f}, {0.2f, -1},
+                                      {1, 0},      {0.2f, 1},     {0.2f, 0.4f},
+                                      {-1, 0.4f}};
+    for (InputPoint& p : points) {
+        InputPoint right = p;
+        switch (direction) {
+        case ArrowDirection::Up:
+            p = {right.y, -right.x};
+            break;
+        case ArrowDirection::Down:
+            p = {-right.y, right.x};
+            break;
+        case ArrowDirection::Left:
+            p = {-right.x, right.y};
+            break;
+        case ArrowDirection::Right:
+            break;
+        }
     }
     return points;
 }
@@ -44,6 +69,8 @@ static std::vector<InputPoint> UnitOutline(const ShapeParams& params) {
         return Ring(points, 1.0f);
     case ShapeKind::Star:
         return Ring(points * 2, std::clamp(params.innerRatio, 0.05f, 1.0f));
+    case ShapeKind::Arrow:
+        return Arrow(params.direction);
     }
     return {};
 }

@@ -37,6 +37,8 @@ struct EditorUi {
     bool selectTool = false; // moves imported images instead of drawing
     bool showShapes = false;
     ShapeParams shape = {ShapeKind::Rectangle, 200.0f, 200.0f};
+    bool shapeColor = false;   // off draws the border in the ink color
+    bool placingShape = false; // the shape follows the mouse until a click
     RecentColors recentColors;
     std::map<std::string, Canvas> canvases; // by note id, kept until exit
     Camera camera = Camera(Vector2(), Vector2(1.0, 1.0));

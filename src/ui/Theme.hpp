@@ -2,6 +2,11 @@
 
 #include "imgui.h"
 
+// windows.h defines small as char, which breaks Fonts::small
+#ifdef small
+#undef small
+#endif
+
 // Colors from the Figma mockups
 namespace Palette {
 constexpr ImU32 Rgb(unsigned hex, unsigned alpha = 255) {

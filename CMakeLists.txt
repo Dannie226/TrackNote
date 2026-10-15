@@ -168,7 +168,10 @@ elseif (CMAKE_SYSTEM_NAME STREQUAL Windows)
                 src/WindowsTrackpad/WindowsTouchpadBackend.h
         )
 
-        target_compile_definitions(TrackNote PRIVATE TRACK_WINDOWS)
+        # windows.h otherwise defines min and max as macros, which
+        # breaks std::min
+        target_compile_definitions(TrackNote PRIVATE TRACK_WINDOWS
+                NOMINMAX)
         target_link_libraries(TrackNote PRIVATE
                 hid
                 comctl32

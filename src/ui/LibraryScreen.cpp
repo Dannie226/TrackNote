@@ -140,7 +140,8 @@ static void DrawFilterBar(App& app, ImVec2 origin, float width) {
     for (const ViewChip& chip : views) {
         bool selected = query.view == chip.view && query.tag.empty();
         ImGui::PushID(chip.label);
-        if (ui::Chip("##view", app.fonts.body, chip.label, selected)) {
+        if (ui::Chip("##view", app.fonts.body, chip.label, selected,
+                     chip.view == LibraryView::Favorites)) {
             query.view = chip.view;
             query.tag.clear();
             query.folderId.clear();

@@ -22,6 +22,8 @@ public:
      */
     Vector2 LocalToWorldSpace(Vector2 local) const;
 
+    Vector2 WorldSpaceToLocal(Vector2 world) const;
+
     /*
      * Takes a point with values on either axis from
      * -1.0 to 1.0 and zooms around that point in the

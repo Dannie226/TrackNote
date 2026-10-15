@@ -34,6 +34,15 @@ Vector2 Camera::LocalToWorldSpace(Vector2 local) const {
     return local + position;
 }
 
+Vector2 Camera::WorldSpaceToLocal(Vector2 world) const {
+    world -= position;
+
+    world.x /= size.x / 2;
+    world.y /= size.y / 2;
+
+    return world;
+}
+
 void Camera::ZoomAroundPoint(Vector2 local, double widthDelta) {
     double width = size.x;
     double height = size.y;

@@ -4,9 +4,10 @@
 #include "tools/Tool.hpp"
 
 #include "../Camera.hpp"
-#include "../undo/Tree.cpp"
+#include "../undo/Tree.hpp"
 
 #include <optional>
+#include <unordered_map>
 #include <vector>
 
 struct Stroke {
@@ -44,6 +45,9 @@ public:
     void EndShape();
     bool IsShaping() const { return shaping; }
 
+    void Undo();
+    void Redo();
+
     /*
      * Removes every stroke that passes within radius of the point
      * and returns how many were removed
@@ -59,5 +63,7 @@ private:
     bool shaping = false;
     ShapeParams shapeBase;
     InputPoint shapeStart{};
+
     UndoTree tree;
+    std::unordered_map<uint64_t, size_t> strokeIndices;
 };

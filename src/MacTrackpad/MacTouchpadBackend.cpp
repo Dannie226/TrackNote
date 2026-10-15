@@ -50,6 +50,7 @@ void MTRegisterContactFrameCallback(MTDeviceRef, MTContactCallback);
 void MTUnregisterContactFrameCallback(MTDeviceRef, MTContactCallback);
 void MTDeviceStart(MTDeviceRef, int32_t);
 void MTDeviceStop(MTDeviceRef);
+int MTDeviceGetSensorSurfaceDimensions(MTDeviceRef, int32_t*, int32_t*);
 }
 
 static int OnFrame(MTDeviceRef, MTFinger* fingers, int32_t count, double,
@@ -69,10 +70,17 @@ static int OnFrame(MTDeviceRef, MTFinger* fingers, int32_t count, double,
     return 0;
 }
 
-MacTouchpadBackend::MacTouchpadBackend(const bool& enabled)
-    : enabled(enabled) {
+MacTouchpadBackend::MacTouchpadBackend() {
     device = MTDeviceCreateDefault();
     if (device != nullptr) {
+        // Hundredths of a millimetre
+        info.found = true;
+        int32_t width = 0, height = 0;
+        if (MTDeviceGetSensorSurfaceDimensions(device, &width, &height) == 0 &&
+            width > 0 && height > 0) {
+            info.widthMm = width / 100.0f;
+            info.heightMm = height / 100.0f;
+        }
         active = this;
         MTRegisterContactFrameCallback(device, OnFrame);
         MTDeviceStart(device, 0);
@@ -92,14 +100,10 @@ void MacTouchpadBackend::SetContacts(std::map<int, Contact> next) {
     contacts = std::move(next);
 }
 
-void MacTouchpadBackend::poll(const InputContext& ctx,
+void MacTouchpadBackend::poll(const InputContext&,
                               std::vector<BrushDetails>& out) {
-    if (!enabled) {
-        return;
-    }
     std::lock_guard<std::mutex> lock(mutex);
     for (const auto& [id, c] : contacts) {
-        out.push_back({BrushSource::Touchpad, id, c.x * ctx.canvasWidth,
-                       c.y * ctx.canvasHeight});
+        out.push_back({BrushSource::Touchpad, id, c.x, c.y});
     }
 }

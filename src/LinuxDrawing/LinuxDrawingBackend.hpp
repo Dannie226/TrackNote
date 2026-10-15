@@ -36,6 +36,7 @@ public:
 
     virtual void poll(const InputContext& ctx,
                       std::vector<BrushDetails>& out) override;
+    TrackpadInfo trackpadInfo() const override;
 
 private:
     struct ProcessInfo {

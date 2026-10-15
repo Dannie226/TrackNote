@@ -1,23 +1,17 @@
 #include "./CanvasCue.hpp"
+#include "./Widgets.hpp"
 #include "tools/Cue.hpp"
 
 #include <algorithm>
 #include <vector>
 
-// Absolute tracking moves the system pointer, so the mouse position is
-// also where the finger is on the trackpad
-void DrawCanvasCue(const EditorUi& ui, ImVec2 min, ImVec2 max) {
-    // With the cue off the system cursor stays and nothing is drawn
-    if (!ui.showCue || (!ImGui::IsItemHovered() && !ImGui::IsItemActive())) {
-        return;
-    }
-    ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+void DrawToolCursor(const EditorUi& ui, ImVec2 at, ImVec2 min, ImVec2 max) {
     // The eraser already shows its reach as a circle
     if (!ui.shapeTool && ui.tool == Tool::Eraser) {
         return;
     }
+    Color color = ui.showCue ? kCueColor : ui.color;
 
-    ImVec2 at = ImGui::GetIO().MousePos;
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->PushClipRect(min, max, true);
     ImU32 outline = IM_COL32(90, 90, 90, 255);
@@ -27,7 +21,7 @@ void DrawCanvasCue(const EditorUi& ui, ImVec2 min, ImVec2 max) {
             points.push_back(ImVec2(p.x, p.y));
         }
         // Faded so the preview doesn't read as a placed shape
-        const Color& border = ui.shape.borderColor;
+        Color border = ui.showCue ? kCueColor : ui.shape.borderColor;
         draw->AddPolyline(points.data(), static_cast<int>(points.size()),
                           IM_COL32(border.r, border.g, border.b, 110),
                           ImDrawFlags_Closed,
@@ -37,9 +31,9 @@ void DrawCanvasCue(const EditorUi& ui, ImVec2 min, ImVec2 max) {
     } else {
         // Same size as the ink, filled at half its opacity, with an
         // outline so light colors still show on white
-        ToolCue cue = GetToolCue(ui.tool, ui.color, ui.width);
+        ToolCue cue = GetToolCue(ui.tool, color, ui.width);
         float half = std::max(cue.size / 2, 2.0f);
-        ImU32 ink = IM_COL32(ui.color.r, ui.color.g, ui.color.b, cue.alpha / 2);
+        ImU32 ink = IM_COL32(color.r, color.g, color.b, cue.alpha / 2);
         if (cue.round) {
             draw->AddCircleFilled(at, half, ink);
             draw->AddCircle(at, half + 0.5f, outline);
@@ -60,23 +54,47 @@ static float CheckboxWidth(const char* label) {
 
 void DrawCueToggle(EditorUi& ui) {
     if (!ImGui::GetIO().WantTextInput) {
+        // A key, since touching the pad to reach the button would draw
         if (ImGui::IsKeyPressed(ImGuiKey_Space, false)) {
-            ui.showCue = !ui.showCue;
-        }
-        // A key, since touching the pad to reach the checkbox would draw
-        if (ImGui::IsKeyPressed(ImGuiKey_T, false)) {
             ui.trackpad = !ui.trackpad;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_C, false)) {
+            ui.showCue = !ui.showCue;
         }
     }
 
-    float width = CheckboxWidth("Trackpad") +
-                  ImGui::GetStyle().ItemSpacing.x + CheckboxWidth("Cue");
+    // Sized for the longer name so the row doesn't shift when it changes
+    const ImGuiStyle& style = ImGui::GetStyle();
+    float modeWidth =
+        ImGui::CalcTextSize("Absolute").x + style.FramePadding.x * 2;
+    float spacing = style.ItemSpacing.x;
+    float width = ImGui::CalcTextSize("Drawing mode").x + spacing +
+                  modeWidth + spacing + CheckboxWidth("Cue");
     ImGui::SameLine();
     float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
     ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), right - width));
-    ImGui::Checkbox("Trackpad", &ui.trackpad);
-    ImGui::SetItemTooltip("Draw where your finger touches the trackpad (T)");
+    ImGui::AlignTextToFramePadding();
+    ui::ToolbarLabel("Drawing mode");
     ImGui::SameLine();
+    // ### keeps one id while the label changes
+    const char* mode = ui.trackpad ? "Absolute###mode" : "Relative###mode";
+    if (ImGui::Button(mode, ImVec2(modeWidth, 0))) {
+        ui.trackpad = !ui.trackpad;
+    }
+    ImGui::SetItemTooltip(ui.trackpad
+                              ? "Absolute: the trackpad maps to the canvas "
+                                "and touching draws. Space switches"
+                              : "Relative: the trackpad moves the cursor and "
+                                "clicking draws. Space switches");
+    ImGui::SameLine();
+    // Only the label uses the text color, the check mark keeps its own
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::White);
     ImGui::Checkbox("Cue", &ui.showCue);
-    ImGui::SetItemTooltip("Show where the tool is before drawing (Space)");
+    ImGui::PopStyleColor();
+    ImGui::SetItemTooltip("Cue mode: try strokes in red without adding them "
+                          "to the note. C again clears them");
+
+    if (!ui.showCue) {
+        ui.cueCanvas = Canvas();
+    }
 }

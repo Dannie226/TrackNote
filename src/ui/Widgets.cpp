@@ -36,6 +36,12 @@ void Tooltip(const char* text) {
     }
 }
 
+void ToolbarLabel(const char* text) {
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::White);
+    ImGui::TextUnformatted(text);
+    ImGui::PopStyleColor();
+}
+
 bool IconButton(const char* id, ImFont* font, const char* icon, ImVec2 size,
                 bool selected, const char* tooltip, ImU32 color) {
     ImVec2 pos = ImGui::GetCursorScreenPos();

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 
 enum class Screen : uint8_t { Library, Editor, Marketplace };
@@ -28,14 +29,16 @@ struct EditorUi {
     Tool tool = Tool::Pen;
     Color color = Color(0x1F2937);
     float width = 4.0f;
-    bool showCue = false;
-    bool trackpad = false; // draw where the finger touches the trackpad
+    bool showCue = false;  // cue mode: practice in red, nothing is kept
+    bool trackpad = false; // absolute drawing mode: the pad maps to the canvas
     bool shapeTool = false;
     bool showShapes = false;
     ShapeParams shape = {ShapeKind::Rectangle, 200.0f, 200.0f};
     RecentColors recentColors;
     std::map<std::string, Canvas> canvases; // by note id, kept until exit
     Camera camera = Camera(Vector2(), Vector2(1.0, 1.0));
+    Canvas cueCanvas; // cue mode strokes, cleared when cue mode ends
+    std::optional<InputPoint> lastTouch; // canvas coordinates
 };
 
 // Plugins are a backlog story, so installs only last until exit

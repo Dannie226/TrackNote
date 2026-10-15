@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 static ImU32 ToImColor(Color color, uint8_t alpha) {
     return IM_COL32(color.r, color.g, color.b, alpha);
@@ -53,7 +54,9 @@ static void DrawToolButtons(EditorUi& ui) {
     }
 
     ImGui::SetNextItemWidth(140.0f);
-    ImGui::SliderFloat("Size", &ui.width, 1.0f, 30.0f, "%.0f px");
+    ImGui::SliderFloat("##size", &ui.width, 1.0f, 30.0f, "%.0f px");
+    ImGui::SameLine();
+    ui::ToolbarLabel("Size");
     ImGui::SameLine();
     ImGui::Spacing();
     ImGui::SameLine();
@@ -155,7 +158,7 @@ static void DrawColorButtons(EditorUi& ui) {
         ImGui::SameLine();
     }
 
-    ImGui::TextDisabled("Current");
+    ui::ToolbarLabel("Current");
     ImGui::SameLine();
     if (Swatch("Current color, click for more", ui.color, false)) {
         ImGui::OpenPopup("color");
@@ -280,29 +283,57 @@ static InputPoint ToCanvas(const BrushEvent& event, ImVec2 min) {
     return {event.x, event.y};
 }
 
-static void HandleBrush(EditorUi& ui, Canvas& canvas, BrushPhase phase,
+static void HandleBrush(EditorUi& ui, Canvas& note, BrushPhase phase,
                         InputPoint point, Vector2 canvasSize) {
+    // Cue mode draws on its own canvas in red, so the note is untouched
+    Canvas& canvas = ui.showCue ? ui.cueCanvas : note;
     float eraserRadius = ui.width * 2;
     if (phase == BrushPhase::Up) {
-        if (canvas.IsDrawing()) {
-            canvas.EndStroke();
-        } else if (canvas.IsShaping()) {
-            canvas.EndShape();
+        // Both, in case cue mode changed in the middle of a stroke
+        for (Canvas* c : {&note, &ui.cueCanvas}) {
+            if (c->IsDrawing()) {
+                c->EndStroke();
+            } else if (c->IsShaping()) {
+                c->EndShape();
+            }
         }
     } else if (ui.shapeTool) {
         if (phase == BrushPhase::Down) {
-            canvas.BeginShape(ui.shape, point);
+            ShapeParams shape = ui.shape;
+            if (ui.showCue) {
+                shape.borderColor = kCueColor;
+                shape.fillColor = Color(kCueColor.r, kCueColor.g, kCueColor.b,
+                                        60);
+            }
+            canvas.BeginShape(shape, point);
         } else if (canvas.IsShaping()) {
             canvas.DragShape(point);
         }
     } else if (ui.tool == Tool::Eraser) {
         canvas.EraseAt(point, eraserRadius);
     } else if (phase == BrushPhase::Down) {
-        canvas.BeginStroke(ui.tool, ui.color, ui.width, point, ui.camera,
-                           canvasSize);
-        ui.recentColors.Add(ui.color);
+        if (ui.showCue) {
+            canvas.BeginStroke(ui.tool, kCueColor, ui.width, point, ui.camera,
+                               canvasSize);
+        } else {
+            canvas.BeginStroke(ui.tool, ui.color, ui.width, point, ui.camera,
+                               canvasSize);
+            ui.recentColors.Add(ui.color);
+        }
     } else if (canvas.IsDrawing()) {
         canvas.AddPoint(point, ui.camera, canvasSize);
+    }
+}
+
+static void DrawStrokes(ImDrawList* draw, ImVec2 min, EditorUi& ui,
+                        Vector2 canvasSize, const Canvas& canvas) {
+    // Highlighter goes first so it sits under the ink
+    for (bool under : {true, false}) {
+        for (const Stroke& stroke : canvas.GetStrokes()) {
+            if (GetToolStyle(stroke.tool).underInk == under) {
+                DrawStroke(draw, min, ui, canvasSize, stroke);
+            }
+        }
     }
 }
 
@@ -311,6 +342,7 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, InputManager& input) {
     ImVec2 size = ImGui::GetContentRegionAvail();
     ImVec2 max(min.x + size.x, min.y + size.y);
     ImGui::InvisibleButton("canvas", size);
+    bool overCanvas = ImGui::IsItemHovered() || ImGui::IsItemActive();
 
     double time = ImGui::GetTime();
 
@@ -321,33 +353,45 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, InputManager& input) {
     // A mouse press that starts off the canvas belongs to the UI
     input.update({size.x, size.y}, !ImGui::IsItemHovered());
     for (const BrushEvent& event : input.events()) {
-        HandleBrush(ui, canvas, event.phase, ToCanvas(event, min),
-                    Vector2(size.x, size.y));
+        InputPoint point = ToCanvas(event, min);
+        if (event.source == BrushSource::Touchpad) {
+            ui.lastTouch = point;
+        }
+        HandleBrush(ui, canvas, event.phase, point, dSize);
     }
 
-    ImVec2 mouse = ImGui::GetIO().MousePos;
-    float eraserRadius = ui.width * 2;
+    // The tool's cursor goes where the next ink would: the last touch in
+    // absolute mode, otherwise the mouse while it's over the canvas
+    std::optional<ImVec2> at;
+    if (ui.trackpad && ui.lastTouch) {
+        at = ImVec2(min.x + ui.lastTouch->x, min.y + ui.lastTouch->y);
+    } else if (!ui.trackpad && overCanvas) {
+        at = ImGui::GetIO().MousePos;
+    }
+    if (overCanvas) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+    }
 
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->PushClipRect(min, max, true);
     draw->AddRectFilled(min, max, IM_COL32_WHITE);
-
-    // Highlighter goes first so it sits under the ink
-    for (bool under : {true, false}) {
-        for (const Stroke& stroke : canvas.GetStrokes()) {
-            if (GetToolStyle(stroke.tool).underInk == under) {
-                DrawStroke(draw, min, ui, dSize, stroke);
-                // ImDrawList* draw, ImVec2 origin, EditorUi& ui,  Vector2
-                // canvasSize, const Stroke& stroke
-            }
-        }
+    if (ui.showCue) {
+        draw->AddRectFilled(
+            min, max, IM_COL32(kCueColor.r, kCueColor.g, kCueColor.b, 16));
     }
+    DrawStrokes(draw, min, ui, dSize, canvas);
+    DrawStrokes(draw, min, ui, dSize, ui.cueCanvas);
 
-    if (!ui.shapeTool && ui.tool == Tool::Eraser && ImGui::IsItemHovered()) {
-        draw->AddCircle(mouse, eraserRadius, IM_COL32(120, 120, 120, 255));
+    if (!ui.shapeTool && ui.tool == Tool::Eraser && at) {
+        ImU32 ring = ui.showCue ? IM_COL32(kCueColor.r, kCueColor.g,
+                                           kCueColor.b, 255)
+                                : IM_COL32(120, 120, 120, 255);
+        draw->AddCircle(*at, ui.width * 2, ring);
     }
     draw->PopClipRect();
-    DrawCanvasCue(ui, min, max);
+    if (at) {
+        DrawToolCursor(ui, *at, min, max);
+    }
 }
 
 // currently barebones ui, param shapes still works but needs the move/resizing

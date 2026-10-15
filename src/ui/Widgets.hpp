@@ -22,6 +22,9 @@ std::string Ellipsize(ImFont* font, const std::string& text, float maxWidth);
 
 void Tooltip(const char* text);
 
+// White text, so labels stand out on the toolbar band
+void ToolbarLabel(const char* text);
+
 // Square button with one icon. Returns true when clicked
 bool IconButton(const char* id, ImFont* font, const char* icon, ImVec2 size,
                 bool selected = false, const char* tooltip = nullptr,

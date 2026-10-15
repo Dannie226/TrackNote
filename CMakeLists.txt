@@ -25,6 +25,7 @@ add_executable(TrackNote
     src/files/export/ExportController.cpp
     src/files/export/ExportPath.cpp
     src/files/export/PdfExport.cpp
+    src/files/export/SvgExport.cpp
 
     src/files/import/FileImporter.cpp
     src/files/import/ImportController.cpp

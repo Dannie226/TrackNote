@@ -302,8 +302,8 @@ static void HandleBrush(EditorUi& ui, Canvas& note, BrushPhase phase,
             ShapeParams shape = ui.shape;
             if (ui.showCue) {
                 shape.borderColor = kCueColor;
-                shape.fillColor = Color(kCueColor.r, kCueColor.g, kCueColor.b,
-                                        60);
+                shape.fillColor =
+                    Color(kCueColor.r, kCueColor.g, kCueColor.b, 60);
             }
             canvas.BeginShape(shape, point);
         } else if (canvas.IsShaping()) {
@@ -348,7 +348,7 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, InputManager& input) {
 
     Vector2 dSize(size.x, size.y);
     ui.camera.SetSize(dSize);
-    ui.camera.SetPosition(dSize / 2 + Vector2(std::sin(time) * 400, 0));
+    ui.camera.SetPosition(dSize / 2);
 
     // A mouse press that starts off the canvas belongs to the UI
     input.update({size.x, size.y}, !ImGui::IsItemHovered());
@@ -383,9 +383,9 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, InputManager& input) {
     DrawStrokes(draw, min, ui, dSize, ui.cueCanvas);
 
     if (!ui.shapeTool && ui.tool == Tool::Eraser && at) {
-        ImU32 ring = ui.showCue ? IM_COL32(kCueColor.r, kCueColor.g,
-                                           kCueColor.b, 255)
-                                : IM_COL32(120, 120, 120, 255);
+        ImU32 ring = ui.showCue
+                         ? IM_COL32(kCueColor.r, kCueColor.g, kCueColor.b, 255)
+                         : IM_COL32(120, 120, 120, 255);
         draw->AddCircle(*at, ui.width * 2, ring);
     }
     draw->PopClipRect();

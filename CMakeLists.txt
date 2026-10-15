@@ -12,6 +12,11 @@ add_executable(TrackNote
     src/main.cpp
     src/ui/App.cpp
     src/ui/LibraryScreen.cpp
+    src/ui/CanvasCue.cpp
+    src/ui/Theme.cpp
+    src/ui/Widgets.cpp
+    src/ui/Sidebar.cpp
+    src/ui/MarketplaceScreen.cpp
     src/ui/EditorScreen.cpp
     src/ui/ExportMenu.cpp
     src/ui/ImportMenu.cpp
@@ -77,6 +82,11 @@ target_link_libraries(TrackNote PRIVATE
         tracknote_tools
 )
 
+# Fonts are read from the source tree, so the app runs from any folder
+target_compile_definitions(TrackNote PRIVATE
+    TRACKNOTE_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+)
+
 # Plain C++ tool logic, kept out of the app target so tests
 # can link it without a window
 add_library(tracknote_tools STATIC
@@ -84,6 +94,7 @@ add_library(tracknote_tools STATIC
     src/tools/ColorOptions.cpp
     src/tools/Tool.cpp
     src/tools/Shape.cpp
+    src/tools/Cue.cpp
     src/editor/Canvas.cpp
 )
 
@@ -98,6 +109,14 @@ add_test(NAME ColorOptionsTests COMMAND ColorOptionsTests)
 add_executable(ToolTests tests/ToolTests.cpp)
 target_link_libraries(ToolTests PRIVATE tracknote_tools)
 add_test(NAME ToolTests COMMAND ToolTests)
+
+add_executable(CueTests tests/CueTests.cpp)
+target_link_libraries(CueTests PRIVATE tracknote_tools)
+add_test(NAME CueTests COMMAND CueTests)
+
+add_executable(ShapeTests tests/ShapeTests.cpp)
+target_link_libraries(ShapeTests PRIVATE tracknote_tools)
+add_test(NAME ShapeTests COMMAND ShapeTests)
 # Notes, folders, and library queries. No UI code
 add_library(tracknote_library STATIC
     src/model/MockNoteSource.cpp

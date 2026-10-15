@@ -3,10 +3,18 @@
 #include <algorithm>
 #include <cmath>
 
+static void Reshape(Stroke& stroke) {
+    stroke.ink =
+        ShapeStroke(stroke.tool, stroke.color, stroke.width, stroke.input);
+    if (GetToolStyle(stroke.tool).grain) {
+        stroke.grain = PencilGrain(stroke.ink);
+    }
+}
+
 void Canvas::BeginStroke(Tool tool, Color color, float width,
                          InputPoint point) {
     strokes.push_back({tool, color, width, {point}, {}});
-    strokes.back().ink = ShapeStroke(tool, color, width, {point});
+    Reshape(strokes.back());
     drawing = true;
 }
 
@@ -22,8 +30,7 @@ void Canvas::AddPoint(InputPoint point) {
         return;
     }
     stroke.input.push_back(point);
-    stroke.ink = ShapeStroke(stroke.tool, stroke.color, stroke.width,
-                             stroke.input);
+    Reshape(stroke);
 }
 
 void Canvas::EndStroke() { drawing = false; }
@@ -61,9 +68,13 @@ void Canvas::EndShape() {
     }
     shaping = false;
 
+    // A click without a drag places the shape the cue showed
     const ShapeParams& params = *strokes.back().shape;
     if (std::max(params.width, params.height) < kMinShapeSize) {
-        strokes.pop_back();
+        ShapeParams placed = shapeBase;
+        placed.x = shapeStart.x;
+        placed.y = shapeStart.y;
+        strokes.back() = MakeShapeStroke(placed);
     }
 }
 

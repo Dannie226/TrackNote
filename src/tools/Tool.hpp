@@ -21,7 +21,7 @@ struct ToolStyle {
     bool roundCaps = true;   // highlighter ends are flat
     bool speedWidth = false; // brush thins out when moving fast
     bool taper = false;      // brush ends come to a point
-    bool grain = false;      // pencil opacity varies along the stroke
+    bool grain = false;      // pencil has graphite grain inside the stroke
     bool underInk = false;   // highlighter is drawn below other strokes
 };
 
@@ -45,3 +45,10 @@ struct InkPoint {
  */
 std::vector<InkPoint> ShapeStroke(Tool tool, Color color, float width,
                                   const std::vector<InputPoint>& input);
+
+/*
+ * Graphite grain for a pencil stroke: small marks scattered inside the
+ * ink. They are placed by distance along the stroke, so they stay put
+ * between frames and while the stroke grows
+ */
+std::vector<InkPoint> PencilGrain(const std::vector<InkPoint>& ink);

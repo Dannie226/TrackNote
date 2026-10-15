@@ -1,4 +1,7 @@
 #include "./App.hpp"
+#include "./CanvasCue.hpp"
+#include "./Icons.hpp"
+#include "./Widgets.hpp"
 
 #include "ui/ExportMenu.hpp"
 #include "ui/ImageTexture.hpp"
@@ -13,16 +16,29 @@ static ImU32 ToImColor(Color color, uint8_t alpha) {
     return IM_COL32(color.r, color.g, color.b, alpha);
 }
 
-// Returns true when clicked. The active tool is highlighted
+// Toolbar icons by button label. Labels without one stay text buttons
+static const char* ToolIcon(const char* label) {
+    static const char* const kIcons[][2] = {
+        {"Pen", Icon::Pen},         {"Pencil", Icon::Pencil},
+        {"Brush", Icon::Brush},     {"Highlighter", Icon::Highlighter},
+        {"Eraser", Icon::Eraser},   {"Shapes", Icon::Shapes},
+        {"Select", Icon::Pointer}};
+    for (const auto& entry : kIcons) {
+        if (label == std::string(entry[0])) {
+            return entry[1];
+        }
+    }
+    return nullptr;
+}
+
+// Returns true when clicked. The active tool is raised in white
 static bool ToolButton(const char* label, bool active) {
-    if (active) {
-        ImGui::PushStyleColor(ImGuiCol_Button,
-                              ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-    }
-    bool clicked = ImGui::Button(label);
-    if (active) {
-        ImGui::PopStyleColor();
-    }
+    const char* icon = ToolIcon(label);
+    float size = ImGui::GetFrameHeight();
+    bool clicked =
+        icon ? ui::IconButton(label, ImGui::GetFont(), icon,
+                              ImVec2(size, size), active, label)
+             : ImGui::Button(label);
     ImGui::SameLine();
     return clicked;
 }
@@ -55,20 +71,31 @@ static void DrawToolButtons(EditorUi& ui) {
     ImGui::SameLine();
 }
 
-static ImVec4 ToImVec4(Color color) {
-    return ImVec4(color.GetFloatR(), color.GetFloatG(), color.GetFloatB(),
-                  color.GetFloatA());
-}
-
 // Returns true when clicked
 static bool Swatch(const char* id, Color color, bool selected) {
-    bool clicked = ImGui::ColorButton(id, ToImVec4(color),
-                                      ImGuiColorEditFlags_AlphaPreviewHalf,
-                                      ImVec2(22, 22));
+    constexpr float kRadius = 11.0f;
+    ImVec2 min = ImGui::GetCursorScreenPos();
+    bool clicked =
+        ImGui::InvisibleButton(id, ImVec2(2 * kRadius, 2 * kRadius));
+    ImVec2 center(min.x + kRadius, min.y + kRadius);
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+
+    // Gray quarters under the color show through see-through colors
+    draw->AddCircleFilled(center, kRadius, Palette::White);
+    constexpr float kPi = 3.14159265f;
+    for (float start : {kPi, 0.0f}) {
+        draw->PathLineTo(center);
+        draw->PathArcTo(center, kRadius, start, start + kPi / 2);
+        draw->PathFillConvex(Palette::Rgb(0xC9C5BD));
+    }
+    draw->AddCircleFilled(center, kRadius,
+                          IM_COL32(color.r, color.g, color.b, color.a));
+    draw->AddCircle(center, kRadius, Palette::Rgb(0x000000, 40));
     if (selected) {
-        ImGui::GetWindowDrawList()->AddRect(
-            ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
-            IM_COL32(80, 100, 230, 255), 0.0f, 0, 2.0f);
+        draw->AddCircle(center, kRadius + 3, Palette::Accent, 0, 2.0f);
+    }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("%s", id[0] == '#' ? "Pick this color" : id);
     }
     return clicked;
 }
@@ -151,6 +178,7 @@ static void DrawColorButtons(EditorUi& ui) {
         ImGui::OpenPopup("color");
     }
     DrawColorPopup(ui);
+    DrawCueToggle(ui);
 }
 
 static void DrawStroke(ImDrawList* draw, ImVec2 origin, const Stroke& stroke) {
@@ -179,25 +207,58 @@ static void DrawStroke(ImDrawList* draw, ImVec2 origin, const Stroke& stroke) {
                               ImDrawFlags_Closed, ink[0].width);
         }
     } else if (ink.size() == 1) {
-        draw->AddCircleFilled(at(ink[0]), ink[0].width / 2,
-                              ToImColor(stroke.color, ink[0].alpha));
+        // A dot takes the shape of the tool's tip, like the cue
+        ImU32 color = ToImColor(stroke.color, ink[0].alpha);
+        float half = ink[0].width / 2;
+        if (style.roundCaps) {
+            draw->AddCircleFilled(at(ink[0]), half, color);
+        } else {
+            ImVec2 center = at(ink[0]);
+            draw->AddRectFilled(ImVec2(center.x - half, center.y - half),
+                                ImVec2(center.x + half, center.y + half),
+                                color);
+        }
     } else if (style.speedWidth || style.taper) {
-        // Width changes per point, so each segment is its own quad with
-        // round joints. The brush is opaque, so overlaps don't show
+        // Each point gets its own edge points, and neighboring quads share
+        // them, so width changes leave a smooth edge instead of steps.
+        // Circles round the joints. The brush is opaque, so overlaps
+        // don't show
+        ImU32 color = ToImColor(stroke.color, ink[0].alpha);
+        std::vector<ImVec2> left, right;
         for (size_t i = 0; i < ink.size(); i++) {
-            ImU32 color = ToImColor(stroke.color, ink[i].alpha);
-            draw->AddCircleFilled(at(ink[i]), ink[i].width / 2, color);
-            if (i + 1 < ink.size()) {
-                draw->AddLine(at(ink[i]), at(ink[i + 1]), color,
-                              (ink[i].width + ink[i + 1].width) / 2);
-            }
+            const InkPoint& prev = ink[i > 0 ? i - 1 : i];
+            const InkPoint& next = ink[i + 1 < ink.size() ? i + 1 : i];
+            float dx = next.x - prev.x;
+            float dy = next.y - prev.y;
+            float length = std::max(std::hypot(dx, dy), 0.001f);
+            float half = ink[i].width / 2;
+            ImVec2 p = at(ink[i]);
+            left.push_back(ImVec2(p.x - dy / length * half,
+                                  p.y + dx / length * half));
+            right.push_back(ImVec2(p.x + dy / length * half,
+                                   p.y - dx / length * half));
+            draw->AddCircleFilled(p, half, color);
+        }
+        for (size_t i = 0; i + 1 < ink.size(); i++) {
+            draw->AddQuadFilled(left[i], left[i + 1], right[i + 1], right[i],
+                                color);
         }
     } else if (style.grain) {
-        // Separate segments so each one keeps its own opacity
-        for (size_t i = 0; i + 1 < ink.size(); i++) {
-            draw->AddLine(at(ink[i]), at(ink[i + 1]),
-                          ToImColor(stroke.color, ink[i].alpha),
-                          ink[i].width);
+        // A light continuous base keeps the tone even along the stroke,
+        // then the grain on top gives it the texture of graphite
+        std::vector<ImVec2> points;
+        for (const InkPoint& p : ink) {
+            points.push_back(at(p));
+        }
+        draw->AddPolyline(points.data(), static_cast<int>(points.size()),
+                          ToImColor(stroke.color, ink[0].alpha / 2),
+                          ImDrawFlags_None, ink[0].width * 0.8f);
+        for (const InkPoint& g : stroke.grain) {
+            ImVec2 c = at(g);
+            float half = g.width / 2;
+            draw->AddRectFilled(ImVec2(c.x - half, c.y - half),
+                                ImVec2(c.x + half, c.y + half),
+                                ToImColor(stroke.color, g.alpha));
         }
     } else {
         // One path, so see-through ink doesn't darken where segments meet
@@ -336,6 +397,7 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId) 
         draw->AddCircle(mouse, eraserRadius, IM_COL32(120, 120, 120, 255));
     }
     draw->PopClipRect();
+    DrawCanvasCue(ui, min, max);
 }
 
 // currently barebones ui, param shapes still works but needs the move/resizing feature to be useful

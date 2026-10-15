@@ -8,7 +8,8 @@
 #include <ctime>
 #include <filesystem>
 
-App::App(const std::string& notesFolder) : now(std::time(nullptr)) {
+App::App(const std::string& notesFolder)
+    : fonts(LoadTheme()), now(std::time(nullptr)) {
     if (notesFolder.empty() || !UseNotesFolder(notesFolder)) {
         UseSampleNotes();
     }
@@ -46,23 +47,50 @@ void App::OpenNote(const std::string& id) {
     screen = Screen::Editor;
 }
 
+// The editor lays out its own rows, so the bands behind the title row
+// and the toolbar are drawn here, sized from the same style values
+static void DrawEditorBands() {
+    const ImGuiStyle& style = ImGui::GetStyle();
+    ImVec2 pos = ImGui::GetWindowPos();
+    float right = pos.x + ImGui::GetWindowWidth();
+    float row = ImGui::GetFrameHeight();
+    float title = pos.y + style.WindowPadding.y + row + style.ItemSpacing.y / 2;
+    float toolbar = title + row + style.ItemSpacing.y;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(pos, ImVec2(right, title), Palette::HeaderBg);
+    draw->AddRectFilled(ImVec2(pos.x, title), ImVec2(right, toolbar),
+                        Palette::BarBg);
+}
+
 void App::Frame() {
     now = std::time(nullptr);
 
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->WorkPos);
     ImGui::SetNextWindowSize(viewport->WorkSize);
+    // The library places everything itself, from the window's corner
+    bool padded = screen == Screen::Editor;
+    if (!padded) {
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    }
     ImGui::Begin("##root", nullptr,
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                      ImGuiWindowFlags_NoSavedSettings |
                      ImGuiWindowFlags_NoBringToFrontOnFocus);
+    if (!padded) {
+        ImGui::PopStyleVar();
+    }
 
     switch (screen) {
     case Screen::Library:
         DrawLibraryScreen(*this);
         break;
     case Screen::Editor:
+        DrawEditorBands();
         DrawEditorScreen(*this);
+        break;
+    case Screen::Marketplace:
+        DrawMarketplaceScreen(*this);
         break;
     }
 

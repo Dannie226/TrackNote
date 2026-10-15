@@ -1,0 +1,56 @@
+#pragma once
+
+#include "./Theme.hpp"
+
+#include <cstdint>
+#include <string>
+
+/*
+ * Small widgets drawn to match the mockups. Each one places itself at
+ * the current ImGui cursor
+ */
+namespace ui {
+
+void DrawText(ImDrawList* draw, ImFont* font, ImVec2 pos, ImU32 color,
+              const char* text, float wrapWidth = 0);
+ImVec2 Measure(ImFont* font, const char* text);
+
+/*
+ * Cuts text to fit maxWidth, ending with "..."
+ */
+std::string Ellipsize(ImFont* font, const std::string& text, float maxWidth);
+
+void Tooltip(const char* text);
+
+// Square button with one icon. Returns true when clicked
+bool IconButton(const char* id, ImFont* font, const char* icon, ImVec2 size,
+                bool selected = false, const char* tooltip = nullptr,
+                ImU32 color = Palette::Text);
+
+// Rounded filter pill. Selected chips get the accent outline
+bool Chip(const char* id, ImFont* font, const char* label, bool selected);
+
+// Icon and label button, filled with the accent when primary
+bool Button(const char* id, const Fonts& fonts, const char* icon,
+            const char* label, bool primary, float height = 38);
+
+// Search field with a magnifier icon. Returns true while the text changes
+bool SearchBox(const char* id, const Fonts& fonts, char* buffer,
+               size_t bufferSize, float width, const char* hint);
+
+// Tiny label like LOCAL. Returns its width
+float Badge(ImDrawList* draw, ImFont* font, ImVec2 pos, const char* text,
+            ImU32 background, ImU32 color);
+
+// Circle with initials. The color comes from the id, so each person
+// keeps the same one
+void Avatar(ImDrawList* draw, ImFont* font, ImVec2 center, float radius,
+            const std::string& id, const std::string& name);
+
+void Star(ImDrawList* draw, ImVec2 center, float radius, bool filled,
+          ImU32 color);
+
+// "Today", "Yesterday", or "Sep 24"
+std::string RelativeDate(int64_t time, int64_t now);
+
+} // namespace ui

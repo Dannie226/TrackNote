@@ -163,6 +163,18 @@ static void TestRecent() {
           library.Query(query)[0]->id == id);
 }
 
+static void TestAllTags() {
+    MockNoteSource source(kNow);
+    Library library;
+    library.Load(source);
+
+    std::vector<std::string> tags = library.AllTags();
+    CHECK(tags.size() == 8);
+    CHECK(tags.front() == "Art");
+    CHECK(tags[1] == "Calculus"); // before "CS 307" when case is ignored
+    CHECK(tags.back() == "STEM");
+}
+
 int main() {
     TestFolderShowsSubfolders();
     TestBreadcrumbPath();
@@ -172,5 +184,6 @@ int main() {
     TestFavorites();
     TestOwnership();
     TestRecent();
+    TestAllTags();
     return CheckResult("LibraryTests");
 }

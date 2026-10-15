@@ -73,3 +73,4 @@ struct App {
 
 void DrawLibraryScreen(App& app);
 void DrawEditorScreen(App& app);
+void DrawSidebar(App& app, float width);

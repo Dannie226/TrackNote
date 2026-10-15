@@ -160,6 +160,22 @@ int Library::CountNotes(const std::string& folderId) const {
         }));
 }
 
+std::vector<std::string> Library::AllTags() const {
+    std::vector<std::string> tags;
+    for (const NoteSummary& note : notes) {
+        for (const std::string& tag : note.tags) {
+            if (std::find(tags.begin(), tags.end(), tag) == tags.end()) {
+                tags.push_back(tag);
+            }
+        }
+    }
+    std::sort(tags.begin(), tags.end(),
+              [](const std::string& a, const std::string& b) {
+                  return Lower(a) < Lower(b);
+              });
+    return tags;
+}
+
 std::string Library::CreateFolder(const std::string& name,
                                   const std::string& parentId) {
     if (name.find_first_not_of(' ') == std::string::npos) {

@@ -15,6 +15,7 @@ add_executable(TrackNote
     src/ui/CanvasCue.cpp
     src/ui/Theme.cpp
     src/ui/Widgets.cpp
+    src/ui/Sidebar.cpp
     src/ui/EditorScreen.cpp
 
     src/input/InputManager.cpp

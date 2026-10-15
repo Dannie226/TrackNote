@@ -63,6 +63,11 @@ class Library {
     int CountNotes(const std::string& folderId) const;
 
     /*
+     * Every tag used by a note, once each, A to Z ignoring case
+     */
+    std::vector<std::string> AllTags() const;
+
+    /*
      * Returns the new id, or empty if the name is blank or taken
      */
     std::string CreateFolder(const std::string& name,

@@ -1,0 +1,135 @@
+#include "./App.hpp"
+#include "./Icons.hpp"
+#include "./Widgets.hpp"
+
+#include <string>
+
+static constexpr float kRowHeight = 32.0f;
+
+static bool NavItem(App& app, float width, const char* id, const char* icon,
+                    const char* label, bool active, bool enabled) {
+    ImVec2 pos = ImGui::GetCursorScreenPos();
+    ImVec2 size(width, 38);
+    ImGui::BeginDisabled(!enabled);
+    bool clicked = ImGui::InvisibleButton(id, size);
+    bool hovered = ImGui::IsItemHovered();
+    ImGui::EndDisabled();
+
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    if (active || hovered) {
+        draw->AddRectFilled(pos, ImVec2(pos.x + size.x, pos.y + size.y),
+                            Palette::SidebarActive, 8);
+    }
+    ImU32 color = !enabled ? Palette::Rgb(0x5E5B66)
+                  : active ? Palette::White
+                           : Palette::SidebarText;
+    ui::DrawText(draw, app.fonts.medium, ImVec2(pos.x + 14, pos.y + 10),
+                 active ? Palette::Rgb(0xA78BFA) : color, icon);
+    ui::DrawText(draw, app.fonts.medium, ImVec2(pos.x + 42, pos.y + 10),
+                 color, label);
+    return clicked;
+}
+
+// Every folder, indented under its parent. Clicking one opens it
+static void DrawFolderRows(App& app, const std::string& parentId, int depth,
+                           float width) {
+    LibraryQuery& query = app.libraryUi.query;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    for (const Folder* folder : app.library.ChildFolders(parentId)) {
+        ImVec2 pos = ImGui::GetCursorScreenPos();
+        ImGui::PushID(folder->id.c_str());
+        bool clicked = ImGui::InvisibleButton("##folder",
+                                              ImVec2(width, kRowHeight - 4));
+        bool hovered = ImGui::IsItemHovered();
+        ImGui::PopID();
+        bool active = app.screen == Screen::Library &&
+                      query.view == LibraryView::All &&
+                      query.folderId == folder->id;
+        if (clicked) {
+            query.folderId = folder->id;
+            query.view = LibraryView::All;
+            app.screen = Screen::Library;
+        }
+
+        if (active || hovered) {
+            draw->AddRectFilled(
+                pos, ImVec2(pos.x + width, pos.y + kRowHeight - 4),
+                Palette::SidebarActive, 6);
+        }
+        float x = pos.x + 14 + depth * 16;
+        ImU32 color = active ? Palette::White : Palette::SidebarText;
+        ui::DrawText(draw, app.fonts.small, ImVec2(x, pos.y + 8),
+                     active ? Palette::Rgb(0xA78BFA) : color, Icon::Folder);
+        std::string count = std::to_string(app.library.CountNotes(folder->id));
+        float countWidth = ui::Measure(app.fonts.small, count.c_str()).x;
+        std::string name = ui::Ellipsize(app.fonts.small, folder->name,
+                                         pos.x + width - x - countWidth - 40);
+        ui::DrawText(draw, app.fonts.small, ImVec2(x + 22, pos.y + 8), color,
+                     name.c_str());
+        ui::DrawText(draw, app.fonts.small,
+                     ImVec2(pos.x + width - 12 - countWidth, pos.y + 8),
+                     Palette::Rgb(0x6E6B78), count.c_str());
+
+        DrawFolderRows(app, folder->id, depth + 1, width);
+    }
+}
+
+void DrawSidebar(App& app, float width) {
+    ImVec2 origin = ImGui::GetWindowPos();
+    float height = ImGui::GetWindowHeight();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(origin, ImVec2(origin.x + width, origin.y + height),
+                        Palette::SidebarBg);
+
+    const Person& user = app.library.GetCurrentUser();
+    std::string firstName = user.name.substr(0, user.name.find(' '));
+    ui::DrawText(draw, app.fonts.heading,
+                 ImVec2(origin.x + 20, origin.y + 22), Palette::White,
+                 "TrackNote");
+    ui::DrawText(draw, app.fonts.small, ImVec2(origin.x + 20, origin.y + 48),
+                 Palette::SidebarText, (firstName + "'s Workspace").c_str());
+
+    ImGui::SetCursorScreenPos(ImVec2(origin.x + 14, origin.y + 86));
+    ImGui::BeginGroup();
+    float itemWidth = width - 28;
+
+    // Active Note goes back to the last note opened
+    bool hasNote = app.library.FindNote(app.openNoteId) != nullptr;
+    if (NavItem(app, itemWidth, "##nav-note", Icon::BookOpen, "Active Note",
+                app.screen == Screen::Editor, hasNote)) {
+        app.OpenNote(app.openNoteId);
+    }
+    if (!hasNote) {
+        ui::Tooltip("Open a note from the library first");
+    }
+    if (NavItem(app, itemWidth, "##nav-library", Icon::Library, "My Library",
+                app.screen == Screen::Library, true)) {
+        app.screen = Screen::Library;
+    }
+
+    ImGui::Dummy(ImVec2(0, 8));
+    ImVec2 label = ImGui::GetCursorScreenPos();
+    ui::DrawText(draw, app.fonts.badge, ImVec2(label.x + 14, label.y),
+                 Palette::Rgb(0x6E6B78), "FOLDERS");
+    ImGui::Dummy(ImVec2(0, 14));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 2));
+    DrawFolderRows(app, "", 0, itemWidth);
+    ImGui::PopStyleVar();
+    ImGui::EndGroup();
+
+    // Account footer
+    float footerY = origin.y + height - 72;
+    draw->AddRectFilled(ImVec2(origin.x, footerY),
+                        ImVec2(origin.x + width, origin.y + height),
+                        Palette::SidebarBg);
+    draw->AddLine(ImVec2(origin.x + 20, footerY),
+                  ImVec2(origin.x + width - 20, footerY),
+                  Palette::SidebarActive);
+    ui::Avatar(draw, app.fonts.small, ImVec2(origin.x + 38, footerY + 36), 17,
+               user.id, user.name);
+    ui::DrawText(draw, app.fonts.medium, ImVec2(origin.x + 66, footerY + 19),
+                 Palette::White, user.name.c_str());
+    std::string count = std::to_string(app.library.CountNotes("")) + " Notes";
+    ui::DrawText(draw, app.fonts.small, ImVec2(origin.x + 66, footerY + 38),
+                 Palette::SidebarText, count.c_str());
+}

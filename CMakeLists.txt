@@ -12,6 +12,7 @@ add_executable(TrackNote
     src/main.cpp
     src/ui/App.cpp
     src/ui/LibraryScreen.cpp
+    src/ui/CanvasCue.cpp
     src/ui/EditorScreen.cpp
 
     src/input/InputManager.cpp

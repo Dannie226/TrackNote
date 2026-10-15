@@ -1,4 +1,5 @@
 #include "./App.hpp"
+#include "./CanvasCue.hpp"
 
 #include "imgui.h"
 
@@ -255,6 +256,7 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas) {
         draw->AddCircle(mouse, eraserRadius, IM_COL32(120, 120, 120, 255));
     }
     draw->PopClipRect();
+    DrawCanvasCue(ui, min, max);
 }
 
 // currently barebones ui, param shapes still works but needs the move/resizing feature to be useful

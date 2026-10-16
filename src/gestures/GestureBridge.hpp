@@ -74,14 +74,14 @@ public:
         // How fast the fingers must be moving sideways, in pad widths per
         // second, when the flick is judged. A flick is around 2 to 4, a
         // deliberate slow swipe under 1
-        double swipeVelocity = 1.5;
+        double swipeVelocity = 1.2;
         // The speed is measured over this many seconds of the most recent
         // movement, so one jittery frame can't set it off
         double swipeWindow = 0.12;
         // After a page swipe turns the page, every gesture (pan, zoom,
         // rotate and another swipe) is ignored for this many seconds, so
         // the fingers lifting or drifting off the pad doesn't move the view
-        double swipeLockout = 0.5;
+        double swipeLockout = 0.8;
         // The swipe has to be this many times longer (and faster) sideways
         // than up or down, so a vertical three finger gesture doesn't turn
         // the page

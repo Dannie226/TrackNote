@@ -903,3 +903,76 @@ ls -l build/linux_poll    # should show -rwxr-sr-x ... input
 ```
 
 If you still get `pad=0`, paste the line just above "Failed to handle stdin action" and I'll go from there. Once `pad=1` shows, two-finger scroll in Relative mode should move the view.
+## Output Commit
+#### Prompts: make multipage create new pages and import each page individually
+I'm reading through the TrackNote source to see how importing and notes work, so a multipage PDF can become separate pages. Next I'll check the PDF code and the note model.
+
+Now the main part: making `ImportController` page-aware and having it split a PDF across pages.
+
+Edits are in place. Now I'll compile-check what I can with the headers the project ships.
+
+All checks pass. I'll package the changes as a patch against your original source.
+
+Importing a multipage PDF now creates one new note page per PDF page and imports each page onto its own note page. I tested the import logic against the real PDFium library with a 5-page PDF, but I couldn't build `EditorScreen.cpp` here because imgui isn't in the tar, so the editor changes are unbuilt. The patch is `multipage-pdf-import.patch`; apply it from the repo root with `patch -p1 < multipage-pdf-import.patch`.
+
+**What happens when you import a PDF**
+- **Page placement:** PDF page 1 goes on the note page you're on. Pages 2 to N are added at the end of the note, one per PDF page, and you stay on the page you started from.
+- **Where it applies:** This works from the Import button and from dragging a file onto the window.
+- **Bad PDFs:** A PDF that is password-protected or won't open adds no pages and shows an error.
+- **Page switching:** Each note page shows only its own images, and select, move and delete work on the current page only.
+- **Delete page:** Deleting a note page removes its images, and the pages after it shift up.
+- **Remove last import:** The menu item now removes everything the last import added, so a whole PDF goes at once. The pages it created stay and need deleting separately.
+
+**Rendering and files touched**
+- **Rendering:** Page 1 is drawn right away and the rest are drawn when you first view them, so a long PDF doesn't freeze the app or fill memory.
+- **Files touched:** The changes are in `FileImporter`, `ImportController`, `Canvas`, `EditorScreen` and `ImportMenu`.
+
+**Test results**
+- A 5-page PDF produced 5 images on 5 note pages, with later pages rendering on demand.
+- Hit testing, selection, deleting a page and removing the last import all behaved correctly per page.
+- A missing file added no pages.
+
+**Existing limitation I didn't change:** imported images aren't saved in the note file, because `WriteNoteFile` only writes the undo tree. After reopening a note, the image pages won't come back with their images, and empty pages may not persist either. If you want me to add image and page saving, that would be a separate change in `NoteFile` and the file format.
+#### Prompt: make a 3 finger swipe with high enough velocity switch pages
+I'll start by reading the existing gesture and input code to see what touch data is available.
+
+The bridge already has a three-finger page swipe, distance-based with no velocity check. I'll look at its implementation and where `pageSwipe` is consumed.
+
+A swipe already exists, but it only checks distance, so a slow drag turns the page just like a flick. I need to see how the matcher computes velocity before gating on it.
+
+Now a simulation at 60 Hz with three fingers, covering fast, slow, vertical and mixed swipes.
+
+A three-finger swipe now only switches pages when it's a fast flick; a slow drag does nothing. I tested the gesture logic in a 60 Hz simulation, but the full app wasn't built or run on a real trackpad.
+
+The swipe was already wired to the editor, but it only checked distance, so a slow drag turned the page too. I added a speed check to it in `GestureBridge`.
+
+- **Direction:** Flicking left goes to the next page, and flicking right goes to the previous one. Flicking left on the last page still adds a new page.
+- **Speed:** It's measured over the last 0.12 s of movement, so one jittery frame can't trigger it. This is separate from the matcher's own velocity, which is only filled in for scrolls, and a fast flick can be read as a pinch.
+- **Guards:** It still has to be mostly sideways, so a vertical flick doesn't count. A short jerk back against the direction of a slow drag doesn't count either.
+- **Distance and repeats:** The minimum travel dropped from 0.25 to 0.08 of the pad width, since flicks are short and speed now does the filtering. It fires once per touch.
+
+The thresholds are in `GestureBridge::Config`:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `swipeVelocity` | 1.5 | Pad widths per second needed |
+| `swipeDistance` | 0.08 | Minimum travel, in pad widths |
+| `swipeWindow` | 0.12 | Seconds of movement the speed is measured over |
+
+I picked the 1.5 default as a guess, with a flick around 2–4 and a deliberate swipe under 1. If it feels too hard or too easy on your trackpad, adjust `swipeVelocity` first.
+
+In the simulation, fast left and right flicks switched pages. These did not: slow and medium swipes, fast vertical and mostly-vertical flicks, a tiny twitch, and a backtrack. A slow drag followed by a fast flick did switch, and one long fast swipe only turned one page.
+
+I also updated an out-of-date comment in `EditorScreen.cpp` that said pages weren't implemented. The patch is `multipage-pdf-import-and-swipe.patch`; it replaces the earlier one and includes the PDF import changes. Apply it from the repo root with `patch -p1 < multipage-pdf-import-and-swipe.patch`.
+#### Prompt: make a swipe disable other gestures for 0.5 secs
+When a swipe turns the page, the app now ignores all trackpad gestures for 0.5 seconds. In a simulated 60 Hz test, a two-finger scroll or a second flick inside that window did nothing. A scroll and a flick after it worked again, and with no swipe beforehand, scrolling worked as normal.
+
+The change is in `GestureBridge`:
+- **What's ignored:** Pan, zoom, rotate and another page swipe are all dropped during the lockout, so fingers lifting or drifting off the pad can't nudge the view right after a page turn.
+- **When it starts:** The 0.5 seconds start the moment the swipe is recognized, not when your fingers lift.
+- **Continuing gestures:** The gesture tracker keeps following your fingers during the lockout. A gesture still in progress when it ends carries on without a jump.
+- **Setting:** The length is `swipeLockout` in `GestureBridge::Config` and defaults to `0.5`. Set it to `0` to turn the lockout off.
+
+This only covers trackpad gestures. Mouse and pen drawing, and keyboard shortcuts, are not blocked. If you want drawing blocked for those 0.5 seconds too, say so.
+
+I updated `multipage-pdf-import-and-swipe.patch`; it replaces the previous one and still includes the earlier changes.

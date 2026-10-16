@@ -39,7 +39,10 @@ static LRESULT CALLBACK TouchpadSubclass(HWND hwnd, UINT msg, WPARAM wParam,
                                          DWORD_PTR ref) {
 
     if (msg == WM_INPUT) {
-
+        static int count = 0;
+        if (++count % 50 == 1) {
+            fprintf(stderr, "WM_INPUT #%d\n", count);
+        }
         ((WindowsTouchpadReader*)ref)->HandleRawInput((HRAWINPUT)lParam);
     }
 
@@ -109,7 +112,9 @@ int main(int argc, char** argv) {
 #ifdef TRACK_WINDOWS
     WindowsTouchpadReader touchpadReader;
     HWND hwnd = glfwGetWin32Window(window);
-    touchpadReader.Register(hwnd);
+    if (!touchpadReader.Register(hwnd)) {
+        fprintf(stderr, "Touchpad register failed: %lu\n", GetLastError());
+    }
     SetWindowSubclass(hwnd, TouchpadSubclass, 1, (DWORD_PTR)&touchpadReader);
     app.input.addBackend(
         std::make_unique<WindowsTouchpadBackend>(touchpadReader));

@@ -282,7 +282,16 @@ if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         )")
         install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-linux-x64/lib/libpdfium.so" DESTINATION /usr/lib)
 elseif (CMAKE_SYSTEM_NAME STREQUAL Windows)
-    # ...everything already there...
+    # Touchpad contacts are read with the tracking app's reader
+    target_sources(TrackNote PRIVATE
+            src/abstrack/tracking/windows_touchpad/WindowsTouchpadReader.cpp
+            src/WindowsTrackpad/WindowsTouchpadBackend.h
+    )
+
+    # windows.h otherwise defines min and max as macros, which
+    # breaks std::min
+    target_compile_definitions(TrackNote PRIVATE TRACK_WINDOWS
+            NOMINMAX)
     target_link_libraries(TrackNote PRIVATE
             hid
             comctl32

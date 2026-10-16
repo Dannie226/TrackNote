@@ -56,10 +56,10 @@ class GestureMatcher {
         // Spread change needed to lock to a pinch
         double pinchRatio = 1.1;
         // Rotation (radians) needed to lock to a rotate
-        double rotateAngle = 10.0 * 3.14159265358979323846 / 180.0;
+        double rotateAngle = 5.0 * 3.14159265358979323846 / 180.0;
         // Multi-finger gestures only start once all fingers have been
         // down together for at least this long (seconds)
-        double minOverlap = 0.03;
+        double minOverlap = 0.05;
     };
 
     /*

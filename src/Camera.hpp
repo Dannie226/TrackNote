@@ -1,6 +1,6 @@
 #include "math/Matrix3.hpp"
 #include "math/Vector2.hpp"
-#pragma
+#pragma once
 
 class Camera {
 public:
@@ -39,8 +39,22 @@ public:
      */
     void ZoomAroundPoint(Vector2 local, double widthDelta);
 
+    /*
+     * The three below work with the camera's rotation, and take a point
+     * in the same -1.0 to 1.0 space as LocalToWorldSpace. They keep the
+     * world point under `local` where it is on screen, so the view turns
+     * and scales about the fingers
+     */
+
+    // Content follows a movement of `local` (a change in that space)
+    void PanLocal(Vector2 local);
+    // factor above 1 magnifies, the visible part of the world gets smaller
+    void ZoomAbout(Vector2 local, double factor);
+    // The content turns on screen by radians, in window coordinates (y down)
+    void RotateAbout(Vector2 local, double radians);
+
 private:
     Vector2 position;
     Vector2 size;
-    double rotation;
+    double rotation = 0.0;
 };

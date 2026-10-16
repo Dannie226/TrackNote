@@ -64,7 +64,6 @@ void Canvas::AddPoint(InputPoint point, Camera& cam, Vector2 canvasSize) {
 
 void Canvas::EndStroke() {
     drawing = false;
-
     uint64_t strokeId = tree.GetItemID();
 
     std::vector<Vector2> points;

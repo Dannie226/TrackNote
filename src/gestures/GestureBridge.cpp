@@ -11,6 +11,7 @@ void GestureBridge::Reset() {
     matcher.Clear();
     result = GestureMatcher::Result();
     driving = false;
+    swipeFired = false;
 }
 
 ViewDelta GestureBridge::Process(double time, float canvasWidth,
@@ -19,6 +20,13 @@ ViewDelta GestureBridge::Process(double time, float canvasWidth,
 
     ViewDelta delta;
     driving = false;
+
+    if (result.fingers == 3) {
+        ProcessSwipe(delta);
+        return delta;
+    }
+    swipeFired = false;
+
     if (result.fingers != 2 || result.type == GestureMatcher::Type::None) {
         return delta;
     }
@@ -53,4 +61,25 @@ ViewDelta GestureBridge::Process(double time, float canvasWidth,
     }
 
     return delta;
+}
+
+void GestureBridge::ProcessSwipe(ViewDelta& delta) {
+    if (!config.enableSwipe || swipeFired) {
+        return;
+    }
+
+    // Totals since the three fingers came down, in pad widths. They are
+    // kept whichever gesture type the matcher locked to, since fingers
+    // drifting apart during a swipe can look like a pinch
+    double dx = result.totalTranslation.x;
+    double dy = result.totalTranslation.y;
+
+    if (std::abs(dx) < config.swipeDistance ||
+        std::abs(dx) < config.swipeDominance * std::abs(dy)) {
+        return;
+    }
+
+    // Fingers moving left turn to the next page
+    delta.pageSwipe = dx < 0.0 ? 1 : -1;
+    swipeFired = true;
 }

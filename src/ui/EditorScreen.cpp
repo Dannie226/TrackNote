@@ -11,6 +11,7 @@
 #include "imgui.h"
 
 #include <algorithm>
+#include <functional>
 #include <cmath>
 #include <optional>
 
@@ -189,6 +190,9 @@ static void DrawStroke(ImDrawList* draw, ImVec2 origin, EditorUi& ui,
     const std::vector<InkPoint>& ink = stroke.ink;
     ToolStyle style = GetToolStyle(stroke.tool);
 
+    // Widths are in world units, so they grow and shrink with the zoom
+    float k = canvasSize.x / static_cast<float>(ui.camera.GetSize().x);
+
     auto at = [&](const InkPoint& p) {
         Vector2 local_point = ui.camera.WorldSpaceToLocal(Vector2(p.x, p.y));
         local_point += Vector2(1, 1);
@@ -213,12 +217,12 @@ static void DrawStroke(ImDrawList* draw, ImVec2 origin, EditorUi& ui,
         if (shape.borderWidth > 0.0f) {
             draw->AddPolyline(points.data(), static_cast<int>(points.size()),
                               ToImColor(stroke.color, ink[0].alpha),
-                              ImDrawFlags_Closed, ink[0].width);
+                              ImDrawFlags_Closed, ink[0].width * k);
         }
     } else if (ink.size() == 1) {
         // A dot takes the shape of the tool's tip, like the cue
         ImU32 color = ToImColor(stroke.color, ink[0].alpha);
-        float half = ink[0].width / 2;
+        float half = ink[0].width * k / 2;
         if (style.roundCaps) {
             draw->AddCircleFilled(at(ink[0]), half, color);
         } else {
@@ -240,7 +244,7 @@ static void DrawStroke(ImDrawList* draw, ImVec2 origin, EditorUi& ui,
             float dx = next.x - prev.x;
             float dy = next.y - prev.y;
             float length = std::max(std::hypot(dx, dy), 0.001f);
-            float half = ink[i].width / 2;
+            float half = ink[i].width * k / 2;
             ImVec2 p = at(ink[i]);
             left.push_back(
                 ImVec2(p.x - dy / length * half, p.y + dx / length * half));
@@ -261,10 +265,10 @@ static void DrawStroke(ImDrawList* draw, ImVec2 origin, EditorUi& ui,
         }
         draw->AddPolyline(points.data(), static_cast<int>(points.size()),
                           ToImColor(stroke.color, ink[0].alpha / 2),
-                          ImDrawFlags_None, ink[0].width * 0.8f);
+                          ImDrawFlags_None, ink[0].width * k * 0.8f);
         for (const InkPoint& g : stroke.grain) {
             ImVec2 c = at(g);
-            float half = g.width / 2;
+            float half = g.width * k / 2;
             draw->AddRectFilled(ImVec2(c.x - half, c.y - half),
                                 ImVec2(c.x + half, c.y + half),
                                 ToImColor(stroke.color, g.alpha));
@@ -277,11 +281,11 @@ static void DrawStroke(ImDrawList* draw, ImVec2 origin, EditorUi& ui,
         }
         draw->AddPolyline(points.data(), static_cast<int>(points.size()),
                           ToImColor(stroke.color, ink[0].alpha),
-                          ImDrawFlags_None, ink[0].width);
+                          ImDrawFlags_None, ink[0].width * k);
         if (style.roundCaps) {
-            draw->AddCircleFilled(points.front(), ink[0].width / 2,
+            draw->AddCircleFilled(points.front(), ink[0].width * k / 2,
                                   ToImColor(stroke.color, ink[0].alpha));
-            draw->AddCircleFilled(points.back(), ink.back().width / 2,
+            draw->AddCircleFilled(points.back(), ink.back().width * k / 2,
                                   ToImColor(stroke.color, ink[0].alpha));
         }
     }
@@ -306,11 +310,29 @@ static InputPoint ToCanvas(const BrushEvent& event, ImVec2 min) {
     return {event.x, event.y};
 }
 
+// A shape sized in screen pixels, made to look that size at the current zoom
+static ShapeParams ToWorldShape(ShapeParams shape, float pxToWorld) {
+    shape.width *= pxToWorld;
+    shape.height *= pxToWorld;
+    shape.borderWidth *= pxToWorld;
+    return shape;
+}
+
 static void HandleBrush(EditorUi& ui, Canvas& note, BrushPhase phase,
-                        InputPoint point, Vector2 canvasSize) {
+                        InputPoint screenPoint, Vector2 canvasSize) {
     // Cue mode draws on its own canvas in red, so the note is untouched
     Canvas& canvas = ui.showCue ? ui.cueCanvas : note;
-    float eraserRadius = ui.width * 2;
+
+    // Pen strokes take canvas pixels and map them with the camera. Shapes
+    // and the eraser work on the strokes themselves, so they need the point
+    // in world coordinates, and sizes picked in pixels turned into world units
+    float pxToWorld = static_cast<float>(ui.camera.GetSize().x / canvasSize.x);
+    Vector2 world = ui.camera.LocalToWorldSpace(
+        Vector2(screenPoint.x / (canvasSize.x / 2) - 1,
+                screenPoint.y / (canvasSize.y / 2) - 1));
+    InputPoint point = {static_cast<float>(world.x),
+                        static_cast<float>(world.y)};
+    float eraserRadius = ui.width * 2 * pxToWorld;
     if (phase == BrushPhase::Up) {
         // Both, in case cue mode changed in the middle of a stroke
         for (Canvas* c : {&note, &ui.cueCanvas}) {
@@ -322,7 +344,7 @@ static void HandleBrush(EditorUi& ui, Canvas& note, BrushPhase phase,
         }
     } else if (ui.shapeTool) {
         if (phase == BrushPhase::Down) {
-            ShapeParams shape = ActiveShape(ui);
+            ShapeParams shape = ToWorldShape(ActiveShape(ui), pxToWorld);
             if (ui.showCue) {
                 shape.borderColor = kCueColor;
                 shape.fillColor =
@@ -336,15 +358,15 @@ static void HandleBrush(EditorUi& ui, Canvas& note, BrushPhase phase,
         canvas.EraseAt(point, eraserRadius);
     } else if (phase == BrushPhase::Down) {
         if (ui.showCue) {
-            canvas.BeginStroke(ui.tool, kCueColor, ui.width, point, ui.camera,
-                               canvasSize);
+            canvas.BeginStroke(ui.tool, kCueColor, ui.width * pxToWorld,
+                               screenPoint, ui.camera, canvasSize);
         } else {
-            canvas.BeginStroke(ui.tool, ui.color, ui.width, point, ui.camera,
-                               canvasSize);
+            canvas.BeginStroke(ui.tool, ui.color, ui.width * pxToWorld,
+                               screenPoint, ui.camera, canvasSize);
             ui.recentColors.Add(ui.color);
         }
     } else if (canvas.IsDrawing()) {
-        canvas.AddPoint(point, ui.camera, canvasSize);
+        canvas.AddPoint(screenPoint, ui.camera, canvasSize);
     }
 }
 
@@ -362,7 +384,8 @@ static void DrawStrokes(ImDrawList* draw, ImVec2 min, EditorUi& ui,
 
 // Imported images sit under the ink, lowest z level first. The texture
 // is made the first time an image is drawn and again if its bitmap changed
-static void DrawImages(ImDrawList* draw, ImVec2 origin,
+static void DrawImages(ImDrawList* draw,
+                       const std::function<ImVec2(float, float)>& project,
                        std::vector<PlacedImage>& images, int selected,
                        bool showSelection) {
     std::vector<PlacedImage*> order;
@@ -384,15 +407,16 @@ static void DrawImages(ImDrawList* draw, ImVec2 origin,
             continue;
         }
 
-        // Corners turn around the middle of the image
-        float cx = origin.x + static_cast<float>(o.x + o.scaledWidth / 2);
-        float cy = origin.y + static_cast<float>(o.y + o.scaledHeight / 2);
+        // Corners turn around the middle of the image, in world coordinates,
+        // then go through the camera like the strokes
+        float cx = static_cast<float>(o.x + o.scaledWidth / 2);
+        float cy = static_cast<float>(o.y + o.scaledHeight / 2);
         float hw = static_cast<float>(o.scaledWidth / 2);
         float hh = static_cast<float>(o.scaledHeight / 2);
         float radians = static_cast<float>(o.rotation * 3.14159265358979 / 180.0);
         float c = std::cos(radians), s = std::sin(radians);
         auto corner = [&](float dx, float dy) {
-            return ImVec2(cx + dx * c - dy * s, cy + dx * s + dy * c);
+            return project(cx + dx * c - dy * s, cy + dx * s + dy * c);
         };
         ImVec2 corners[4] = {corner(-hw, -hh), corner(hw, -hh), corner(hw, hh),
                              corner(-hw, hh)};
@@ -411,18 +435,66 @@ static void DrawImages(ImDrawList* draw, ImVec2 origin,
     }
 }
 
+// How far the view can zoom in or out, as a multiple of the fitted view
+constexpr double kMaxZoom = 10.0;
+
 /*
- * Where a two finger gesture reaches the editor. The delta is what the
- * gesture changed this frame, in canvas pixels, and is neutral when
- * there is no gesture:
- *   pan:    delta.dx, delta.dy
- *   zoom:   delta.scale about (delta.ax, delta.ay)
- *   rotate: delta.rotation about (delta.ax, delta.ay)
- * Applying it to the camera is not done yet
+ * Where a three finger swipe reaches the editor. direction is +1 for the
+ * next page and -1 for the previous one. Pages aren't implemented yet
  */
-static void OnViewDelta(EditorUi& ui, const ViewDelta& delta) {
+static void OnPageSwipe(EditorUi& ui, int direction) {
     (void)ui;
-    (void)delta;
+    (void)direction;
+}
+
+/*
+ * Where a gesture reaches the editor. The delta is what the gesture changed
+ * this frame, in canvas pixels, and is neutral when there is no gesture.
+ * Pan, zoom and rotate move the camera about the fingers, so the part of
+ * the note under them stays under them
+ */
+static void OnViewDelta(EditorUi& ui, const ViewDelta& delta, Vector2 canvas) {
+    if (canvas.x <= 0 || canvas.y <= 0) {
+        return;
+    }
+
+    if (delta.pageSwipe != 0) {
+        OnPageSwipe(ui, delta.pageSwipe);
+    }
+
+    // Pixels from the canvas's top-left to the -1 to 1 space of the camera
+    Vector2 half = canvas / 2;
+    Vector2 pivot(delta.ax / half.x - 1, delta.ay / half.y - 1);
+
+    if (delta.dx != 0.0 || delta.dy != 0.0) {
+        ui.camera.PanLocal(Vector2(delta.dx / half.x, delta.dy / half.y));
+    }
+    if (delta.scale != 1.0) {
+        // New zoom is zoom * factor, kept between 1/kMaxZoom and kMaxZoom
+        double zoom = canvas.x / ui.camera.GetSize().x;
+        double factor =
+            std::clamp(delta.scale, 1.0 / (kMaxZoom * zoom), kMaxZoom / zoom);
+        ui.camera.ZoomAbout(pivot, factor);
+    }
+    if (delta.rotation != 0.0) {
+        ui.camera.RotateAbout(pivot, delta.rotation);
+    }
+}
+
+// The camera starts showing the canvas as it is. It keeps its position,
+// zoom and turn until another note is opened, and when the canvas is
+// resized it keeps the zoom
+static void FitCamera(EditorUi& ui, const std::string& noteId, Vector2 canvas) {
+    if (ui.cameraNoteId != noteId || ui.cameraCanvas.x <= 0) {
+        ui.camera.SetSize(canvas);
+        ui.camera.SetPosition(canvas / 2);
+        ui.camera.SetRotation(0.0);
+    } else if (!(canvas == ui.cameraCanvas)) {
+        double zoom = ui.camera.GetSize().x / ui.cameraCanvas.x;
+        ui.camera.SetSize(canvas * zoom);
+    }
+    ui.cameraNoteId = noteId;
+    ui.cameraCanvas = canvas;
 }
 
 static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
@@ -437,14 +509,20 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
     double time = ImGui::GetTime();
 
     Vector2 dSize(size.x, size.y);
-    ui.camera.SetSize(dSize);
-    ui.camera.SetPosition(dSize / 2);
+    FitCamera(ui, noteId, dSize);
 
-    // Imported images are placed in canvas pixels, so they shift by how far
-    // the camera has panned to move along with the strokes
-    float panX = static_cast<float>(ui.camera.GetPosition().x - dSize.x / 2);
-    float panY = static_cast<float>(ui.camera.GetPosition().y - dSize.y / 2);
-    ImVec2 imageOrigin(min.x - panX, min.y - panY);
+    // A point in the canvas, in pixels from its top-left, and the same
+    // point in the note. Imported images are placed in world coordinates
+    // too, so they move along with the strokes
+    auto toWorld = [&](float x, float y) {
+        return ui.camera.LocalToWorldSpace(
+            Vector2(x / (dSize.x / 2) - 1, y / (dSize.y / 2) - 1));
+    };
+    auto toScreen = [&](float x, float y) {
+        Vector2 local = ui.camera.WorldSpaceToLocal(Vector2(x, y));
+        return ImVec2(min.x + static_cast<float>((local.x + 1) * dSize.x / 2),
+                      min.y + static_cast<float>((local.y + 1) * dSize.y / 2));
+    };
 
     // A mouse press that starts off the canvas belongs to the UI
     KeepTrackpadAreaShape(ui, input, size.x, size.y);
@@ -467,7 +545,16 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
     input.update({size.x, size.y, ui.trackpad, keyDraws, ui.trackpadArea,
                   ui.trackpadRotation},
                  !ImGui::IsItemHovered());
-    OnViewDelta(ui, input.viewDelta());
+
+    static int n = 0;
+    if (++n % 30 == 0) {
+        const ViewDelta& d = input.viewDelta();
+        printf("abs=%d pad=%d dx=%.2f scale=%.3f rot=%.3f\n",
+                (int)ui.trackpad, (int)input.trackpad().found,
+                d.dx, d.scale, d.rotation);
+    }
+
+    OnViewDelta(ui, input.viewDelta(), dSize);
     for (const BrushEvent& event : input.events()) {
         InputPoint point = ToCanvas(event, min);
         if (event.source == BrushSource::Touchpad) {
@@ -483,9 +570,11 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
     }
 
     ImVec2 mouse = ImGui::GetIO().MousePos;
-    ShapeParams placed = ActiveShape(ui);
-    placed.x = mouse.x - min.x;
-    placed.y = mouse.y - min.y;
+    float pxToWorld = static_cast<float>(ui.camera.GetSize().x / dSize.x);
+    ShapeParams placed = ToWorldShape(ActiveShape(ui), pxToWorld);
+    Vector2 mouseWorld = toWorld(mouse.x - min.x, mouse.y - min.y);
+    placed.x = static_cast<float>(mouseWorld.x);
+    placed.y = static_cast<float>(mouseWorld.y);
     if (ui.placingShape) {
         // Placed on release so the same click doesn't start a stroke
         if (ImGui::IsItemDeactivated() && ImGui::IsMouseHoveringRect(min, max)) {
@@ -499,13 +588,18 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
 
     if (ui.selectTool) {
         // Click picks the image under the pointer, drag moves it
-        float x = mouse.x - min.x + panX;
-        float y = mouse.y - min.y + panY;
+        float x = static_cast<float>(mouseWorld.x);
+        float y = static_cast<float>(mouseWorld.y);
         if (ImGui::IsItemActivated()) {
             ui.importer.Select(noteId, x, y);
         } else if (ImGui::IsItemActive()) {
+            // The drag in the note, which isn't the pointer's if the view
+            // is zoomed or turned
             ImVec2 delta = ImGui::GetIO().MouseDelta;
-            ui.importer.MoveSelected(noteId, delta.x, delta.y);
+            Vector2 before = toWorld(mouse.x - min.x - delta.x,
+                                     mouse.y - min.y - delta.y);
+            ui.importer.MoveSelected(noteId, mouseWorld.x - before.x,
+                                     mouseWorld.y - before.y);
             ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
         } else if (ImGui::IsItemHovered() &&
                    ui.importer.HitTest(noteId, x, y) >= 0) {
@@ -534,7 +628,7 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->PushClipRect(min, max, true);
     draw->AddRectFilled(min, max, IM_COL32_WHITE);
-    DrawImages(draw, imageOrigin, ui.importer.Images(noteId),
+    DrawImages(draw, toScreen, ui.importer.Images(noteId),
                ui.importer.SelectedIndex(noteId),
                ui.selectTool && !capturing);
 
@@ -755,6 +849,45 @@ static void DrawShapeWindow(EditorUi& ui) {
 
 // Opens the absolute tracking app, which maps the trackpad onto the
 // screen for every app rather than onto this canvas
+#ifdef __APPLE__
+static const char* kUndoTip = "Undo (Cmd+Z)";
+static const char* kRedoTip = "Redo (Cmd+Shift+Z)";
+#else
+static const char* kUndoTip = "Undo (Ctrl+Z)";
+static const char* kRedoTip = "Redo (Ctrl+Shift+Z)";
+#endif
+
+// The buttons and their keys. ImGui's Ctrl is Cmd on macOS. Not mid
+// stroke, since the stroke being drawn isn't in the tree yet. Faded
+// when there is nothing to undo or redo
+static void DrawUndoButtons(Canvas& canvas) {
+    bool idle = !canvas.IsDrawing() && !canvas.IsShaping();
+    bool keys = idle && !ImGui::GetIO().WantTextInput;
+    ImVec2 size(ImGui::GetFrameHeight(), ImGui::GetFrameHeight());
+
+    bool undo = ui::IconButton("##undo", ImGui::GetFont(), Icon::Undo, size,
+                               false, kUndoTip,
+                               canvas.CanUndo() ? Palette::Text
+                                                : Palette::TextFaint);
+    undo |= keys && ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z);
+    ImGui::SameLine();
+    bool redo = ui::IconButton("##redo", ImGui::GetFont(), Icon::Redo, size,
+                               false, kRedoTip,
+                               canvas.CanRedo() ? Palette::Text
+                                                : Palette::TextFaint);
+    redo |= keys && ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift |
+                                             ImGuiKey_Z);
+    ImGui::SameLine();
+    ImGui::Spacing();
+    ImGui::SameLine();
+
+    if (idle && undo) {
+        canvas.Undo();
+    } else if (idle && redo) {
+        canvas.Redo();
+    }
+}
+
 static void DrawTrackingAppButton(TrackingAppLauncher& trackingApp) {
     if (ImGui::Button("Absolute tracking")) {
         trackingApp.Open();
@@ -779,14 +912,7 @@ void DrawEditorScreen(App& app) {
     ImGui::SameLine();
     ImGui::TextUnformatted(note->title.c_str());
 
-    // The export menu closed when its item was clicked, so a PNG
-    // requested last frame can be captured this one
-    ui.exporter.BeginFrame();
     Canvas& canvas = ui.canvases[note->id];
-    ImGui::SameLine();
-    DrawExportMenu(ui.exporter, note->title, app.libraryUi.notesFolder,
-                   canvas.GetStrokes(), ui.canvasRect, ui.exportPath,
-                   sizeof(ui.exportPath));
 
     // The canvas is drawn at framebuffer resolution, so PDFs and SVGs are
     // rendered at that scale to stay sharp
@@ -795,9 +921,23 @@ void DrawEditorScreen(App& app) {
     for (uint32_t texture : ui.importer.TakeReleasedTextures()) {
         DeleteTexture(texture);
     }
+    // The export menu closed when its item was clicked, so a PNG
+    // requested last frame can be captured this one
+    ui.exporter.BeginFrame();
+
+    // Right-aligned with last frame's width, since a group's width is
+    // only known once it's drawn
     ImGui::SameLine();
+    float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
+    ImGui::SetCursorPosX(
+        std::max(ImGui::GetCursorPosX(), right - ui.headerWidth));
+    ImGui::BeginGroup();
     DrawImportMenu(ui.importer, note->id, ui.canvasRect, ui.importPath,
                    sizeof(ui.importPath));
+    ImGui::SameLine();
+    DrawExportMenu(ui.exporter, note->title, app.libraryUi.notesFolder,
+                   canvas.GetStrokes(), ui.canvasRect, ui.exportPath,
+                   sizeof(ui.exportPath));
     ImGui::SameLine();
     DrawTrackingAppButton(app.trackingApp);
     ImGui::SameLine();
@@ -806,7 +946,10 @@ void DrawEditorScreen(App& app) {
     }
     ImGui::SetItemTooltip("The draw key, and the keys for the drawing mode "
                           "and cue");
+    ImGui::EndGroup();
+    ui.headerWidth = ImGui::GetItemRectSize().x;
 
+    DrawUndoButtons(canvas);
     DrawToolButtons(ui);
     DrawColorButtons(ui);
     ImGui::Separator();
@@ -818,17 +961,6 @@ void DrawEditorScreen(App& app) {
         (ImGui::IsKeyPressed(ImGuiKey_Delete) ||
          ImGui::IsKeyPressed(ImGuiKey_Backspace))) {
         ui.importer.RemoveSelected(note->id);
-    }
-    // ImGui's Ctrl is Cmd on macOS. Not mid stroke, since the stroke
-    // being drawn isn't in the tree yet
-    if (!ImGui::GetIO().WantTextInput && !canvas.IsDrawing() &&
-        !canvas.IsShaping()) {
-        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z)) {
-            canvas.Undo();
-        } else if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift |
-                                            ImGuiKey_Z)) {
-            canvas.Redo();
-        }
     }
     DrawCanvas(ui, canvas, note->id, app.input);
     if (!ui.exporter.IsCapturing()) {

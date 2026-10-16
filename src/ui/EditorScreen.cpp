@@ -3,6 +3,7 @@
 #include "./Icons.hpp"
 #include "./UndoHistory.hpp"
 #include "./Widgets.hpp"
+#include "./editor/Canvas.hpp"
 
 #include "ui/ExportMenu.hpp"
 #include "ui/ImageTexture.hpp"
@@ -27,7 +28,7 @@ static const char* ToolIcon(const char* label) {
         {"Pen", Icon::Pen},       {"Pencil", Icon::Pencil},
         {"Brush", Icon::Brush},   {"Highlighter", Icon::Highlighter},
         {"Eraser", Icon::Eraser}, {"Shapes", Icon::Shapes},
-        {"Select", Icon::Pointer}};
+        {"Lasso", Icon::Lasso}, {"Select", Icon::Pointer}};
     for (const auto& entry : kIcons) {
         if (label == std::string(entry[0])) {
             return entry[1];
@@ -51,6 +52,12 @@ static bool ToolButton(const char* label, bool active) {
 static void DrawToolButtons(EditorUi& ui) {
     for (int i = 0; i < kToolCount; i++) {
         Tool tool = static_cast<Tool>(i);
+        if (tool == Tool::Lasso) {
+
+            continue;
+
+        }
+
         if (ToolButton(ToolName(tool),
                        !ui.shapeTool && !ui.selectTool && ui.tool == tool)) {
             ui.tool = tool;
@@ -67,6 +74,21 @@ static void DrawToolButtons(EditorUi& ui) {
     if (ToolButton("Select", ui.selectTool)) {
         ui.selectTool = true;
         ui.shapeTool = false;
+    }
+    if (ToolButton("Lasso", !ui.shapeTool && !ui.selectTool && ui.tool == Tool::Lasso)) {
+
+        ui.tool = Tool::Lasso;
+        ui.selectTool = false;
+        ui.shapeTool = false;
+        ui.placingShape = false;
+
+    }
+
+    if (ImGui::Button("Pages / Layers")) {
+
+        ui.showLayers = !ui.showLayers;bool showLayers = true;       // the Pages and layers window
+        double pageToastUntil = 0;    // show "Page N of M" until this time
+
     }
 
     ImGui::SetNextItemWidth(140.0f);
@@ -342,6 +364,10 @@ static void HandleBrush(EditorUi& ui, Canvas& note, BrushPhase phase,
                 c->EndStroke();
             } else if (c->IsShaping()) {
                 c->EndShape();
+            } else {
+
+                c->endSelect();
+
             }
             c->EndErase();
         }
@@ -359,6 +385,18 @@ static void HandleBrush(EditorUi& ui, Canvas& note, BrushPhase phase,
         }
     } else if (ui.tool == Tool::Eraser) {
         canvas.EraseAt(point, eraserRadius);
+    } else if (ui.tool == Tool::Lasso) {
+
+        if (phase == BrushPhase::Down) {
+
+            canvas.beginSelect(point);
+
+        } else {
+
+            canvas.dragSelect(point);
+
+        }
+
     } else if (phase == BrushPhase::Down) {
         if (ui.showCue) {
             canvas.BeginStroke(ui.tool, kCueColor, ui.width * pxToWorld,
@@ -375,11 +413,16 @@ static void HandleBrush(EditorUi& ui, Canvas& note, BrushPhase phase,
 
 static void DrawStrokes(ImDrawList* draw, ImVec2 min, EditorUi& ui,
                         Vector2 canvasSize, const Canvas& canvas) {
-    // Highlighter goes first so it sits under the ink
-    for (bool under : {true, false}) {
-        for (const Stroke& stroke : canvas.GetStrokes()) {
-            if (GetToolStyle(stroke.tool).underInk == under) {
-                DrawStroke(draw, min, ui, canvasSize, stroke);
+    // Bottom layer first. Highlighter goes first within a layer so it sits under the ink
+    for (const Layer& layer : canvas.layers()) {
+        if (!layer.visible) {
+            continue;
+        }
+        for (bool under : {true, false}) {
+            for (const Stroke& stroke : layer.strokes) {
+                if (GetToolStyle(stroke.tool).underInk == under) {
+                    DrawStroke(draw, min, ui, canvasSize, stroke);
+                }
             }
         }
     }
@@ -440,14 +483,28 @@ static void DrawImages(ImDrawList* draw,
 
 // How far the view can zoom in or out, as a multiple of the fitted view
 constexpr double kMaxZoom = std::numeric_limits<double>::max();
-
+constexpr bool kSwipeAddsPage = true;
 /*
  * Where a three finger swipe reaches the editor. direction is +1 for the
  * next page and -1 for the previous one. Pages aren't implemented yet
  */
-static void OnPageSwipe(EditorUi& ui, int direction) {
-    (void)ui;
-    (void)direction;
+static void OnPageSwipe(EditorUi& ui, Canvas& note, int direction) {
+    if (note.IsDrawing() || note.IsShaping()) {
+        return;
+    }
+
+    if (direction > 0) {
+        if (note.curPageIndex() + 1 < note.pageCount()) {
+            note.nextPage();
+        } else if (kSwipeAddsPage) {
+            note.newPage();
+        }
+    } else if (direction < 0) {
+        note.prevPage();
+    }
+
+    // Swiping gives no other sign that it worked
+    ui.pageToastUntil = ImGui::GetTime() + 1.2;
 }
 
 /*
@@ -455,14 +512,15 @@ static void OnPageSwipe(EditorUi& ui, int direction) {
  * this frame, in canvas pixels, and is neutral when there is no gesture.
  * Pan, zoom and rotate move the camera about the fingers, so the part of
  * the note under them stays under them
+ * the note under them stays under them
  */
-static void OnViewDelta(EditorUi& ui, const ViewDelta& delta, Vector2 canvas) {
+static void OnViewDelta(EditorUi& ui, Canvas& note, const ViewDelta& delta, Vector2 canvas) {
     if (canvas.x <= 0 || canvas.y <= 0) {
         return;
     }
 
     if (delta.pageSwipe != 0) {
-        OnPageSwipe(ui, delta.pageSwipe);
+        OnPageSwipe(ui, note, delta.pageSwipe);
     }
 
     // Pixels from the canvas's top-left to the -1 to 1 space of the camera
@@ -498,6 +556,55 @@ static void FitCamera(EditorUi& ui, const std::string& noteId, Vector2 canvas) {
     }
     ui.cameraNoteId = noteId;
     ui.cameraCanvas = canvas;
+}
+
+static void DrawSelectionOverlay(ImDrawList* draw,
+                                 const std::function<ImVec2(float, float)>& project,
+                                 const Canvas& canvas, float k) {
+    const ImU32 blue = IM_COL32(40, 100, 255, 255);
+    const ImU32 glow = IM_COL32(40, 100, 255, 90);
+
+    const std::vector<InputPoint>& path = canvas.lassoPath();
+    if (path.size() > 1) {
+        std::vector<ImVec2> pts;
+        for (const InputPoint& p : path) {
+            pts.push_back(project(p.x, p.y));
+        }
+        draw->AddPolyline(pts.data(), static_cast<int>(pts.size()), blue,
+                          ImDrawFlags_None, 1.5f);
+    }
+
+    Rect box;
+    if (canvas.selectionBounds(box)) {
+        const std::vector<Stroke>& strokes = canvas.GetStrokes();
+        for (int i : canvas.selection()) {
+            if (i < 0 || i >= static_cast<int>(strokes.size()) ||
+                strokes[i].ink.empty()) {
+                continue;
+            }
+            std::vector<ImVec2> pts;
+            for (const InkPoint& p : strokes[i].ink) {
+                pts.push_back(project(p.x, p.y));
+            }
+            if (pts.size() == 1) {
+                draw->AddCircleFilled(pts[0], strokes[i].ink[0].width * k / 2 + 3, glow);
+            } else {
+                draw->AddPolyline(pts.data(), static_cast<int>(pts.size()), glow,
+                                  ImDrawFlags_None, strokes[i].ink[0].width * k + 6);
+            }
+        }
+        ImVec2 corners[4] = {project(box.x0, box.y0), project(box.x1, box.y0),
+                             project(box.x1, box.y1), project(box.x0, box.y1)};
+        draw->AddPolyline(corners, 4, blue, ImDrawFlags_Closed, 1.5f);
+    }
+
+    if (canvas.hasPasteAnchor()) {
+        ImVec2 a = project(canvas.pasteAnchor().x, canvas.pasteAnchor().y);
+        const ImU32 red = IM_COL32(220, 50, 50, 255);
+        draw->AddCircle(a, 8.0f, red, 0, 2.0f);
+        draw->AddLine(ImVec2(a.x - 12, a.y), ImVec2(a.x + 12, a.y), red, 1.5f);
+        draw->AddLine(ImVec2(a.x, a.y - 12), ImVec2(a.x, a.y + 12), red, 1.5f);
+    }
 }
 
 static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
@@ -557,7 +664,7 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
                 d.dx, d.scale, d.rotation);
     }
 
-    OnViewDelta(ui, input.viewDelta(), dSize);
+    OnViewDelta(ui, canvas, input.viewDelta(), dSize);
     for (const BrushEvent& event : input.events()) {
         InputPoint point = ToCanvas(event, min);
         if (event.source == BrushSource::Touchpad) {
@@ -644,6 +751,11 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
         DrawStrokes(draw, min, ui, dSize, ui.cueCanvas);
     }
 
+    if (!capturing && !ui.shapeTool && ui.tool == Tool::Lasso) {
+        float k = dSize.x / static_cast<float>(ui.camera.GetSize().x);
+        DrawSelectionOverlay(draw, toScreen, ui.showCue ? ui.cueCanvas : canvas, k);
+    }
+
     if (ui.placingShape && overCanvas && !capturing) {
         // Faded so it reads as a preview
         placed.borderColor =
@@ -658,6 +770,17 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
         draw->AddCircle(*at, ui.width * 2, ring);
     }
     draw->PopClipRect();
+    if (ImGui::GetTime() < ui.pageToastUntil) {
+    char text[32];
+    snprintf(text, sizeof(text), "Page %d of %d", canvas.curPageIndex() + 1,
+             canvas.pageCount());
+    ImVec2 textSize = ImGui::CalcTextSize(text);
+    ImVec2 p(max.x - textSize.x - 24, min.y + 12);
+    draw->AddRectFilled(ImVec2(p.x - 8, p.y - 4),
+                        ImVec2(p.x + textSize.x + 8, p.y + textSize.y + 4),
+                        IM_COL32(0, 0, 0, 150), 6.0f);
+    draw->AddText(p, IM_COL32_WHITE, text);
+}
     if (at) {
         DrawToolCursor(ui, *at, min, max);
     }
@@ -1019,6 +1142,97 @@ static void DrawTrackingAppButton(TrackingAppLauncher& trackingApp) {
     }
 }
 
+
+
+// Pages like sheets in a notebook, and layers stacked on the current page.
+// Drawing, erasing and selecting only touch the active layer
+static void DrawPagesWindow(EditorUi& ui, Canvas& canvas) {
+    if (!ui.showLayers) {
+        return;
+    }
+    ImGui::SetNextWindowSize(ImVec2(240, 0), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Pages and layers", &ui.showLayers)) {
+        ImGui::End();
+        return;
+    }
+
+    ImGui::Text("Page %d of %d", canvas.curPageIndex() + 1, canvas.pageCount());
+    if (ImGui::Button("Prev")) {
+        canvas.prevPage();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Next")) {
+        canvas.nextPage();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("New")) {
+        canvas.newPage();
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(canvas.pageCount() <= 1);
+    if (ImGui::Button("Delete page")) {
+        canvas.deletePage(canvas.curPageIndex());
+    }
+    ImGui::EndDisabled();
+
+    ImGui::Separator();
+    ImGui::TextDisabled("Layers (top first)");
+
+    std::vector<Layer>& layers = canvas.layers();
+    for (int i = static_cast<int>(layers.size()) - 1; i >= 0; i--) {
+        ImGui::PushID(i);
+        ImGui::Checkbox("##visible", &layers[i].visible);
+        ImGui::SameLine();
+        if (ImGui::Selectable(layers[i].name.c_str(), i == canvas.activeLayer())) {
+            canvas.setActiveLayer(i);
+        }
+        ImGui::PopID();
+    }
+
+    int active = canvas.activeLayer();
+    if (ImGui::Button("Add")) {
+        canvas.addLayer();
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(layers.size() <= 1);
+    if (ImGui::Button("Remove")) {
+        canvas.deleteLayer(active);
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Up")) {
+        canvas.moveLayer(active, +1);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Down")) {
+        canvas.moveLayer(active, -1);
+    }
+
+    ImGui::Separator();
+    ImGui::BeginDisabled(!canvas.hasSelection());
+    if (ImGui::Button("Copy")) {
+        canvas.copySelection();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Cut")) {
+        canvas.cutSelection();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Delete")) {
+        canvas.deleteSelection();
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!canvas.hasClipboard());
+    if (ImGui::Button("Paste")) {
+        canvas.pasteClipboard();
+    }
+    ImGui::EndDisabled();
+    ImGui::TextDisabled("Lasso: tap sets the paste spot");
+
+    ImGui::End();
+}
+
 void DrawEditorScreen(App& app) {
     EditorUi& ui = app.editorUi;
     const NoteSummary* note = app.library.FindNote(app.openNoteId);
@@ -1081,6 +1295,14 @@ void DrawEditorScreen(App& app) {
     // TODO: load and render strokes through StrokeDrawer and save them
     // in the note file
     // Delete removes the selected image
+    if (ui.tool == Tool::Lasso && !ui.shapeTool && !ui.selectTool &&
+    !ImGui::GetIO().WantTextInput) {
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_C)) canvas.copySelection();
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_X)) canvas.cutSelection();
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_V)) canvas.pasteClipboard();
+        if (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace))
+            canvas.deleteSelection();
+    }
     if (ui.selectTool && !ImGui::GetIO().WantTextInput &&
         (ImGui::IsKeyPressed(ImGuiKey_Delete) ||
          ImGui::IsKeyPressed(ImGuiKey_Backspace))) {
@@ -1089,6 +1311,7 @@ void DrawEditorScreen(App& app) {
     DrawCanvas(ui, canvas, note->id, app.input);
     if (!ui.exporter.IsCapturing()) {
         DrawShapeWindow(ui);
+        DrawPagesWindow(ui, canvas);
         DrawTrackpadAreaWindow(ui, app.input);
         DrawShortcutsWindow(ui.shortcuts, ui.drawKey, ui.showShortcuts);
         DrawUndoHistory(canvas, ui.showHistory);

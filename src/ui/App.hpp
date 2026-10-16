@@ -74,6 +74,10 @@ struct EditorUi {
     char exportPath[512] = "";
     ImportController importer;
     char importPath[512] = "";
+
+    bool showLayers = true;       // the Pages and layers window
+    double pageToastUntil = 0;    // show "Page N of M" until this time
+
 };
 
 // Plugins are a backlog story, so installs only last until exit

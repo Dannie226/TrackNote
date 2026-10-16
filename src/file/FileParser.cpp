@@ -282,6 +282,48 @@ Action ParseAction(std::istream& input,
         return Action(0, std::move(d), pageNumber, layerNumber);
     }
 
+    case 9: {
+        ShapeData d;
+        ShapeParams& p = d.params;
+
+        uint8_t kind = 0;
+        uint32_t points = 0;
+        uint8_t direction = 0;
+        uint8_t filled = 0;
+        Vector2 position, size;
+        double rotation = 0, innerRatio = 0, borderWidth = 0;
+
+        read_u8(input, kind);
+        read_vec2(input, position);
+        read_vec2(input, size);
+        read_f64(input, rotation);
+        read_u32(input, points);
+        read_f64(input, innerRatio);
+        read_u8(input, direction);
+        read_color(input, p.borderColor);
+        read_f64(input, borderWidth);
+        read_u8(input, filled);
+        read_color(input, p.fillColor);
+
+        if (kind >= kShapeKindCount) {
+            throw std::runtime_error("Unknown shape kind found");
+        }
+
+        p.kind = (ShapeKind)kind;
+        p.x = position.x;
+        p.y = position.y;
+        p.width = size.x;
+        p.height = size.y;
+        p.rotation = rotation;
+        p.points = points;
+        p.innerRatio = innerRatio;
+        p.direction = (ArrowDirection)direction;
+        p.borderWidth = borderWidth;
+        p.filled = filled != 0;
+
+        return Action(itemId, d, pageNumber, layerNumber);
+    }
+
     default:
         throw new std::runtime_error("Unknown action type found");
     }

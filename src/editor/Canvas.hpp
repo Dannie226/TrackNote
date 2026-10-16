@@ -49,6 +49,13 @@ public:
     void Redo();
 
     /*
+     * Removes every stroke and shape. For scratch canvases like the
+     * cue's, since a Canvas can't be copied over with its undo tree.
+     * The tree is left as is, so don't undo on a cleared canvas
+     */
+    void Clear();
+
+    /*
      * Removes every stroke that passes within radius of the point
      * and returns how many were removed
      */
@@ -57,6 +64,9 @@ public:
     const std::vector<Stroke>& GetStrokes() const { return strokes; }
 
 private:
+    // Adds the last placed shape to the undo tree
+    void RecordShape();
+
     std::vector<Stroke> strokes;
     bool drawing = false;
 

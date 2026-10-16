@@ -139,6 +139,6 @@ void DrawCueToggle(EditorUi& ui) {
                           cueKey.c_str());
 
     if (!ui.showCue) {
-        ui.cueCanvas = Canvas();
+        ui.cueCanvas.Clear();
     }
 }

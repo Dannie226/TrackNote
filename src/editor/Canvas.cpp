@@ -101,8 +101,16 @@ Stroke MakeShapeStroke(const ShapeParams& params) {
     return stroke;
 }
 
+void Canvas::RecordShape() {
+    uint64_t shapeId = tree.GetItemID();
+    ShapeData data{*strokes.back().shape};
+    tree.AddAction(Action(shapeId, std::move(data), 0, 0));
+    strokeIndices.emplace(shapeId, strokes.size() - 1);
+}
+
 void Canvas::AddShape(const ShapeParams& params) {
     strokes.push_back(MakeShapeStroke(params));
+    RecordShape();
 }
 
 void Canvas::BeginShape(const ShapeParams& base, InputPoint start) {
@@ -134,6 +142,13 @@ void Canvas::EndShape() {
         placed.y = shapeStart.y;
         strokes.back() = MakeShapeStroke(placed);
     }
+    RecordShape();
+}
+
+void Canvas::Clear() {
+    strokes.clear();
+    drawing = false;
+    shaping = false;
 }
 
 static float DistanceToSegment(InputPoint p, const InkPoint& a,
@@ -195,6 +210,7 @@ void Canvas::Redo() {
 
         switch (a->data.index()) {
         case 0: {
+            break;
         }
 
         case 1: {
@@ -211,6 +227,15 @@ void Canvas::Redo() {
 
             strokes.push_back(
                 {d.strokeType, d.strokeColor, (float)d.strokeWidth, pts, {}});
+            // Without its ink the redone stroke has nothing to draw
+            Reshape(strokes.back());
+            break;
+        }
+
+        case 9: {
+            strokes.push_back(
+                MakeShapeStroke(std::get<ShapeData>(a->data).params));
+            break;
         }
         }
     }

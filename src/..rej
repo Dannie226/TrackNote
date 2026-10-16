@@ -1,0 +1,152 @@
+--- TrackNote/CMakeLists.txt	2026-10-15 23:04:25.000000000 +0000
++++ TrackNote/CMakeLists.txt	2026-10-15 23:19:32.225594217 +0000
+@@ -33,6 +33,9 @@
+     src/input/InputManager.h
+     src/input/GlfwMouseBackend.h
+ 
++    src/gestures/GestureMatcher.cpp
++    src/gestures/GestureBridge.cpp
++
+     src/math/Color.cpp
+     src/math/Matrix2.cpp
+     src/math/Matrix3.cpp
+--- TrackNote/src/input/InputManager.cpp	2026-10-15 23:04:25.000000000 +0000
++++ TrackNote/src/input/InputManager.cpp	2026-10-15 23:19:32.225312598 +0000
+@@ -4,6 +4,7 @@
+ #include "InputManager.h"
+ #include "abstrack/tracking/Mapping.hpp"
+ #include <iterator>
++#include <map>
+ 
+ void InputManager::addBackend(std::unique_ptr<InputBackend> backend) {
+     backends_vec.push_back(std::move(backend));
+@@ -48,12 +49,20 @@
+     float padWidth = pad.widthMm > 0 ? pad.widthMm : 1.0f;
+     float padHeight = pad.heightMm > 0 ? pad.heightMm : 1.0f;
+ 
++    // Every finger on the pad, 0 to 1 across it, for the gesture bridge
++    struct PadContact {
++        float x;
++        float y;
++    };
++    std::map<int, PadContact> padContacts;
++
+     padFingerDown = false;
+     for (auto it = raw.begin(); it != raw.end();) {
+         if (it->source != BrushSource::Touchpad) {
+             ++it;
+             continue;
+         }
++        padContacts[it->id] = {it->x, it->y};
+         if (!padFingerDown) {
+             padFingerDown = true;
+             padFingerX = it->x;
+@@ -70,6 +79,18 @@
+         ++it;
+     }
+ 
++    // Two finger gestures only in relative mode, where the pad doesn't
++    // draw. Fed every frame, even with no fingers, so a lift is noticed.
++    // The aspect ratio is pad height over width, 1 if the size is unknown
++    if (ctx.touchpadDraws) {
++        gestures.Reset();
++        view_delta = ViewDelta();
++    } else {
++        float aspect = padHeight / padWidth;
++        view_delta = gestures.update(glfwGetTime(), padContacts, aspect,
++                                     ctx.canvasWidth, ctx.canvasHeight);
++    }
++
+     // Ignore mouse presses that began on an ImGui widget, until released
+     std::set<Key> nowDown;
+     for (const BrushDetails& brush : raw) {
+--- TrackNote/src/input/InputManager.h	2026-10-15 23:04:25.000000000 +0000
++++ TrackNote/src/input/InputManager.h	2026-10-15 23:19:32.225087561 +0000
+@@ -14,6 +14,7 @@
+ #include <GLFW/glfw3.h>
+ 
+ #include "abstrack/tracking/Tracking.hpp"
++#include "gestures/GestureBridge.hpp"
+ 
+ enum class BrushSource
+ {
+@@ -110,6 +111,15 @@
+     // in relative mode too, so the trackpad area window can show it
+     bool padFinger(float& x, float& y) const;
+ 
++    /*
++     * What the two finger gesture on the pad changed in the last update,
++     * in canvas pixels (see ViewDelta). Neutral when there is no gesture.
++     * Only read while the pad is not drawing (relative mode), so drawing
++     * and gestures never share fingers. Nothing is applied here, the
++     * editor decides what a pan, zoom or rotate does
++     */
++    const ViewDelta& viewDelta() const { return view_delta; }
++
+ private:
+ 
+     using Key = std::pair<int, int>;
+@@ -132,6 +142,9 @@
+     float last_y = 0;
+     bool lockout = false; // if primary lifts. No one gets anything
+ 
++    GestureBridge gestures;
++    ViewDelta view_delta;
++
+     bool padFingerDown = false;
+     float padFingerX = 0;
+     float padFingerY = 0;
+--- TrackNote/src/main.cpp	2026-10-15 23:14:59.000000000 +0000
++++ TrackNote/src/main.cpp	2026-10-15 23:19:32.225831442 +0000
+@@ -14,7 +14,6 @@
+ #include "input/GlfwMouseBackend.h"
+ #include "ui/App.hpp"
+ #include "ui/ScreenCapture.hpp"
+-#include "gestures/GestureBridge.hpp"
+ 
+ // Files dropped on the window are placed in the open note on the next frame
+ static void OnDrop(GLFWwindow* window, int count, const char** paths) {
+@@ -120,12 +119,6 @@
+ 
+     while (!glfwWindowShouldClose(window)) {
+ 
+-        GestureBridge bridge = GestureBridge();
+-
+-        ViewDelta d = bridge.update(glfwGetTime(), touchpadReader.getContacts(),
+-                                     touchpadReader.aspectRatio(), width, height);
+-        printf(d);
+-
+         glfwPollEvents();
+ 
+         ImGui_ImplOpenGL3_NewFrame();
+--- TrackNote/src/ui/EditorScreen.cpp	2026-10-15 23:04:25.000000000 +0000
++++ TrackNote/src/ui/EditorScreen.cpp	2026-10-15 23:19:32.226115267 +0000
+@@ -411,6 +411,20 @@
+     }
+ }
+ 
++/*
++ * Where a two finger gesture reaches the editor. The delta is what the
++ * gesture changed this frame, in canvas pixels, and is neutral when
++ * there is no gesture:
++ *   pan:    delta.dx, delta.dy
++ *   zoom:   delta.scale about (delta.ax, delta.ay)
++ *   rotate: delta.rotation about (delta.ax, delta.ay)
++ * Applying it to the camera is not done yet
++ */
++static void OnViewDelta(EditorUi& ui, const ViewDelta& delta) {
++    (void)ui;
++    (void)delta;
++}
++
+ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
+                        InputManager& input) {
+     ImVec2 min = ImGui::GetCursorScreenPos();
+@@ -453,6 +467,7 @@
+     input.update({size.x, size.y, ui.trackpad, keyDraws, ui.trackpadArea,
+                   ui.trackpadRotation},
+                  !ImGui::IsItemHovered());
++    OnViewDelta(ui, input.viewDelta());
+     for (const BrushEvent& event : input.events()) {
+         InputPoint point = ToCanvas(event, min);
+         if (event.source == BrushSource::Touchpad) {

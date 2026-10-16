@@ -1,0 +1,20 @@
+# Linux Building
+
+/build
+/compile_commands.json
+
+# CLion
+
+/.idea
+
+# Dear ImGui window layout, written on every run
+
+imgui.ini
+
+# clangd
+
+/.cache
+
+# macOS installer builds (packaging/macos/package.sh)
+
+/build-macos

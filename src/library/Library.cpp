@@ -1,0 +1,277 @@
+#include "./Library.hpp"
+
+#include <algorithm>
+#include <cctype>
+
+static std::string Lower(std::string s) {
+    for (char& c : s) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return s;
+}
+
+// Untagged notes sort after tagged ones
+static std::string FirstTag(const NoteSummary& note) {
+    return note.tags.empty() ? "\x7f" : Lower(note.tags.front());
+}
+
+static bool HasTag(const NoteSummary& note, const std::string& tag) {
+    return std::find(note.tags.begin(), note.tags.end(), tag) !=
+           note.tags.end();
+}
+
+static bool ContainsText(const std::string& haystack,
+                         const std::string& needle) {
+    return Lower(haystack).find(Lower(needle)) != std::string::npos;
+}
+
+// TODO: swap in fuzzy search once it exists
+static bool MatchesSearch(const NoteSummary& note, const std::string& search) {
+    if (search.empty() || ContainsText(note.title, search)) {
+        return true;
+    }
+    for (const std::string& tag : note.tags) {
+        if (ContainsText(tag, search)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Library::Load(NoteSource& source) {
+    this->source = &source;
+    user = source.GetCurrentUser();
+    folders = source.LoadFolders();
+    notes = source.LoadNotes();
+}
+
+bool Library::IsShared(const NoteSummary& note) const {
+    return note.owner.id != user.id;
+}
+
+bool Library::InView(const NoteSummary& note, const LibraryQuery& query) const {
+    switch (query.view) {
+    case LibraryView::All:
+        return true;
+    case LibraryView::Favorites:
+        return note.favorite;
+    case LibraryView::Recent:
+        return query.now - note.editedAt <= kRecentWindow;
+    case LibraryView::Shared:
+        return IsShared(note);
+    }
+    return true;
+}
+
+bool Library::InFolder(const std::string& folderId,
+                       const std::string& ancestorId) const {
+    for (std::string id = folderId;; id = FindFolder(id)->parentId) {
+        if (id == ancestorId) {
+            return true;
+        }
+        if (id.empty() || !FindFolder(id)) {
+            return false;
+        }
+    }
+}
+
+std::vector<const NoteSummary*>
+Library::Query(const LibraryQuery& query) const {
+    std::vector<const NoteSummary*> out;
+    for (const NoteSummary& note : notes) {
+        if (InFolder(note.folderId, query.folderId) && InView(note, query) &&
+            (query.tag.empty() || HasTag(note, query.tag)) &&
+            MatchesSearch(note, query.search)) {
+            out.push_back(&note);
+        }
+    }
+
+    auto before = [&](const NoteSummary* a, const NoteSummary* b) {
+        switch (query.sortKey) {
+        case SortKey::Edited:
+            return a->editedAt > b->editedAt;
+        case SortKey::Opened:
+            return a->openedAt > b->openedAt;
+        case SortKey::Created:
+            return a->createdAt > b->createdAt;
+        case SortKey::Name:
+            return Lower(a->title) < Lower(b->title);
+        case SortKey::Tag:
+            return FirstTag(*a) < FirstTag(*b);
+        }
+        return false;
+    };
+    std::stable_sort(out.begin(), out.end(), before);
+
+    if (query.reversed) {
+        std::reverse(out.begin(), out.end());
+    }
+    return out;
+}
+
+NoteSummary* Library::FindNote(const std::string& id) {
+    for (NoteSummary& note : notes) {
+        if (note.id == id) {
+            return &note;
+        }
+    }
+    return nullptr;
+}
+
+const Folder* Library::FindFolder(const std::string& id) const {
+    for (const Folder& folder : folders) {
+        if (folder.id == id) {
+            return &folder;
+        }
+    }
+    return nullptr;
+}
+
+std::vector<const Folder*>
+Library::ChildFolders(const std::string& parentId) const {
+    std::vector<const Folder*> out;
+    for (const Folder& folder : folders) {
+        if (folder.parentId == parentId) {
+            out.push_back(&folder);
+        }
+    }
+    std::sort(out.begin(), out.end(), [](const Folder* a, const Folder* b) {
+        return Lower(a->name) < Lower(b->name);
+    });
+    return out;
+}
+
+std::vector<const Folder*>
+Library::FolderPath(const std::string& folderId) const {
+    std::vector<const Folder*> path;
+    for (const Folder* f = FindFolder(folderId); f;
+         f = FindFolder(f->parentId)) {
+        path.insert(path.begin(), f);
+    }
+    return path;
+}
+
+int Library::CountNotes(const std::string& folderId) const {
+    return static_cast<int>(
+        std::count_if(notes.begin(), notes.end(), [&](const NoteSummary& n) {
+            return InFolder(n.folderId, folderId);
+        }));
+}
+
+std::vector<std::string> Library::AllTags() const {
+    std::vector<std::string> tags;
+    for (const NoteSummary& note : notes) {
+        for (const std::string& tag : note.tags) {
+            if (std::find(tags.begin(), tags.end(), tag) == tags.end()) {
+                tags.push_back(tag);
+            }
+        }
+    }
+    std::sort(tags.begin(), tags.end(),
+              [](const std::string& a, const std::string& b) {
+                  return Lower(a) < Lower(b);
+              });
+    return tags;
+}
+
+std::string Library::CreateFolder(const std::string& name,
+                                  const std::string& parentId) {
+    if (name.find_first_not_of(' ') == std::string::npos) {
+        return "";
+    }
+    for (const Folder* sibling : ChildFolders(parentId)) {
+        if (Lower(sibling->name) == Lower(name)) {
+            return "";
+        }
+    }
+
+    Folder folder = source->CreateFolder(name, parentId);
+    if (!folder.id.empty()) {
+        folders.push_back(folder);
+    }
+    return folder.id;
+}
+
+std::string Library::CreateNote(const std::string& folderId, int64_t now) {
+    NoteSummary note = source->CreateNote(folderId, now);
+    if (!note.id.empty()) {
+        notes.push_back(note);
+    }
+    return note.id;
+}
+
+std::string Library::RenameNote(const std::string& id,
+                                const std::string& title) {
+    NoteSummary* note = FindNote(id);
+    size_t first = title.find_first_not_of(' ');
+    if (!note || first == std::string::npos) {
+        return "";
+    }
+    size_t last = title.find_last_not_of(' ');
+    std::string trimmed = title.substr(first, last + 1 - first);
+    if (trimmed == note->title) {
+        return id;
+    }
+    NoteSummary renamed = source->RenameNote(*note, trimmed);
+    if (renamed.id.empty()) {
+        return "";
+    }
+    *note = renamed;
+    return note->id;
+}
+
+void Library::MarkOpened(const std::string& id, int64_t now) {
+    if (NoteSummary* note = FindNote(id)) {
+        note->openedAt = now;
+        source->SaveNote(*note);
+    }
+}
+
+void Library::ToggleFavorite(const std::string& id) {
+    if (NoteSummary* note = FindNote(id)) {
+        note->favorite = !note->favorite;
+        source->SaveNote(*note);
+    }
+}
+
+bool Library::AddTag(const std::string& id, const std::string& tag) {
+    NoteSummary* note = FindNote(id);
+    size_t first = tag.find_first_not_of(' ');
+    if (!note || first == std::string::npos) {
+        return false;
+    }
+    size_t last = tag.find_last_not_of(' ');
+    std::string trimmed = tag.substr(first, last + 1 - first);
+    for (const std::string& existing : note->tags) {
+        if (Lower(existing) == Lower(trimmed)) {
+            return false;
+        }
+    }
+    note->tags.push_back(trimmed);
+    source->SaveTags(*note);
+    return true;
+}
+
+void Library::RemoveTag(const std::string& id, const std::string& tag) {
+    if (NoteSummary* note = FindNote(id)) {
+        note->tags.erase(
+            std::remove(note->tags.begin(), note->tags.end(), tag),
+            note->tags.end());
+        source->SaveTags(*note);
+    }
+}
+
+bool Library::LoadContent(const std::string& id, UndoTree& tree) {
+    NoteSummary* note = FindNote(id);
+    return note && source->LoadContent(*note, tree);
+}
+
+bool Library::SaveContent(const std::string& id, const UndoTree& tree,
+                          int64_t now) {
+    NoteSummary* note = FindNote(id);
+    if (!note || !source->SaveContent(*note, tree)) {
+        return false;
+    }
+    note->editedAt = now;
+    return true;
+}

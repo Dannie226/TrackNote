@@ -1,11 +1,11 @@
 #include "./LinuxDrawingBackend.hpp"
 
-#include <iostream>
 #include <climits>
-#include <string>
+#include <iostream>
 #include <linux/prctl.h>
 #include <mutex>
 #include <stdexcept>
+#include <string>
 #include <sys/prctl.h>
 
 #include <cerrno>
@@ -38,7 +38,7 @@ Subprocess::Subprocess(const char* program) {
             name = program;
         }
 
-        execl(program, name, (char*)NULL);
+        execlp(program, name, (char*)NULL);
         exit(-1);
     }
 
@@ -114,154 +114,155 @@ void poll_input(std::shared_ptr<LinuxDrawingBackend::ProcessInfo> i,
                 std::shared_ptr<Subprocess> p) {
 
     try {
-    while (true) {
-        uint8_t err = 0;
-        p->Read(&err, 1);
+        while (true) {
+            uint8_t err = 0;
+            p->Read(&err, 1);
 
-        if (err) {
-            uint64_t errLen = 0;
-            p->Read(&errLen, 8);
+            if (err) {
+                uint64_t errLen = 0;
+                p->Read(&errLen, 8);
 
-            std::unique_ptr<char[]> e(new char[errLen + 1]);
-            p->Read(e.get(), errLen);
+                std::unique_ptr<char[]> e(new char[errLen + 1]);
+                p->Read(e.get(), errLen);
 
-            e[errLen] = '\0';
+                e[errLen] = '\0';
 
-            std::cerr << "Got an error: " << e.get() << std::endl;
-            continue;
-        }
-
-        stdin_action a;
-
-        p->Read(&a, 1);
-
-        switch (a) {
-        case Scan: {
-            uint64_t numDevices = 0;
-
-            p->Read(&numDevices, 8);
-
-            uint64_t nameLen = 0;
-            int32_t numSlots = 0;
-            std::unique_ptr<char[]> e;
-
-            for (uint64_t i = 0; i < numDevices; i++) {
-                p->Read(&nameLen, 8);
-
-                e = std::move(std::unique_ptr<char[]>(new char[nameLen + 1]));
-                e[nameLen] = '\0';
-
-                p->Read(e.get(), nameLen);
-                p->Read(&numSlots, 4);
-
-                std::cout << "Name: " << e.get() << ", Slots: " << numSlots
-                          << std::endl;
-            }
-            break;
-        }
-
-        case List: {
-            uint64_t numDevices = 0;
-
-            p->Read(&numDevices, 8);
-
-            uint64_t nameLen = 0;
-            int32_t numSlots = 0;
-            std::unique_ptr<char[]> e;
-
-            for (uint64_t i = 0; i < numDevices; i++) {
-                p->Read(&nameLen, 8);
-
-                e = std::move(std::unique_ptr<char[]>(new char[nameLen + 1]));
-                e[nameLen] = '\0';
-
-                p->Read(e.get(), nameLen);
-                p->Read(&numSlots, 4);
-
-                std::cout << "Name: " << e.get() << ", Slots: " << numSlots
-                          << std::endl;
-            }
-            break;
-        }
-        case SetDevice: {
-            std::cout << "Set device" << std::endl;
-            break;
-        }
-        case GetDevice: {
-            uint64_t selectedDevice = 0;
-
-            p->Read(&selectedDevice, 8);
-
-            std::cout << "Selected device: " << selectedDevice << std::endl;
-            break;
-        }
-
-        case GetDeviceProps: {
-            uint64_t props = 0;
-
-            p->Read(&props, 8);
-
-            std::cout << "Props: " << props << std::endl;
-            break;
-        }
-
-        case GetDeviceBounds: {
-            int32_t slotCount = 0;
-            int32_t x_min = 0;
-            int32_t x_max = 0;
-            int32_t y_min = 0;
-            int32_t y_max = 0;
-
-            p->Read(&slotCount, 4);
-            p->Read(&x_min, 4);
-            p->Read(&x_max, 4);
-            p->Read(&y_min, 4);
-            p->Read(&y_max, 4);
-
-            i->mut.lock();
-
-            i->contacts.resize(slotCount);
-
-            for (int32_t j = 0; j < slotCount; j++) {
-                i->contacts[j].id = -1;
+                std::cerr << "Got an error: " << e.get() << std::endl;
+                continue;
             }
 
-            i->x_max = x_max;
-            i->x_min = x_min;
-            i->y_max = y_max;
-            i->y_min = y_min;
+            stdin_action a;
 
-            i->mut.unlock();
-            std::cout << "Got bounds" << std::endl;
+            p->Read(&a, 1);
 
-            break;
-        }
+            switch (a) {
+            case Scan: {
+                uint64_t numDevices = 0;
 
-        case TouchUpdate: {
-            uint64_t numUpdated = 0;
-            p->Read(&numUpdated, 8);
+                p->Read(&numDevices, 8);
 
-            int32_t slot = 0;
-            int32_t trackingId = 0;
-            int32_t x = 0;
-            int32_t y = 0;
+                uint64_t nameLen = 0;
+                int32_t numSlots = 0;
+                std::unique_ptr<char[]> e;
 
-            std::scoped_lock<std::mutex> l(i->mut);
+                for (uint64_t i = 0; i < numDevices; i++) {
+                    p->Read(&nameLen, 8);
 
-            for (uint64_t j = 0; j < numUpdated; j++) {
-                p->Read(&slot, 4);
-                p->Read(&trackingId, 4);
-                p->Read(&x, 4);
-                p->Read(&y, 4);
+                    e = std::move(
+                        std::unique_ptr<char[]>(new char[nameLen + 1]));
+                    e[nameLen] = '\0';
 
-                i->contacts[slot].id = trackingId;
-                i->contacts[slot].x = x;
-                i->contacts[slot].y = y;
+                    p->Read(e.get(), nameLen);
+                    p->Read(&numSlots, 4);
+
+                    std::cout << "Name: " << e.get() << ", Slots: " << numSlots
+                              << std::endl;
+                }
+                break;
             }
 
+            case List: {
+                uint64_t numDevices = 0;
+
+                p->Read(&numDevices, 8);
+
+                uint64_t nameLen = 0;
+                int32_t numSlots = 0;
+                std::unique_ptr<char[]> e;
+
+                for (uint64_t i = 0; i < numDevices; i++) {
+                    p->Read(&nameLen, 8);
+
+                    e = std::move(
+                        std::unique_ptr<char[]>(new char[nameLen + 1]));
+                    e[nameLen] = '\0';
+
+                    p->Read(e.get(), nameLen);
+                    p->Read(&numSlots, 4);
+
+                    std::cout << "Name: " << e.get() << ", Slots: " << numSlots
+                              << std::endl;
+                }
+                break;
+            }
+            case SetDevice: {
+                std::cout << "Set device" << std::endl;
+                break;
+            }
+            case GetDevice: {
+                uint64_t selectedDevice = 0;
+
+                p->Read(&selectedDevice, 8);
+
+                std::cout << "Selected device: " << selectedDevice << std::endl;
+                break;
+            }
+
+            case GetDeviceProps: {
+                uint64_t props = 0;
+
+                p->Read(&props, 8);
+
+                std::cout << "Props: " << props << std::endl;
+                break;
+            }
+
+            case GetDeviceBounds: {
+                int32_t slotCount = 0;
+                int32_t x_min = 0;
+                int32_t x_max = 0;
+                int32_t y_min = 0;
+                int32_t y_max = 0;
+
+                p->Read(&slotCount, 4);
+                p->Read(&x_min, 4);
+                p->Read(&x_max, 4);
+                p->Read(&y_min, 4);
+                p->Read(&y_max, 4);
+
+                i->mut.lock();
+
+                i->contacts.resize(slotCount);
+
+                for (int32_t j = 0; j < slotCount; j++) {
+                    i->contacts[j].id = -1;
+                }
+
+                i->x_max = x_max;
+                i->x_min = x_min;
+                i->y_max = y_max;
+                i->y_min = y_min;
+
+                i->mut.unlock();
+                std::cout << "Got bounds" << std::endl;
+
+                break;
+            }
+
+            case TouchUpdate: {
+                uint64_t numUpdated = 0;
+                p->Read(&numUpdated, 8);
+
+                int32_t slot = 0;
+                int32_t trackingId = 0;
+                int32_t x = 0;
+                int32_t y = 0;
+
+                std::scoped_lock<std::mutex> l(i->mut);
+
+                for (uint64_t j = 0; j < numUpdated; j++) {
+                    p->Read(&slot, 4);
+                    p->Read(&trackingId, 4);
+                    p->Read(&x, 4);
+                    p->Read(&y, 4);
+
+                    i->contacts[slot].id = trackingId;
+                    i->contacts[slot].x = x;
+                    i->contacts[slot].y = y;
+                }
+            }
+            }
         }
-        }
-    }
     } catch (const std::exception& e) {
         std::cerr << "Touchpad input stopped: " << e.what()
                   << ". Check the messages above, and that linux_poll is "

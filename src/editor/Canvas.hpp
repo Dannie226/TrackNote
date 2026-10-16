@@ -169,6 +169,9 @@ private:
     int strokeLayer = 0;
 
     std::vector<Stroke> strokes;
+    struct Loc { int page; int layer; };
+    std::map<uint64_t, Loc> where;
+    Layer& LayerFor(uint64_t id);
     bool drawing = false;
 
     bool shaping = false;

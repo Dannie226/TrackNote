@@ -169,13 +169,15 @@ void Canvas::AddPoint(InputPoint point, Camera& cam, Vector2 canvasSize) {
 }
 
 void Canvas::EndStroke() {
+    if (!drawing) {
+        return;
+    }
     drawing = false;
+
     uint64_t strokeId = tree.GetItemID();
+    Stroke& stroke = StrokesOf(pages, strokePage, strokeLayer).back();
 
     std::vector<Vector2> points;
-
-    Stroke& stroke = strokes.back();
-
     for (InputPoint p : stroke.input) {
         points.emplace_back(p.x, p.y);
     }
@@ -186,11 +188,9 @@ void Canvas::EndStroke() {
     d.strokeColor = stroke.color;
     d.points = std::move(points);
 
-    Action a(strokeId, std::move(d), 0, 0);
     stroke.id = strokeId;
-
-    tree.AddAction(std::move(a));
-    strokes.back().id = strokeId;
+    where[strokeId] = {strokePage, strokeLayer};
+    tree.AddAction(Action(strokeId, std::move(d), 0, 0));
 }
 
 constexpr float kMinShapeSize = 3.0f;
@@ -208,28 +208,16 @@ Stroke MakeShapeStroke(const ShapeParams& params) {
 }
 
 void Canvas::RecordShape() {
+    Stroke& shape = StrokesOf(pages, strokePage, strokeLayer).back();
     uint64_t shapeId = tree.GetItemID();
-    ShapeData data{*strokes.back().shape};
+    ShapeData data{*shape.shape};
+    shape.id = shapeId;
+    where[shapeId] = {strokePage, strokeLayer};
     tree.AddAction(Action(shapeId, std::move(data), 0, 0));
-    strokes.back().id = shapeId;
 }
 
 void Canvas::AddShape(const ShapeParams& params) {
-    Layer& layer = pages[curPage].layers[activeLayer()];
 
-    if (!layer.visible) {
-
-        return;
-
-    }
-
-    layer.strokes.push_back(MakeShapeStroke(params));
-
-    strokes.push_back(MakeShapeStroke(params));
-    RecordShape();
-}
-
-void Canvas::BeginShape(const ShapeParams& base, InputPoint start) {
     Layer& layer = pages[curPage].layers[activeLayer()];
 
     if (!layer.visible) {
@@ -240,12 +228,25 @@ void Canvas::BeginShape(const ShapeParams& base, InputPoint start) {
 
     strokePage = curPage;
     strokeLayer = activeLayer();
+    layer.strokes.push_back(MakeShapeStroke(params));
+    RecordShape();
+
+}
+
+void Canvas::BeginShape(const ShapeParams& base, InputPoint start) {
+    Layer& layer = pages[curPage].layers[activeLayer()];
+
+    if (!layer.visible) {
+        return;
+    }
+
+    strokePage = curPage;
+    strokeLayer = activeLayer();
 
     shapeBase = base;
     shapeStart = start;
     layer.strokes.push_back(MakeShapeStroke(ShapeFromDrag(base, start, start)));
     shaping = true;
-
 }
 
 void Canvas::DragShape(InputPoint point) {
@@ -286,12 +287,21 @@ void Canvas::EndShape() {
 }
 
 void Canvas::Clear() {
-    strokes.clear();
+
+    for (Page& page : pages) {
+
+        for (Layer& layer : page.layers) {
+
+            layer.strokes.clear();
+
+        }
+
+    }
     erasing.clear();
     erased.clear();
+    where.clear();
     drawing = false;
     shaping = false;
-
 }
 
 static float DistanceToSegment(InputPoint p, const InkPoint& a,
@@ -325,11 +335,30 @@ static bool Touches(const Stroke& stroke, InputPoint point, float radius) {
     return false;
 }
 
+Layer& Canvas::LayerFor(uint64_t id) {
+    auto it = where.find(id);
+    int p = 0, l = 0;
+    if (it != where.end()) { p = it->second.page; l = it->second.layer; }
+    if (p < 0 || p >= (int)pages.size()) p = 0;
+    if (l < 0 || l >= (int)pages[p].layers.size()) l = 0;
+    return pages[p].layers[l];
+}
+
 void Canvas::Remove(uint64_t id) {
-    auto it = std::find_if(strokes.begin(), strokes.end(),
-                           [&](const Stroke& s) { return s.id == id; });
-    if (it != strokes.end()) {
-        strokes.erase(it);
+    for (Page& page : pages) {
+
+        for (Layer& layer : page.layers) {
+
+            auto it = std::find_if(layer.strokes.begin(), layer.strokes.end(),
+                                   [&](const Stroke& s) { return s.id == id; });
+
+            if (it != layer.strokes.end()) {
+
+                layer.strokes.erase(it);
+                return;
+
+            }
+        }
     }
 }
 
@@ -339,9 +368,10 @@ void Canvas::Restore(uint64_t id) {
     if (it == erased.end()) {
         return;
     }
-    auto at = std::find_if(strokes.begin(), strokes.end(),
+    std::vector<Stroke>& list = LayerFor(id).strokes;
+    auto at = std::find_if(list.begin(), list.end(),
                            [&](const Stroke& s) { return s.id > id; });
-    strokes.insert(at, std::move(it->second));
+    list.insert(at, std::move(it->second));
     erased.erase(it);
 }
 
@@ -374,35 +404,33 @@ void Canvas::RedoAction(const Action& a) {
     case 1: {
         std::vector<InputPoint> pts;
         const StrokeData& d = std::get<1>(a.data);
-
         for (Vector2 v : d.points) {
             InputPoint p;
             p.x = v.x;
             p.y = v.y;
-
             pts.emplace_back(p);
         }
-
-        strokes.push_back(
-            {d.strokeType, d.strokeColor, (float)d.strokeWidth, pts, {}});
-        // Without its ink the redone stroke has nothing to draw
-        Reshape(strokes.back());
-        strokes.back().id = a.itemId;
+        std::vector<Stroke>& list = LayerFor(a.itemId).strokes;
+        list.push_back({d.strokeType, d.strokeColor, (float)d.strokeWidth, pts, {}});
+        Reshape(list.back());       // without its ink the redone stroke has nothing to draw
+        list.back().id = a.itemId;
         break;
     }
 
     case 9: {
-        strokes.push_back(MakeShapeStroke(std::get<ShapeData>(a.data).params));
-        strokes.back().id = a.itemId;
+        std::vector<Stroke>& list = LayerFor(a.itemId).strokes;
+        list.push_back(MakeShapeStroke(std::get<ShapeData>(a.data).params));
+        list.back().id = a.itemId;
         break;
     }
 
     case 7: {
-        auto it = std::find_if(strokes.begin(), strokes.end(),
-                               [&](auto& s) { return s.id == a.itemId; });
-        if (it != strokes.end()) {
+        std::vector<Stroke>& list = LayerFor(a.itemId).strokes;
+        auto it = std::find_if(list.begin(), list.end(),
+                               [&](const Stroke& s) { return s.id == a.itemId; });
+        if (it != list.end()) {
             erased[a.itemId] = std::move(*it);
-            strokes.erase(it);
+            list.erase(it);
         }
         break;
     }
@@ -433,7 +461,9 @@ void Canvas::Redo() {
 }
 
 void Canvas::Replay() {
-    strokes.clear();
+    for (Page& page : pages)
+        for (Layer& layer : page.layers)
+            layer.strokes.clear();
     erased.clear();
     tree.TraverseCurrentTree(
         [&](SharedRef<UndoTree::Node> n, size_t) { RedoAction(*n->action); });
@@ -453,32 +483,23 @@ void Canvas::GoTo(const SharedRef<UndoTree::Node>& node) {
 }
 
 int Canvas::EraseAt(InputPoint point, float radius) {
-    // TODO: record removals as undo actions
-    std::vector<Stroke>& strokes = StrokesOf(pages, curPage, activeLayer());
-    size_t before = strokes.size();
-    strokes.erase(std::remove_if(strokes.begin(), strokes.end(),
-                                 [&](const Stroke& stroke) {
-                                     return Touches(stroke, point, radius);
-                                 }),
-                  strokes.end());
-    int remove = static_cast<int>(before - strokes.size());
+    std::vector<Stroke>& list = StrokesOf(pages, curPage, activeLayer());
 
-    if (remove > 0) {
-
-        clearSelection();
-
-    }
-
-    return remove;
     auto hit = std::stable_partition(
-        strokes.begin(), strokes.end(),
+        list.begin(), list.end(),
         [&](const Stroke& s) { return !Touches(s, point, radius); });
-    int count = static_cast<int>(strokes.end() - hit);
-    for (auto it = hit; it != strokes.end(); ++it) {
+    int count = static_cast<int>(list.end() - hit);
+
+    for (auto it = hit; it != list.end(); ++it) {
         erasing.emplace_back(it->id, DeleteData{}, 0, 0);
+        where[it->id] = {curPage, activeLayer()};
         erased[it->id] = std::move(*it);
     }
-    strokes.erase(hit, strokes.end());
+    list.erase(hit, list.end());
+
+    if (count > 0) {
+        clearSelection();
+    }
     return count;
 }
 

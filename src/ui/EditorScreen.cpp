@@ -913,6 +913,17 @@ void DrawEditorScreen(App& app) {
          ImGui::IsKeyPressed(ImGuiKey_Backspace))) {
         ui.importer.RemoveSelected(note->id);
     }
+    // ImGui's Ctrl is Cmd on macOS. Not mid stroke, since the stroke
+    // being drawn isn't in the tree yet
+    if (!ImGui::GetIO().WantTextInput && !canvas.IsDrawing() &&
+        !canvas.IsShaping()) {
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z)) {
+            canvas.Undo();
+        } else if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift |
+                                            ImGuiKey_Z)) {
+            canvas.Redo();
+        }
+    }
     DrawCanvas(ui, canvas, note->id, app.input);
     if (!ui.exporter.IsCapturing()) {
         DrawShapeWindow(ui);

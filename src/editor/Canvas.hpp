@@ -4,9 +4,11 @@
 #include "tools/Tool.hpp"
 
 #include "../Camera.hpp"
-// #include "../undo/Tree.cpp"
+#include "../undo/Tree.cpp"
+#include "../undo/Tree.hpp"
 
 #include <optional>
+#include <unordered_map>
 #include <vector>
 
 struct Stroke {
@@ -44,6 +46,16 @@ public:
     void EndShape();
     bool IsShaping() const { return shaping; }
 
+    void Undo();
+    void Redo();
+
+    /*
+     * Removes every stroke and shape. For scratch canvases like the
+     * cue's, since a Canvas can't be copied over with its undo tree.
+     * The tree is left as is, so don't undo on a cleared canvas
+     */
+    void Clear();
+
     /*
      * Removes every stroke that passes within radius of the point
      * and returns how many were removed
@@ -53,11 +65,16 @@ public:
     const std::vector<Stroke>& GetStrokes() const { return strokes; }
 
 private:
+    // Adds the last placed shape to the undo tree
+    void RecordShape();
+
     std::vector<Stroke> strokes;
     bool drawing = false;
 
     bool shaping = false;
     ShapeParams shapeBase;
     InputPoint shapeStart{};
-//    UndoTree tree;
+
+    UndoTree tree;
+    std::unordered_map<uint64_t, size_t> strokeIndices;
 };

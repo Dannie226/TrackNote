@@ -162,6 +162,7 @@ void WriteAction(std::ostream& output, const Action& action,
         write_u64(output, action.itemId);
         write_u32(output, action.pageNumber);
         write_u32(output, action.layerNumber);
+        return;
     }
 
     case 8: {
@@ -175,8 +176,30 @@ void WriteAction(std::ostream& output, const Action& action,
         write_u64(output, d.actions.size());
 
         for (auto& a : d.actions) {
-            WriteAction(output, action, strokePoints);
+            WriteAction(output, a, strokePoints);
         }
+
+        return;
+    }
+
+    case 9: {
+        write_u16(output, 0x0009);
+        write_u64(output, action.itemId);
+        write_u32(output, action.pageNumber);
+        write_u32(output, action.layerNumber);
+
+        const ShapeParams& p = std::get<ShapeData>(action.data).params;
+        write_u8(output, (uint8_t)p.kind);
+        write_vec2(output, Vector2(p.x, p.y));
+        write_vec2(output, Vector2(p.width, p.height));
+        write_f64(output, p.rotation);
+        write_u32(output, p.points);
+        write_f64(output, p.innerRatio);
+        write_u8(output, (uint8_t)p.direction);
+        write_color(output, p.borderColor);
+        write_f64(output, p.borderWidth);
+        write_u8(output, p.filled);
+        write_color(output, p.fillColor);
 
         return;
     }

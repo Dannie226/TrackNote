@@ -62,7 +62,6 @@ void Canvas::AddPoint(InputPoint point, Camera& cam, Vector2 canvasSize) {
 
 void Canvas::EndStroke() {
     drawing = false;
-/*
     uint64_t strokeId = tree.GetItemID();
 
     std::vector<Vector2> points;
@@ -73,6 +72,8 @@ void Canvas::EndStroke() {
         points.emplace_back(p.x, p.y);
     }
 
+    size_t strokeInd = strokes.size() - 1;
+
     StrokeData d;
     d.strokeType = stroke.tool;
     d.strokeWidth = stroke.width;
@@ -80,8 +81,11 @@ void Canvas::EndStroke() {
     d.points = std::move(points);
 
     Action a(strokeId, std::move(d), 0, 0);
-    */
+
+    tree.AddAction(std::move(a));
+    strokeIndices.emplace(strokeId, strokeInd);
 }
+
 constexpr float kMinShapeSize = 3.0f;
 
 Stroke MakeShapeStroke(const ShapeParams& params) {
@@ -96,8 +100,16 @@ Stroke MakeShapeStroke(const ShapeParams& params) {
     return stroke;
 }
 
+void Canvas::RecordShape() {
+    uint64_t shapeId = tree.GetItemID();
+    ShapeData data{*strokes.back().shape};
+    tree.AddAction(Action(shapeId, std::move(data), 0, 0));
+    strokeIndices.emplace(shapeId, strokes.size() - 1);
+}
+
 void Canvas::AddShape(const ShapeParams& params) {
     strokes.push_back(MakeShapeStroke(params));
+    RecordShape();
 }
 
 void Canvas::BeginShape(const ShapeParams& base, InputPoint start) {
@@ -129,6 +141,13 @@ void Canvas::EndShape() {
         placed.y = shapeStart.y;
         strokes.back() = MakeShapeStroke(placed);
     }
+    RecordShape();
+}
+
+void Canvas::Clear() {
+    strokes.clear();
+    drawing = false;
+    shaping = false;
 }
 
 static float DistanceToSegment(InputPoint p, const InkPoint& a,
@@ -172,6 +191,53 @@ static bool Touches(const Stroke& stroke, InputPoint point, float radius) {
         }
     }
     return false;
+}
+
+void Canvas::Undo() {
+    if (tree.CanUndo()) {
+        SharedRef<Action> a = tree.Undo();
+
+        size_t index = strokeIndices.at(a->itemId);
+
+        strokes.erase(strokes.begin() + index);
+    }
+}
+
+void Canvas::Redo() {
+    if (tree.CanRedo()) {
+        SharedRef<Action> a = tree.Redo();
+
+        switch (a->data.index()) {
+        case 0: {
+            break;
+        }
+
+        case 1: {
+            std::vector<InputPoint> pts;
+            const StrokeData& d = std::get<1>(a->data);
+
+            for (Vector2 v : d.points) {
+                InputPoint p;
+                p.x = v.x;
+                p.y = v.y;
+
+                pts.emplace_back(p);
+            }
+
+            strokes.push_back(
+                {d.strokeType, d.strokeColor, (float)d.strokeWidth, pts, {}});
+            // Without its ink the redone stroke has nothing to draw
+            Reshape(strokes.back());
+            break;
+        }
+
+        case 9: {
+            strokes.push_back(
+                MakeShapeStroke(std::get<ShapeData>(a->data).params));
+            break;
+        }
+        }
+    }
 }
 
 int Canvas::EraseAt(InputPoint point, float radius) {

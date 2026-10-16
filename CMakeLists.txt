@@ -208,6 +208,7 @@ add_library(tracknote_tools STATIC
     src/tools/Shape.cpp
     src/tools/Cue.cpp
     src/editor/Canvas.cpp
+    src/undo/Tree.cpp
 )
 
 target_include_directories(tracknote_tools PUBLIC src)

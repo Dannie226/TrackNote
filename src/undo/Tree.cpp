@@ -4,7 +4,8 @@
 #include <variant>
 
 UndoTree::UndoTree()
-    : root(MakeShared<Node>(std::move(Action(0, std::monostate{})), nullptr)),
+    : root(MakeShared<Node>(std::move(Action(0, std::monostate{}, 0, 0)),
+                            nullptr)),
       current(), nextItemId(1) {
     current = root;
 }

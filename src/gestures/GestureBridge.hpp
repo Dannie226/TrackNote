@@ -33,9 +33,10 @@ struct ViewDelta {
     // Pivot of scale and rotation, the fingers' centroid
     double ax = 0.0;
     double ay = 0.0;
-    // Three finger swipe, set on the one frame it is recognized and 0 on
-    // every other. +1 for a swipe left (next page), -1 for a swipe right
-    // (previous page), like turning the pages of a book
+    // Three finger flick, set on the one frame it is recognized and 0 on
+    // every other. +1 for a flick left (next page), -1 for a flick right
+    // (previous page), like turning the pages of a book. Only a fast
+    // flick counts, a slow drag of three fingers does nothing
     int pageSwipe = 0;
 };
 
@@ -66,11 +67,24 @@ public:
         bool enableZoom = true;
         bool enableRotate = true;
         bool enableSwipe = true;
-        // Three finger travel along the pad needed for a page swipe, as a
-        // part of the pad's width
-        double swipeDistance = 0.25;
-        // The swipe has to be this many times longer sideways than up or
-        // down, so a vertical three finger gesture doesn't turn the page
+        // Least three finger travel along the pad for a page swipe, as a
+        // part of the pad's width. Small, since a flick is short; the
+        // speed is what tells it from a slow drag
+        double swipeDistance = 0.08;
+        // How fast the fingers must be moving sideways, in pad widths per
+        // second, when the flick is judged. A flick is around 2 to 4, a
+        // deliberate slow swipe under 1
+        double swipeVelocity = 1.5;
+        // The speed is measured over this many seconds of the most recent
+        // movement, so one jittery frame can't set it off
+        double swipeWindow = 0.12;
+        // After a page swipe turns the page, every gesture (pan, zoom,
+        // rotate and another swipe) is ignored for this many seconds, so
+        // the fingers lifting or drifting off the pad doesn't move the view
+        double swipeLockout = 0.5;
+        // The swipe has to be this many times longer (and faster) sideways
+        // than up or down, so a vertical three finger gesture doesn't turn
+        // the page
         double swipeDominance = 1.5;
     };
 
@@ -106,7 +120,15 @@ public:
 private:
     ViewDelta Process(double time, float canvasWidth, float canvasHeight);
     // Three fingers: sets delta.pageSwipe once per swipe
-    void ProcessSwipe(ViewDelta& delta);
+    void ProcessSwipe(ViewDelta& delta, double time);
+
+    // Where the three fingers' travel was at a moment, for their speed
+    struct TrailPoint {
+        double time;
+        double duration; // of the gesture, to see it start over
+        double x;
+        double y;
+    };
 
     Config config;
     GestureMatcher matcher;
@@ -116,6 +138,10 @@ private:
     bool driving = false;
     // This swipe already turned a page, it can't again until the fingers lift
     bool swipeFired = false;
+    // No gesture is reported before this time (set by a page swipe)
+    double lockoutUntil = -1e9;
+    // Recent travel since the three fingers came down, oldest first
+    std::vector<TrailPoint> trail;
 };
 
 #endif //TRACKNOTE_GESTUREBRIDGE_H

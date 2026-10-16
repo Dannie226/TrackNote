@@ -129,7 +129,8 @@ bool FileImporter::setCanvasScale(double pixelsPerUnit) {
     return true;
 }
 
-FileImporter::Bitmap FileImporter::rasterize(const Asset& asset, double width, double height) const {
+FileImporter::Bitmap FileImporter::rasterize(const Asset& asset, double width, double height,
+                                             uint32_t pdfPage) const {
     if (asset.offset > blob_.size() || asset.length > blob_.size() - asset.offset)
         throw std::runtime_error("rasterize: asset data out of range");
     const uint8_t* data = blob_.data() + asset.offset;
@@ -202,9 +203,12 @@ FileImporter::Bitmap FileImporter::rasterize(const Asset& asset, double width, d
     }
     std::unique_ptr<std::remove_pointer_t<FPDF_DOCUMENT>, decltype(&FPDF_CloseDocument)>
         docGuard(doc, FPDF_CloseDocument);
-    if (FPDF_GetPageCount(doc) < 1) throw std::runtime_error("rasterize: PDF has no pages");
+    const int pageTotal = FPDF_GetPageCount(doc);
+    if (pageTotal < 1) throw std::runtime_error("rasterize: PDF has no pages");
+    if (pdfPage >= static_cast<uint32_t>(pageTotal))
+        throw std::runtime_error("rasterize: PDF page out of range");
 
-    FPDF_PAGE page = FPDF_LoadPage(doc, 0);
+    FPDF_PAGE page = FPDF_LoadPage(doc, static_cast<int>(pdfPage));
     if (!page) throw std::runtime_error("rasterize: cannot read PDF page");
     std::unique_ptr<std::remove_pointer_t<FPDF_PAGE>, decltype(&FPDF_ClosePage)>
         pageGuard(page, FPDF_ClosePage);
@@ -247,19 +251,52 @@ FileImporter::Bitmap FileImporter::rasterize(const Asset& asset, double width, d
 #endif
 }
 
+uint32_t FileImporter::pageCount(uint64_t assetId) const {
+    if (assetId >= assets_.size()) throw std::out_of_range("pageCount: bad assetId");
+    const Asset& asset = assets_[assetId];
+    if (asset.type != static_cast<uint16_t>(AssetType::Pdf)) return 1;
+#ifdef FILEIMPORTER_WITH_PDF
+    if (asset.offset > blob_.size() || asset.length > blob_.size() - asset.offset)
+        throw std::runtime_error("pageCount: asset data out of range");
+    static std::once_flag initFlag;
+    static std::mutex pdfMutex;
+    std::call_once(initFlag, [] { FPDF_InitLibrary(); });
+    std::lock_guard<std::mutex> lock(pdfMutex);
+    FPDF_DOCUMENT doc = FPDF_LoadMemDocument(blob_.data() + asset.offset,
+                                             static_cast<int>(asset.length), nullptr);
+    if (!doc) {
+        throw std::runtime_error(FPDF_GetLastError() == FPDF_ERR_PASSWORD
+                                     ? "PDF is password protected"
+                                     : "cannot open PDF");
+    }
+    int total = FPDF_GetPageCount(doc);
+    FPDF_CloseDocument(doc);
+    if (total < 1) throw std::runtime_error("PDF has no pages");
+    return static_cast<uint32_t>(total);
+#else
+    throw std::runtime_error("built without PDF support (define FILEIMPORTER_WITH_PDF)");
+#endif
+}
+
 FileImporter::Object FileImporter::createObject(uint64_t assetId, double x, double y,
-                                                double width, double height) {
+                                                double width, double height,
+                                                uint32_t pdfPage, bool render) {
     if (assetId >= assets_.size()) throw std::out_of_range("createObject: bad assetId");
     if (!(width > 0) || !(height > 0) || !std::isfinite(width) || !std::isfinite(height))
         throw std::invalid_argument("createObject: size must be > 0");
 
     Object obj;
-    obj.bitmap = rasterize(assets_[assetId], width, height);
+    const bool lazy = !render && isVector(assets_[assetId].type);
+    if (!lazy) obj.bitmap = rasterize(assets_[assetId], width, height, pdfPage);
     obj.assetId = assetId;
+    obj.pdfPage = pdfPage;
     obj.x = x;
     obj.y = y;
-    obj.width = static_cast<double>(obj.bitmap.width);   // native bitmap size
-    obj.height = static_cast<double>(obj.bitmap.height);
+    // native bitmap size
+    obj.width = lazy ? std::max(1.0, std::round(width * canvasScale_))
+                     : static_cast<double>(obj.bitmap.width);
+    obj.height = lazy ? std::max(1.0, std::round(height * canvasScale_))
+                      : static_cast<double>(obj.bitmap.height);
     obj.scaledWidth = width;
     obj.scaledHeight = height;
     obj.rotation = 0;
@@ -298,7 +335,8 @@ bool FileImporter::refreshBitmap(Object& object) {
     if (object.assetId >= assets_.size() || !isVector(assets_[object.assetId].type))
         return true; // raster image or unknown source: nothing to re-render
     try {
-        Bitmap bmp = rasterize(assets_[object.assetId], object.scaledWidth, object.scaledHeight);
+        Bitmap bmp = rasterize(assets_[object.assetId], object.scaledWidth, object.scaledHeight,
+                           object.pdfPage);
         object.width = static_cast<double>(bmp.width);
         object.height = static_cast<double>(bmp.height);
         object.bitmap = std::move(bmp);

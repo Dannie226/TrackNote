@@ -853,6 +853,13 @@ void Canvas::newPage() {
 
 }
 
+int Canvas::appendPage() {
+
+    pages.push_back(makePage());
+    return static_cast<int>(pages.size()) - 1;
+
+}
+
 void Canvas::deletePage(int i) {
 
     if (static_cast<int>(pages.size()) <= 1 || i < 0 || i >= static_cast<int>(pages.size())) {

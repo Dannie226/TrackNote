@@ -127,6 +127,8 @@ public:
     void ResetInteraction();
 
     void newPage();
+    // Adds a page at the end and returns its index, staying on the current page
+    int appendPage();
     void deletePage(int i);
     void nextPage();
     void prevPage();

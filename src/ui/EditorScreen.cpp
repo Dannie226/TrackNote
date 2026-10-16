@@ -462,11 +462,15 @@ static void DrawStrokes(ImDrawList* draw, ImVec2 min, EditorUi& ui,
 // is made the first time an image is drawn and again if its bitmap changed
 static void DrawImages(ImDrawList* draw,
                        const std::function<ImVec2(float, float)>& project,
-                       std::vector<PlacedImage>& images, int selected,
+                       std::vector<PlacedImage>& images, int page, int selected,
                        bool showSelection) {
     std::vector<PlacedImage*> order;
     for (PlacedImage& image : images) {
-        order.push_back(&image);
+        // Each page shows only its own images. A page not drawn yet, or
+        // one that failed to draw, has no bitmap to show
+        if (image.page == page && !image.pending && !image.failed) {
+            order.push_back(&image);
+        }
     }
     std::stable_sort(order.begin(), order.end(),
                      [](const PlacedImage* a, const PlacedImage* b) {
@@ -513,10 +517,11 @@ static void DrawImages(ImDrawList* draw,
 
 // How far the view can zoom in or out, as a multiple of the fitted view
 constexpr double kMaxZoom = std::numeric_limits<double>::max();
-constexpr bool kSwipeAddsPage = true;
+constexpr bool kSwipeAddsPage = false;
 /*
- * Where a three finger swipe reaches the editor. direction is +1 for the
- * next page and -1 for the previous one. Pages aren't implemented yet
+ * Where a fast three finger swipe reaches the editor. direction is +1 for
+ * the next page and -1 for the previous one. A flick past either end does
+ * nothing, unless kSwipeAddsPage is set to add a page at the end
  */
 static void OnPageSwipe(EditorUi& ui, Canvas& note, int direction) {
     if (note.IsDrawing() || note.IsShaping()) {
@@ -731,18 +736,19 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
         float x = static_cast<float>(mouseWorld.x);
         float y = static_cast<float>(mouseWorld.y);
         if (ImGui::IsItemActivated()) {
-            ui.importer.Select(noteId, x, y);
+            ui.importer.Select(noteId, canvas.curPageIndex(), x, y);
         } else if (ImGui::IsItemActive()) {
             // The drag in the note, which isn't the pointer's if the view
             // is zoomed or turned
             ImVec2 delta = ImGui::GetIO().MouseDelta;
             Vector2 before = toWorld(mouse.x - min.x - delta.x,
                                      mouse.y - min.y - delta.y);
-            ui.importer.MoveSelected(noteId, mouseWorld.x - before.x,
+            ui.importer.MoveSelected(noteId, canvas.curPageIndex(),
+                                     mouseWorld.x - before.x,
                                      mouseWorld.y - before.y);
             ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
         } else if (ImGui::IsItemHovered() &&
-                   ui.importer.HitTest(noteId, x, y) >= 0) {
+                   ui.importer.HitTest(noteId, canvas.curPageIndex(), x, y) >= 0) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         }
     }
@@ -768,8 +774,10 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->PushClipRect(min, max, true);
     draw->AddRectFilled(min, max, IM_COL32_WHITE);
-    DrawImages(draw, toScreen, ui.importer.Images(noteId),
-               ui.importer.SelectedIndex(noteId),
+    // A PDF's later pages are only drawn once their page is shown
+    ui.importer.RenderPage(noteId, canvas.curPageIndex());
+    DrawImages(draw, toScreen, ui.importer.Images(noteId), canvas.curPageIndex(),
+               ui.importer.SelectedIndex(noteId, canvas.curPageIndex()),
                ui.selectTool && !capturing);
 
     if (ui.showCue && !capturing) {
@@ -1337,7 +1345,8 @@ static void DrawPageStrip(EditorUi& ui, Canvas& canvas) {
     ImGui::EndChild();
 }
 
-static void DrawPagesWindow(EditorUi& ui, Canvas& canvas) {
+static void DrawPagesWindow(EditorUi& ui, Canvas& canvas,
+                            const std::string& noteId) {
     if (!ui.showLayers) {
         return;
     }
@@ -1359,7 +1368,12 @@ static void DrawPagesWindow(EditorUi& ui, Canvas& canvas) {
     ImGui::SameLine();
     ImGui::BeginDisabled(canvas.pageCount() <= 1);
     if (ImGui::Button("Delete page")) {
-        canvas.deletePage(canvas.curPageIndex());
+        int deleted = canvas.curPageIndex();
+        int before = canvas.pageCount();
+        canvas.deletePage(deleted);
+        if (canvas.pageCount() < before) {
+            ui.importer.DeletePage(noteId, deleted);
+        }
     }
     ImGui::EndDisabled();
 
@@ -1441,7 +1455,11 @@ void DrawEditorScreen(App& app) {
     // The canvas is drawn at framebuffer resolution, so PDFs and SVGs are
     // rendered at that scale to stay sharp
     ui.importer.SetCanvasScale(ImGui::GetIO().DisplayFramebufferScale.x);
-    ui.importer.ImportQueued(note->id, ui.canvasRect);
+    // A PDF's extra pages are added at the end of the note, and the page
+    // being looked at stays put
+    PageTarget pageTarget{canvas.curPageIndex(),
+                          [&canvas]() { return canvas.appendPage(); }};
+    ui.importer.ImportQueued(note->id, ui.canvasRect, pageTarget);
     for (uint32_t texture : ui.importer.TakeReleasedTextures()) {
         DeleteTexture(texture);
     }
@@ -1458,8 +1476,8 @@ void DrawEditorScreen(App& app) {
     ImGui::BeginGroup();
     DrawSaveButton(app, canvas);
     ImGui::SameLine();
-    DrawImportMenu(ui.importer, note->id, ui.canvasRect, ui.importPath,
-                   sizeof(ui.importPath));
+    DrawImportMenu(ui.importer, note->id, ui.canvasRect, pageTarget,
+                   ui.importPath, sizeof(ui.importPath));
     ImGui::SameLine();
     DrawExportMenu(ui.exporter, note->title, app.libraryUi.notesFolder,
                    canvas.GetStrokes(), ui.canvasRect, ui.exportPath,
@@ -1494,12 +1512,12 @@ void DrawEditorScreen(App& app) {
     if (ui.selectTool && !ImGui::GetIO().WantTextInput &&
         (ImGui::IsKeyPressed(ImGuiKey_Delete) ||
          ImGui::IsKeyPressed(ImGuiKey_Backspace))) {
-        ui.importer.RemoveSelected(note->id);
+        ui.importer.RemoveSelected(note->id, canvas.curPageIndex());
     }
     DrawCanvas(ui, canvas, note->id, app.input);
     if (!ui.exporter.IsCapturing()) {
         DrawShapeWindow(ui);
-        DrawPagesWindow(ui, canvas);
+        DrawPagesWindow(ui, canvas, note->id);
         DrawTrackpadAreaWindow(ui, app.input);
         DrawShortcutsWindow(ui.shortcuts, ui.drawKey, ui.showShortcuts);
         DrawUndoHistory(canvas, ui.showHistory);

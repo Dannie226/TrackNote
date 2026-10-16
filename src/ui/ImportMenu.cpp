@@ -4,8 +4,8 @@
 #include "imgui.h"
 
 void DrawImportMenu(ImportController& importer, const std::string& noteId,
-                    const ScreenRect& canvas, char* pathBuffer,
-                    size_t pathBufferSize) {
+                    const ScreenRect& canvas, const PageTarget& pages,
+                    char* pathBuffer, size_t pathBufferSize) {
     // A page with an arrow coming in from off the page
     std::string label = std::string(Icon::FileInput) + "  Import";
     if (ImGui::Button(label.c_str())) {
@@ -19,14 +19,14 @@ void DrawImportMenu(ImportController& importer, const std::string& noteId,
         ImGui::SameLine();
         bool add = ImGui::Button("Add") || enter;
         if (add && pathBuffer[0] != '\0') {
-            if (importer.Import(noteId, pathBuffer, canvas)) {
+            if (importer.Import(noteId, pathBuffer, canvas, pages)) {
                 pathBuffer[0] = '\0';
                 ImGui::CloseCurrentPopup();
             } else {
                 ImGui::OpenPopup("Import failed.");
             }
         }
-        if (ImGui::MenuItem("Remove last image")) {
+        if (ImGui::MenuItem("Remove last import")) {
             importer.RemoveLast(noteId);
         }
 

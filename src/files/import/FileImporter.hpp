@@ -49,6 +49,7 @@ public:
         double scaledHeight = 0;
         uint64_t zLevel = 0;     // Determines what goes on top
         uint64_t assetId = UINT64_MAX; // source asset, used to re-render PDF/SVG
+        uint32_t pdfPage = 0;    // which page of a PDF asset this shows (0-based)
     };
 
     // Reads the file, appends its bytes to the internal blob, registers
@@ -69,7 +70,15 @@ public:
     // x, y = position; width, height = on-canvas (scaled) size.
     // PDF (first page) and SVG keep their aspect ratio and are centred inside
     // the width x height box; the bitmap is exactly that box at canvas resolution.
-    Object createObject(uint64_t assetId, double x, double y, double width, double height);
+    // pdfPage picks which page of a PDF asset to draw (ignored for other types)
+    // With render = false the bitmap is left empty (width/height are still set to
+    // the size it will have); call refreshBitmap to draw it later. For PDF/SVG only
+    Object createObject(uint64_t assetId, double x, double y, double width, double height,
+                        uint32_t pdfPage = 0, bool render = true);
+
+    // How many pages assets()[assetId] has. 1 for anything that isn't a PDF.
+    // Throws on a bad id, or if the PDF can't be opened
+    uint32_t pageCount(uint64_t assetId) const;
     bool removeObject(std::vector<Object>& objects, uint64_t objectId);
 
     bool moveObject(Object& object, double dX, double dY);
@@ -92,7 +101,8 @@ public:
     const std::vector<Asset>& assets() const { return assets_; }
 
 private:
-    Bitmap rasterize(const Asset& asset, double width, double height) const;
+    Bitmap rasterize(const Asset& asset, double width, double height,
+                     uint32_t pdfPage = 0) const;
 
     double canvasScale_ = 1.0;
     std::vector<Asset> assets_;

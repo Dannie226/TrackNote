@@ -42,8 +42,34 @@ ImportController::NoteImages& ImportController::Note(const std::string& noteId) 
     return it->second;
 }
 
+void ImportController::Place(FileImporter::Object& object,
+                             FileImporter::AssetType type, const NoteImages& note,
+                             int page, const ScreenRect& canvas) const {
+    float canvasW = canvas.width > 0 ? canvas.width : kFallbackWidth;
+    float canvasH = canvas.height > 0 ? canvas.height : kFallbackHeight;
+
+    // PDFs and SVGs are drawn into the box and centred inside it. A
+    // bitmap is its own size, so shrink the box to the picture
+    if (type != FileImporter::AssetType::Pdf && type != FileImporter::AssetType::Svg) {
+        double boxW = canvasW * kFitFraction;
+        double boxH = canvasH * kFitFraction;
+        double fit = std::min({boxW / object.width, boxH / object.height, 1.0});
+        object.scaledWidth = object.width * fit;
+        object.scaledHeight = object.height * fit;
+    }
+
+    // Stagger only the images sharing this page, so each page of a PDF
+    // lands in the same spot on its own page
+    size_t onPage = static_cast<size_t>(std::count_if(
+        note.images.begin(), note.images.end(),
+        [page](const PlacedImage& image) { return image.page == page; }));
+    double offset = kStagger * static_cast<double>(onPage % 5);
+    object.x = (canvasW - object.scaledWidth) / 2 + offset;
+    object.y = (canvasH - object.scaledHeight) / 2 + offset;
+}
+
 bool ImportController::Import(const std::string& noteId, const std::string& path,
-                              const ScreenRect& canvas) {
+                              const ScreenRect& canvas, const PageTarget& pages) {
     FileImporter::AssetType type = TypeFromPath(path);
     if (type == FileImporter::AssetType::Other) {
         message = "Can't import " + FileName(path) +
@@ -52,7 +78,11 @@ bool ImportController::Import(const std::string& noteId, const std::string& path
     }
 
     NoteImages& note = Note(noteId);
-    size_t assetCount = note.importer.assets().size();
+    const size_t assetCount = note.importer.assets().size();
+    const size_t imagesBefore = note.images.size();
+    const uint64_t importId = note.nextImportId;
+    uint32_t pageTotal = 1;
+    int pagesAdded = 0;
     try {
         float canvasW = canvas.width > 0 ? canvas.width : kFallbackWidth;
         float canvasH = canvas.height > 0 ? canvas.height : kFallbackHeight;
@@ -60,32 +90,49 @@ bool ImportController::Import(const std::string& noteId, const std::string& path
         double boxH = canvasH * kFitFraction;
 
         note.importer.importAsset(path, type);
-        FileImporter::Object object =
-            note.importer.createObject(assetCount, 0, 0, boxW, boxH);
+        // Opens the PDF, so a bad or locked one fails here, before any
+        // page is added
+        pageTotal = note.importer.pageCount(assetCount);
 
-        // PDFs and SVGs are drawn into the box and centred inside it. A
-        // bitmap is its own size, so shrink the box to the picture
-        if (type != FileImporter::AssetType::Pdf &&
-            type != FileImporter::AssetType::Svg) {
-            double fit = std::min({boxW / object.width, boxH / object.height, 1.0});
-            object.scaledWidth = object.width * fit;
-            object.scaledHeight = object.height * fit;
+        for (uint32_t i = 0; i < pageTotal; i++) {
+            // The first page is drawn now so that a PDF that won't draw
+            // fails before any page is added. The rest are drawn when
+            // their page is shown
+            bool drawNow = (i == 0);
+            FileImporter::Object object =
+                note.importer.createObject(assetCount, 0, 0, boxW, boxH, i, drawNow);
+
+            int page = pages.current;
+            if (i > 0 && pages.addPage) {
+                page = pages.addPage();
+                pagesAdded++;
+            }
+            Place(object, type, note, page, canvas);
+
+            PlacedImage placed{std::move(object), 0, true};
+            placed.page = page;
+            placed.pending = !drawNow && type == FileImporter::AssetType::Pdf;
+            placed.importId = importId;
+            note.images.push_back(std::move(placed));
         }
-
-        double offset = kStagger * static_cast<double>(note.images.size() % 5);
-        object.x = (canvasW - object.scaledWidth) / 2 + offset;
-        object.y = (canvasH - object.scaledHeight) / 2 + offset;
-
-        note.images.push_back({std::move(object), 0, true});
+        note.nextImportId++;
     } catch (const std::exception& error) {
         // Don't keep the bytes of a file that couldn't be used
+        note.images.erase(note.images.begin() + static_cast<std::ptrdiff_t>(imagesBefore),
+                          note.images.end());
         if (note.importer.assets().size() > assetCount) {
             note.importer.discardLastAsset();
         }
         message = "Could not import " + FileName(path) + ": " + error.what();
         return false;
     }
-    message = "Imported " + FileName(path) + " (Pasted onto canvas)";
+
+    if (pageTotal > 1 && pages.addPage) {
+        message = "Imported " + FileName(path) + " (" + std::to_string(pageTotal) +
+                  " pages, " + std::to_string(pagesAdded) + " new)";
+    } else {
+        message = "Imported " + FileName(path) + " (Pasted onto canvas)";
+    }
     return true;
 }
 
@@ -94,11 +141,12 @@ void ImportController::QueueDrop(const std::vector<std::string>& paths) {
 }
 
 void ImportController::ImportQueued(const std::string& noteId,
-                                    const ScreenRect& canvas) {
+                                    const ScreenRect& canvas,
+                                    const PageTarget& pages) {
     std::vector<std::string> paths = std::move(queued);
     queued.clear();
     for (const std::string& path : paths) {
-        Import(noteId, path, canvas);
+        Import(noteId, path, canvas, pages);
     }
 }
 
@@ -106,12 +154,59 @@ std::vector<PlacedImage>& ImportController::Images(const std::string& noteId) {
     return Note(noteId).images;
 }
 
+void ImportController::RenderPage(const std::string& noteId, int page) {
+    auto it = notes.find(noteId);
+    if (it == notes.end()) {
+        return;
+    }
+    NoteImages& note = it->second;
+    for (PlacedImage& image : note.images) {
+        if (image.page != page || !image.pending) {
+            continue;
+        }
+        image.pending = false;
+        if (note.importer.refreshBitmap(image.object)) {
+            image.stale = true;
+        } else {
+            image.failed = true;
+            message = "Could not draw page " + std::to_string(image.object.pdfPage + 1) +
+                      " of the PDF";
+        }
+    }
+}
+
+void ImportController::DeletePage(const std::string& noteId, int page) {
+    auto it = notes.find(noteId);
+    if (it == notes.end()) {
+        return;
+    }
+    NoteImages& note = it->second;
+    for (size_t i = note.images.size(); i-- > 0;) {
+        if (note.images[i].page == page) {
+            RemoveAt(note, i);
+        }
+    }
+    for (PlacedImage& image : note.images) {
+        if (image.page > page) {
+            image.page--;
+        }
+    }
+}
+
 bool ImportController::RemoveLast(const std::string& noteId) {
     auto it = notes.find(noteId);
     if (it == notes.end() || it->second.images.empty()) {
         return false;
     }
-    return RemoveAt(it->second, it->second.images.size() - 1);
+    NoteImages& note = it->second;
+    // Everything the last import added, so a whole PDF goes at once
+    uint64_t last = note.images.back().importId;
+    for (size_t i = note.images.size(); i-- > 0;) {
+        if (note.images[i].importId == last) {
+            RemoveAt(note, i);
+        }
+    }
+    return true;
 }
 
 bool ImportController::RemoveAt(NoteImages& note, size_t index) {
@@ -132,10 +227,13 @@ bool ImportController::RemoveAt(NoteImages& note, size_t index) {
     return true;
 }
 
-int ImportController::HitTest(const std::string& noteId, double x, double y) {
+int ImportController::HitTest(const std::string& noteId, int page, double x, double y) {
     NoteImages& note = Note(noteId);
     int best = -1;
     for (size_t i = 0; i < note.images.size(); i++) {
+        if (note.images[i].page != page) {
+            continue;
+        }
         const FileImporter::Object& o = note.images[i].object;
         // Put the point in the image's own unrotated frame, around its middle
         double dx = x - (o.x + o.scaledWidth / 2);
@@ -154,13 +252,13 @@ int ImportController::HitTest(const std::string& noteId, double x, double y) {
     return best;
 }
 
-bool ImportController::Select(const std::string& noteId, double x, double y) {
+bool ImportController::Select(const std::string& noteId, int page, double x, double y) {
     NoteImages& note = Note(noteId);
-    note.selected = HitTest(noteId, x, y);
+    note.selected = HitTest(noteId, page, x, y);
     if (note.selected < 0) {
         return false;
     }
-    // Bring it to the front
+    // Bring it to the front of its page
     uint64_t top = 0;
     for (const PlacedImage& image : note.images) {
         top = std::max(top, image.object.zLevel);
@@ -173,21 +271,27 @@ void ImportController::ClearSelection(const std::string& noteId) {
     Note(noteId).selected = -1;
 }
 
-int ImportController::SelectedIndex(const std::string& noteId) {
-    return Note(noteId).selected;
+int ImportController::SelectedIndex(const std::string& noteId, int page) {
+    NoteImages& note = Note(noteId);
+    if (note.selected < 0 || note.images[note.selected].page != page) {
+        return -1;
+    }
+    return note.selected;
 }
 
-bool ImportController::MoveSelected(const std::string& noteId, double dx, double dy) {
+bool ImportController::MoveSelected(const std::string& noteId, int page,
+                                    double dx, double dy) {
     NoteImages& note = Note(noteId);
-    if (note.selected < 0) {
+    if (SelectedIndex(noteId, page) < 0) {
         return false;
     }
     return note.importer.moveObject(note.images[note.selected].object, dx, dy);
 }
 
-bool ImportController::RemoveSelected(const std::string& noteId) {
+bool ImportController::RemoveSelected(const std::string& noteId, int page) {
     NoteImages& note = Note(noteId);
-    return note.selected >= 0 && RemoveAt(note, static_cast<size_t>(note.selected));
+    return SelectedIndex(noteId, page) >= 0 &&
+           RemoveAt(note, static_cast<size_t>(note.selected));
 }
 
 void ImportController::SetCanvasScale(double pixelsPerUnit) {
@@ -200,6 +304,10 @@ void ImportController::SetCanvasScale(double pixelsPerUnit) {
             continue;
         }
         for (PlacedImage& image : note.images) {
+            // Pages not drawn yet will use the new scale when they are
+            if (image.pending || image.failed) {
+                continue;
+            }
             // Only PDFs and SVGs change, and they report whether they did
             size_t before = image.object.bitmap.width * image.object.bitmap.height;
             if (note.importer.refreshBitmap(image.object) &&

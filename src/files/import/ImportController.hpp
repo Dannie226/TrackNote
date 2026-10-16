@@ -78,6 +78,9 @@ class ImportController {
     static FileImporter::AssetType TypeFromPath(const std::string& path);
 
     void Cancel();
+
+    // Keeps a note's images when its id changes, like after a rename
+    void RenameNote(const std::string& from, const std::string& to);
     const std::string& GetMessage() const { return message; }
 
   private:

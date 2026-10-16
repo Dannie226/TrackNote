@@ -1,5 +1,7 @@
 #include "./DiskNoteSource.hpp"
 
+#include "file/NoteFile.hpp"
+
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
@@ -7,21 +9,8 @@
 
 namespace fs = std::filesystem;
 
-// Magic numbers from NoteFileFormat.md, stored little endian
-static constexpr uint32_t kNoteMagic = 0x54524B4E;      // TRKN
-static constexpr uint32_t kDirectoryMagic = 0x54524B44; // TRKD
-
-static void WriteU32(std::ostream& out, uint32_t v) {
-    for (int i = 0; i < 4; i++) {
-        out.put(static_cast<char>((v >> (8 * i)) & 0xFF));
-    }
-}
-
-static void WriteU64(std::ostream& out, uint64_t v) {
-    for (int i = 0; i < 8; i++) {
-        out.put(static_cast<char>((v >> (8 * i)) & 0xFF));
-    }
-}
+// TRKN from NoteFileFormat.md, stored little endian
+static constexpr uint32_t kNoteMagic = 0x54524B4E;
 
 static int64_t ModifiedTime(const fs::path& path) {
     std::error_code error;
@@ -104,7 +93,6 @@ std::vector<NoteSummary> DiskNoteSource::LoadNotes() {
         note.editedAt = ModifiedTime(path);
         note.createdAt = note.editedAt;
         note.owner = user;
-        // TODO: read tags from the TRKI segment once the parser exists
 
         auto saved = index.find(note.id);
         if (saved != index.end()) {
@@ -113,6 +101,8 @@ std::vector<NoteSummary> DiskNoteSource::LoadNotes() {
             note.favorite = saved->second.favorite;
             note.owner = saved->second.owner;
         }
+        // What the note itself stores wins over the index
+        ReadNoteFile(path.string(), note);
         found[note.id] = note;
         notes.push_back(note);
     }
@@ -143,22 +133,15 @@ NoteSummary DiskNoteSource::CreateNote(const std::string& folderId,
     }
     fs::path path = folder / (title + kExtension);
 
-    // Smallest valid note: the magic and an empty directory segment.
-    // TODO: use the note writer once it exists
-    std::ofstream out(path, std::ios::binary);
-    WriteU32(out, kNoteMagic);
-    WriteU32(out, kDirectoryMagic);
-    WriteU64(out, 0);
-    if (!out) {
-        return {};
-    }
-
     NoteSummary note;
     note.id = Relative(path, root);
     note.title = title;
     note.folderId = folderId;
     note.createdAt = note.editedAt = note.openedAt = now;
     note.owner = user;
+    if (!WriteNoteFile(path.string(), note, UndoTree())) {
+        return {};
+    }
     SaveNote(note);
     return note;
 }
@@ -166,6 +149,55 @@ NoteSummary DiskNoteSource::CreateNote(const std::string& folderId,
 void DiskNoteSource::SaveNote(const NoteSummary& note) {
     index[note.id] = note;
     WriteIndex();
+}
+
+NoteSummary DiskNoteSource::RenameNote(const NoteSummary& note,
+                                       const std::string& title) {
+    // The title is the file name, so it can't leave the folder or hide
+    // the file
+    if (title.empty() || title[0] == '.' ||
+        title.find_first_of("/\\:") != std::string::npos) {
+        return {};
+    }
+    fs::path from = root / note.id;
+    fs::path to = from.parent_path() / (title + kExtension);
+    std::error_code error;
+    // Only a change of case can point at the same file
+    if (fs::exists(to, error) && !fs::equivalent(from, to, error)) {
+        return {};
+    }
+    fs::rename(from, to, error);
+    if (error) {
+        return {};
+    }
+
+    NoteSummary renamed = note;
+    renamed.id = Relative(to, root);
+    renamed.title = title;
+    index.erase(note.id);
+    SaveNote(renamed);
+    return renamed;
+}
+
+bool DiskNoteSource::LoadContent(const NoteSummary& note, UndoTree& tree) {
+    NoteSummary stored;
+    return ReadNoteFile((root / note.id).string(), stored, &tree);
+}
+
+bool DiskNoteSource::SaveContent(const NoteSummary& note,
+                                 const UndoTree& tree) {
+    return WriteNoteFile((root / note.id).string(), note, tree);
+}
+
+void DiskNoteSource::SaveTags(const NoteSummary& note) {
+    // Rewrites the saved contents as they are, so unsaved edits in an
+    // open note stay unsaved. A note that can't be read isn't touched
+    UndoTree tree;
+    NoteSummary stored;
+    std::string path = (root / note.id).string();
+    if (ReadNoteFile(path, stored, &tree)) {
+        WriteNoteFile(path, note, tree);
+    }
 }
 
 // One note per line: id, created, opened, favorite, owner id, owner name

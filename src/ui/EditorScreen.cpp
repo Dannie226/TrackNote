@@ -854,9 +854,11 @@ static void DrawShapeWindow(EditorUi& ui) {
 #ifdef __APPLE__
 static const char* kUndoTip = "Undo (Cmd+Z)";
 static const char* kRedoTip = "Redo (Cmd+Shift+Z)";
+static const char* kSaveTip = "Save to disk (Cmd+S)";
 #else
 static const char* kUndoTip = "Undo (Ctrl+Z)";
 static const char* kRedoTip = "Redo (Ctrl+Shift+Z)";
+static const char* kSaveTip = "Save to disk (Ctrl+S)";
 #endif
 
 // The buttons and their keys. ImGui's Ctrl is Cmd on macOS. Not mid
@@ -896,6 +898,114 @@ static void DrawUndoButtons(EditorUi& ui, Canvas& canvas) {
     }
 }
 
+// Click the title to rename the note. Enter or clicking away keeps the
+// new name, Escape drops it
+static void DrawTitle(App& app, const NoteSummary& note) {
+    EditorUi& ui = app.editorUi;
+    if (!ui.renaming) {
+        ImGui::AlignTextToFramePadding();
+        if (ImGui::Selectable(note.title.c_str(), false, 0,
+                              ImGui::CalcTextSize(note.title.c_str()))) {
+            ui.renaming = true;
+            ui.renameError.clear();
+            snprintf(ui.titleEdit, sizeof(ui.titleEdit), "%s",
+                     note.title.c_str());
+        }
+        ImGui::SetItemTooltip("Click to rename");
+        return;
+    }
+
+    // Keeps the field focused while it's open, also after a failed name
+    if (!ImGui::IsAnyItemActive()) {
+        ImGui::SetKeyboardFocusHere();
+    }
+    ImGui::SetNextItemWidth(220.0f);
+    bool enter =
+        ImGui::InputText("##title", ui.titleEdit, sizeof(ui.titleEdit),
+                         ImGuiInputTextFlags_EnterReturnsTrue |
+                             ImGuiInputTextFlags_AutoSelectAll);
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        ui.renaming = false;
+        ui.renameError.clear();
+    } else if ((enter || ImGui::IsItemDeactivated()) &&
+               app.RenameOpenNote(ui.titleEdit)) {
+        ui.renaming = false;
+    }
+    if (!ui.renameError.empty()) {
+        ImGui::SameLine();
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
+                           "%s", ui.renameError.c_str());
+    }
+}
+
+// Each tag removes itself when clicked. New ones are typed in a popup
+static void DrawNoteTags(Library& library, EditorUi& ui,
+                         const NoteSummary& note) {
+    std::string removed;
+    for (const std::string& tag : note.tags) {
+        ImGui::SameLine();
+        ImGui::PushID(tag.c_str());
+        std::string label = tag + "  " + Icon::Close;
+        if (ImGui::Button(label.c_str())) {
+            removed = tag;
+        }
+        ImGui::SetItemTooltip("Remove this tag");
+        ImGui::PopID();
+    }
+
+    ImGui::SameLine();
+    std::string add = std::string(Icon::Tag) + "  Add tag";
+    if (ImGui::Button(add.c_str())) {
+        ImGui::OpenPopup("##add-tag");
+    }
+    if (ImGui::BeginPopup("##add-tag")) {
+        if (ImGui::IsWindowAppearing()) {
+            ImGui::SetKeyboardFocusHere();
+        }
+        ImGui::SetNextItemWidth(200.0f);
+        // Stays open when the tag is blank or already on the note
+        if (ImGui::InputTextWithHint("##tag", "Tag name, then Enter",
+                                     ui.newTag, sizeof(ui.newTag),
+                                     ImGuiInputTextFlags_EnterReturnsTrue) &&
+            library.AddTag(note.id, ui.newTag)) {
+            ui.newTag[0] = '\0';
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+
+    if (!removed.empty()) {
+        library.RemoveTag(note.id, removed);
+    }
+}
+
+// The status says whether the note matches what's on disk. Undoing back
+// to the saved change counts as saved
+static void DrawSaveButton(App& app, const Canvas& canvas) {
+    const EditorUi& ui = app.editorUi;
+    ImGui::AlignTextToFramePadding();
+    if (!ui.saveError.empty()) {
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
+                           "Not saved");
+        ImGui::SetItemTooltip("%s", ui.saveError.c_str());
+    } else if (canvas.IsSaved()) {
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
+                           "%s  Saved", Icon::Check);
+    } else {
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Warning),
+                           "Unsaved changes");
+    }
+
+    ImGui::SameLine();
+    std::string label = std::string(Icon::Save) + "  Save";
+    bool save = ImGui::Button(label.c_str());
+    ImGui::SetItemTooltip("%s", kSaveTip);
+    if (save || (!ImGui::GetIO().WantTextInput &&
+                 ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_S))) {
+        app.SaveOpenNote();
+    }
+}
+
 static void DrawTrackingAppButton(TrackingAppLauncher& trackingApp) {
     if (ImGui::Button("Absolute tracking")) {
         trackingApp.Open();
@@ -918,7 +1028,10 @@ void DrawEditorScreen(App& app) {
         return;
     }
     ImGui::SameLine();
-    ImGui::TextUnformatted(note->title.c_str());
+    DrawTitle(app, *note);
+    // The rename can move the note, so it's looked up again
+    note = app.library.FindNote(app.openNoteId);
+    DrawNoteTags(app.library, ui, *note);
 
     Canvas& canvas = ui.canvases[note->id];
 
@@ -940,6 +1053,8 @@ void DrawEditorScreen(App& app) {
     ImGui::SetCursorPosX(
         std::max(ImGui::GetCursorPosX(), right - ui.headerWidth));
     ImGui::BeginGroup();
+    DrawSaveButton(app, canvas);
+    ImGui::SameLine();
     DrawImportMenu(ui.importer, note->id, ui.canvasRect, ui.importPath,
                    sizeof(ui.importPath));
     ImGui::SameLine();

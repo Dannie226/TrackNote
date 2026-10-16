@@ -2,6 +2,7 @@
 #include "./FileUtils.hpp"
 #include "undo/Action.hpp"
 
+#include <algorithm>
 #include <ios>
 #include <queue>
 #include <stdexcept>
@@ -165,6 +166,8 @@ bool FileParser::ReadSegment(IndexingSegment& indexing) {
 
         read_buffer(noteFile, tag.data(), tagLen);
         offset += tagLen;
+
+        indexing.indexingInfo.push_back({std::move(tag), tagType});
     }
 
     return true;
@@ -219,7 +222,7 @@ Action ParseAction(std::istream& input,
 
         auto b = strokeData.begin() + dataOff;
 
-        d.points.insert(d.points.begin(), b + dataOff, b + dataLen);
+        d.points.assign(b, b + dataLen);
 
         return Action(itemId, std::move(d), pageNumber, layerNumber);
     }
@@ -273,7 +276,8 @@ Action ParseAction(std::istream& input,
     case 8: {
         GroupData d;
 
-        uint64_t numActions;
+        uint64_t numActions = 0;
+        read_u64(input, numActions);
 
         for (size_t i = 0; i < numActions; i++) {
             d.actions.emplace_back(ParseAction(input, strokeData));
@@ -325,7 +329,7 @@ Action ParseAction(std::istream& input,
     }
 
     default:
-        throw new std::runtime_error("Unknown action type found");
+        throw std::runtime_error("Unknown action type found");
     }
 }
 
@@ -343,6 +347,7 @@ bool FileParser::ReadSegment(UndoTree& tree) {
 
     SharedRef<UndoTree::Node> root;
     std::queue<TreeInfo> nodes;
+    uint64_t nextItemId = 1;
 
     std::vector<Vector2> strokeData;
     uint16_t type = 0;
@@ -359,7 +364,7 @@ bool FileParser::ReadSegment(UndoTree& tree) {
 
         i.size /= 16;
 
-        strokeData.resize(i.size);
+        strokeData.reserve(i.size);
 
         noteFile.seekg(i.fileOffset, std::ios_base::beg);
 
@@ -393,9 +398,14 @@ bool FileParser::ReadSegment(UndoTree& tree) {
             MakeShared<UndoTree::Node>(std::move(a), par);
         uint64_t numChildren = 0;
 
-        read_u64(noteFile, n->nextAction);
-        read_u64(noteFile, n->redoIndex);
+        uint64_t nextAction = 0, redoIndex = 0;
+        read_u64(noteFile, nextAction);
+        read_u64(noteFile, redoIndex);
         read_u64(noteFile, numChildren);
+        n->nextAction = nextAction;
+        n->redoIndex = redoIndex;
+        // New items must not reuse an id already in the tree
+        nextItemId = std::max(nextItemId, n->action->itemId + 1);
 
         n->children.reserve(numChildren);
 
@@ -424,6 +434,7 @@ bool FileParser::ReadSegment(UndoTree& tree) {
 
     tree.root = root;
     tree.current = head;
+    tree.nextItemId = nextItemId;
 
     return true;
 }

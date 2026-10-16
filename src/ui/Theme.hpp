@@ -36,6 +36,7 @@ constexpr ImU32 CloudBadge = Rgb(0x7E907F);
 constexpr ImU32 LocalBadge = Rgb(0xF6E7C9);
 constexpr ImU32 LocalBadgeText = Rgb(0x5B4A2A);
 constexpr ImU32 Error = Rgb(0xDC2626);
+constexpr ImU32 Warning = Rgb(0xB45309); // readable on the bars
 constexpr ImU32 Shadow = Rgb(0x000000, 18);
 } // namespace Palette
 

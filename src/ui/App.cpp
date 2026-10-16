@@ -26,6 +26,8 @@ bool App::UseNotesFolder(const std::string& path) {
     auto disk = std::make_unique<DiskNoteSource>(path);
     library.Load(*disk);
     source = std::move(disk);
+    // Ids are paths inside the folder, so another folder can reuse them
+    editorUi.canvases.clear();
     libraryUi.query = {};
     libraryUi.notesFolderError.clear();
     snprintf(libraryUi.notesFolder, sizeof(libraryUi.notesFolder), "%s",
@@ -37,6 +39,7 @@ void App::UseSampleNotes() {
     auto mock = std::make_unique<MockNoteSource>(now);
     library.Load(*mock);
     source = std::move(mock);
+    editorUi.canvases.clear();
     libraryUi.query = {};
     libraryUi.notesFolder[0] = '\0';
 }
@@ -45,6 +48,56 @@ void App::OpenNote(const std::string& id) {
     library.MarkOpened(id, now);
     openNoteId = id;
     screen = Screen::Editor;
+
+    auto [it, added] = editorUi.canvases.try_emplace(id);
+    if (added) {
+        Canvas& canvas = it->second;
+        if (library.LoadContent(id, canvas.GetTree())) {
+            canvas.Replay();
+        }
+        canvas.MarkSaved();
+    }
+}
+
+bool App::SaveOpenNote() {
+    auto canvas = editorUi.canvases.find(openNoteId);
+    if (canvas == editorUi.canvases.end()) {
+        return false;
+    }
+    if (!library.SaveContent(openNoteId, canvas->second.GetTree(), now)) {
+        editorUi.saveError = libraryUi.notesFolder[0] == '\0'
+                                 ? "Sample notes can't be saved. Choose a "
+                                   "notes folder in the library"
+                                 : "Couldn't write the note file";
+        return false;
+    }
+    canvas->second.MarkSaved();
+    editorUi.saveError.clear();
+    return true;
+}
+
+bool App::RenameOpenNote(const std::string& title) {
+    std::string id = library.RenameNote(openNoteId, title);
+    if (id.empty()) {
+        editorUi.renameError =
+            "That name is taken, blank, or has / \\ : or a leading dot";
+        return false;
+    }
+    if (id != openNoteId) {
+        // Canvases can't be moved, so their map node is re-keyed
+        auto node = editorUi.canvases.extract(openNoteId);
+        if (!node.empty()) {
+            node.key() = id;
+            editorUi.canvases.insert(std::move(node));
+        }
+        editorUi.importer.RenameNote(openNoteId, id);
+        if (editorUi.cameraNoteId == openNoteId) {
+            editorUi.cameraNoteId = id;
+        }
+        openNoteId = id;
+    }
+    editorUi.renameError.clear();
+    return true;
 }
 
 // The editor lays out its own rows, so the bands behind the title row

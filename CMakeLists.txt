@@ -102,11 +102,11 @@ if (TARGET pdfium)
     set_target_properties(TrackNote PROPERTIES BUILD_RPATH "${PDFium_DIR}/lib")
     if (APPLE)
         # The dylib calls itself ./libpdfium.dylib, which only loads when
-        # the app starts from the dylib's folder. Point it at the rpath
+        # the app starts from the dylib's folder. Point it at the rpath.
+        # The bundle is signed again once it's complete, further down
         add_custom_command(TARGET TrackNote POST_BUILD
             COMMAND install_name_tool -change ./libpdfium.dylib
-                    @rpath/libpdfium.dylib $<TARGET_FILE:TrackNote>
-            COMMAND codesign --force -s - $<TARGET_FILE:TrackNote>)
+                    @rpath/libpdfium.dylib $<TARGET_FILE:TrackNote>)
     endif()
     if (WIN32)
         add_custom_command(TARGET TrackNote POST_BUILD
@@ -240,9 +240,15 @@ add_library(tracknote_library STATIC
     src/model/MockNoteSource.cpp
     src/model/DiskNoteSource.cpp
     src/library/Library.cpp
+    src/file/FileUtils.cpp
+    src/file/FileWriter.cpp
+    src/file/FileParser.cpp
+    src/file/NoteFile.cpp
 )
 
 target_include_directories(tracknote_library PUBLIC src)
+# The note file holds the undo tree
+target_link_libraries(tracknote_library PUBLIC tracknote_tools)
 # 
 # add_executable(LibraryTests tests/LibraryTests.cpp)
 # target_link_libraries(LibraryTests PRIVATE tracknote_library)
@@ -327,7 +333,10 @@ if(APPLE)
     endif()
     # Ad hoc signature over the whole bundle, after everything is copied in.
     # Signing to share without warnings is in packaging/macos/README.md
+    # codesign refuses Finder and iCloud attributes, which the bundle picks
+    # up in a synced folder like Desktop, so they're cleared first
     add_custom_command(TARGET TrackNote POST_BUILD
+        COMMAND xattr -cr "$<TARGET_BUNDLE_DIR:TrackNote>"
         COMMAND codesign --force -s - "$<TARGET_BUNDLE_DIR:TrackNote>")
 
     install(TARGETS TrackNote BUNDLE DESTINATION .)

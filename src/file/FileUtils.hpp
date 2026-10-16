@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../math/Color.cpp"
-#include "../math/Vector2.cpp"
+#include "../math/Color.hpp"
+#include "../math/Vector2.hpp"
 
 #include <cstdint>
 #include <fstream>

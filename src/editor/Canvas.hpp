@@ -56,6 +56,20 @@ public:
      */
     void GoTo(const SharedRef<UndoTree::Node>& node);
     const UndoTree& GetTree() const { return tree; }
+    // For reading a note into, then call Replay
+    UndoTree& GetTree() { return tree; }
+
+    /*
+     * Rebuilds the strokes from the tree's current path
+     */
+    void Replay();
+
+    /*
+     * Saved means the tree is at the change it was at when last saved,
+     * so undoing back to it counts too
+     */
+    void MarkSaved() { saved = tree.GetCurrent(); }
+    bool IsSaved() const { return tree.GetCurrent() == saved; }
 
     /*
      * Removes every stroke and shape. For scratch canvases like the
@@ -87,5 +101,6 @@ private:
     InputPoint shapeStart{};
 
     UndoTree tree;
+    SharedRef<UndoTree::Node> saved;
     std::unordered_map<uint64_t, size_t> strokeIndices;
 };

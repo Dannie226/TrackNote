@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+class UndoTree;
+
 /*
  * Where the library gets its notes and folders from, and where
  * changes made in the library are written back to
@@ -32,9 +34,29 @@ public:
                                    int64_t now) = 0;
 
     /*
+     * Returns the note under its new title, which can change its id.
+     * The id is empty if the title can't be used
+     */
+    virtual NoteSummary RenameNote(const NoteSummary& note,
+                                   const std::string& title) = 0;
+
+    /*
      * Called after the library changes a note's info
      */
     virtual void SaveNote(const NoteSummary& note) = 0;
+
+    /*
+     * A note's strokes and history. Both return false when the source
+     * can't, like the sample notes, which only live in memory
+     */
+    virtual bool LoadContent(const NoteSummary& note, UndoTree& tree) = 0;
+    virtual bool SaveContent(const NoteSummary& note,
+                             const UndoTree& tree) = 0;
+
+    /*
+     * Tags are kept in the note itself, so this writes them there
+     */
+    virtual void SaveTags(const NoteSummary& note) = 0;
 };
 
 /*
@@ -51,7 +73,14 @@ public:
     Folder CreateFolder(const std::string& name,
                         const std::string& parentId) override;
     NoteSummary CreateNote(const std::string& folderId, int64_t now) override;
+    NoteSummary RenameNote(const NoteSummary& note,
+                           const std::string& title) override;
     void SaveNote(const NoteSummary&) override {}
+    bool LoadContent(const NoteSummary&, UndoTree&) override { return false; }
+    bool SaveContent(const NoteSummary&, const UndoTree&) override {
+        return false;
+    }
+    void SaveTags(const NoteSummary&) override {}
 
 private:
     int64_t now;

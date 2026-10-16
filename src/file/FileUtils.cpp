@@ -7,7 +7,7 @@ void write_u8(std::ostream& f, uint8_t v) {
     f.write(reinterpret_cast<char*>(&v), 1);
 }
 
-void write_u16(std::ostream& f, uint8_t v) {
+void write_u16(std::ostream& f, uint16_t v) {
     uint8_t buf[2] = {0};
 
     buf[0] = ((v >> 0x00) & 0xFF);
@@ -46,12 +46,12 @@ void write_f64(std::ostream& f, double v) {
     write_u64(f, u);
 }
 
-void write_vec2(std::ofstream& f, Vector2 v) {
+void write_vec2(std::ostream& f, Vector2 v) {
     write_f64(f, v.x);
     write_f64(f, v.y);
 }
 
-void write_color(std::ofstream& f, Color v) {
+void write_color(std::ostream& f, Color v) {
     write_u8(f, v.r);
     write_u8(f, v.g);
     write_u8(f, v.b);
@@ -124,7 +124,7 @@ void read_vec2(std::istream& f, Vector2& v) {
     read_f64(f, v.y);
 }
 
-void read_color(std::istream& f, Color v) {
+void read_color(std::istream& f, Color& v) {
     read_u8(f, v.r);
     read_u8(f, v.g);
     read_u8(f, v.b);

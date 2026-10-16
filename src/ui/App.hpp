@@ -44,6 +44,7 @@ struct EditorUi {
     abstrack::HotkeyEditor shortcuts = MakeShortcuts();
     bool showShortcuts = false;
     float headerWidth = 0.0f; // right-aligned header buttons, last frame
+    bool showHistory = false; // the undo tree window
     DrawKeyMode drawKey = DrawKeyMode::Off;
     bool drawKeyOn = false; // toggle mode: drawing until the next press
     bool shapeTool = false;

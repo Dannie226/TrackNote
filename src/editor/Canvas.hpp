@@ -51,6 +51,13 @@ public:
     bool CanRedo() const { return tree.CanRedo(); }
 
     /*
+     * Jumps to any change in the undo tree, undoing back to where the
+     * branches meet and redoing down to the node
+     */
+    void GoTo(const SharedRef<UndoTree::Node>& node);
+    const UndoTree& GetTree() const { return tree; }
+
+    /*
      * Removes every stroke and shape. For scratch canvases like the
      * cue's, since a Canvas can't be copied over with its undo tree.
      * The tree is left as is, so don't undo on a cleared canvas
@@ -68,6 +75,9 @@ public:
 private:
     // Adds the last placed shape to the undo tree
     void RecordShape();
+    // Take an action off the canvas or put it back
+    void UndoAction(const Action& a);
+    void RedoAction(const Action& a);
 
     std::vector<Stroke> strokes;
     bool drawing = false;

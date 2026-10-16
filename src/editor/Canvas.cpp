@@ -1,8 +1,10 @@
 #include "./Canvas.hpp"
 #include "math/Vector2.hpp"
+#include "undo/Action.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <unordered_set>
 
 constexpr float kTapDist = 8.0;
 constexpr float kBoundsPadding = 4.0;
@@ -172,7 +174,7 @@ void Canvas::EndStroke() {
 
     std::vector<Vector2> points;
 
-    const Stroke& stroke = strokes.back();
+    Stroke& stroke = strokes.back();
 
     for (InputPoint p : stroke.input) {
         points.emplace_back(p.x, p.y);
@@ -185,6 +187,7 @@ void Canvas::EndStroke() {
     d.points = std::move(points);
 
     Action a(strokeId, std::move(d), 0, 0);
+    stroke.id = strokeId;
 
     tree.AddAction(std::move(a));
     strokes.back().id = strokeId;
@@ -395,9 +398,8 @@ void Canvas::RedoAction(const Action& a) {
     }
 
     case 7: {
-        auto it = std::find_if(strokes.begin(), strokes.end(), [&](auto& s) {
-            return s.id == a.itemId;
-        });
+        auto it = std::find_if(strokes.begin(), strokes.end(),
+                               [&](auto& s) { return s.id == a.itemId; });
         if (it != strokes.end()) {
             erased[a.itemId] = std::move(*it);
             strokes.erase(it);

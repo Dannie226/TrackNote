@@ -756,3 +756,150 @@ ViewDelta d = bridge.update(glfwGetTime(), touchpadReader.getContacts(),
 ```
 
 I removed the canvas view in `DrawingController`, the `cancelStroke` addition, the touchpad backend latch, and the `main.cpp` changes. That means two-finger input will still draw strokes until you add something like the latch, since that was the part stopping the pad from drawing during a gesture.
+
+## Output commit 5f60054
+#### Prompt: integrate gestures to get a ViewDelta. Dont implement the actual actions
+I'm reading through the gesture code and now the input pipeline and editor, to see where `ViewDelta` should plug in.
+
+Quick status: the edits are in. I'm checking that the `InputManager` changes landed and then compile-checking the gesture and input code.
+
+Gestures now produce a `ViewDelta` each frame, and the editor receives it in a hook that does nothing yet. The patch applies cleanly to your archive (`patch -p1`, dry run). I syntax-checked `InputManager.cpp`, `GestureBridge.cpp` and `GestureMatcher.cpp` against a stub GLFW header, but I haven't done a full build or run it on a trackpad.
+
+- **`InputManager`:** it now owns a `GestureBridge`. It collects the touchpad contacts it already reads from every backend (Windows, macOS, Linux), computes the pad aspect ratio from the pad size in mm, and calls `bridge.update(...)` each frame. The result is available as `input.viewDelta()`. The bridge is fed every frame, even with no fingers, so a lift is detected.
+- **`EditorScreen.cpp`:** right after `input.update(...)`, it calls an empty `OnViewDelta(ui, delta)`. The comment there lists what `dx`/`dy`, `scale`, `rotation` and the pivot `ax`/`ay` mean. Pan, zoom and rotate are not applied.
+- **`CMakeLists.txt`:** `GestureMatcher.cpp` and `GestureBridge.cpp` were not in the build, so I added them.
+- **`main.cpp`:** I removed the draft from the render loop. It would not have compiled. It created a new bridge every frame, which would reset the gesture state each time. It also used `touchpadReader`, which only exists on Windows, plus `aspectRatio()` and `getContacts()`, which don't exist, and `printf(d)` on a struct.
+
+- **Relative mode only:** gestures run only when the pad is not drawing (`!ctx.touchpadDraws`). In absolute mode the first finger draws, so a second finger would draw and pan at once, and the delta stays neutral. Say if you want gestures in both modes.
+- **Canvas pixels:** the delta is in canvas pixels, because `InputManager` is given the canvas size. The pivot is relative to the canvas's top-left, not the window's.
+
+## Output commit 51d928c
+#### Prompt: Implement the gestures, rotation support is here. Make it so on a 3 finger swipe with high enough dx will switch page. pages are not implemented but will be
+I've worked out how the camera, strokes and images are drawn. Now I'm checking how the matcher reports three-finger totals, then I'll write the pan, zoom, rotate and page-swipe code.
+
+Now writing the changes, starting with the three-finger swipe in the gesture bridge and the camera methods.
+
+Camera math checks out numerically: each gesture keeps the point under the fingers fixed. Now the editor changes.
+
+Now a compile check of the editor with the real ImGui and GLFW headers.
+
+The swipe fires once per swipe and only for long, mostly horizontal swipes. Pan, pinch and rotate pass through correctly. Packaging it now.
+
+Two-finger pan, zoom and rotate now move the camera, and a long three-finger sideways swipe calls a page-turn hook. `TrackNote_gestures.zip` has the full project without `build/`, built on your `TrackNote_1` upload. I haven't done a full build or tried it on a real trackpad. The changed files compile except for one error already in your `undo/Tree.cpp` (below).
+
+**What I checked:**
+- **Camera math:** a small test confirmed pan, zoom and rotate keep the point under your fingers fixed, with the camera already rotated.
+- **Gestures:** I fed simulated finger input through `GestureBridge`. A three-finger swipe fires once and only for long, mostly horizontal swipes. Pan, pinch and rotate come out with the expected sizes.
+
+**Swipe:**
+- **Direction:** fingers moving left give `pageSwipe = +1` (next page) and moving right gives `-1`.
+- **When it fires:** the three-finger travel has to reach 25% of the pad width and be at least 1.5 times longer sideways than vertically. It fires once per swipe and re-arms when you lift. Both numbers are in `GestureBridge::Config` (`swipeDistance`, `swipeDominance`).
+- **Hook:** `OnPageSwipe(ui, direction)` in `EditorScreen.cpp` is empty. Put the page change there once pages exist.
+
+**Camera:**
+- **Persistence:** the camera used to reset every frame. It now keeps its pan, zoom and rotation until you open another note, and it keeps the zoom when the window is resized. Zoom is clamped to 10x in and out.
+- **Camera fixes:** `Camera::rotation` was never initialised, so I set it to 0. `Camera.hpp` had a bare `#pragma`, now `#pragma once`.
+
+**Things I changed so it doesn't break once the view moves:**
+- **Shapes, eraser and imported images** now use note coordinates instead of canvas pixels, so they follow pan, zoom and rotate. Dragging an image under a zoomed or rotated view moves it correctly.
+- **Stroke width** now scales with zoom, so lines get thicker as you zoom in. Brush size is treated as screen pixels, so a stroke drawn while zoomed in looks the same size as at 1x.
+
+**Needs your attention:**
+- **`Tree.cpp` error:** compiling `EditorScreen.cpp` fails on `no matching function for call to 'Action::Action(int, std::monostate)'` in `undo/Tree.cpp`. This is in your code, not mine.
+- **`src/..rej`:** a leftover reject file sits in the archive. I left it alone.
+- **Export:** I didn't touch export, so a PNG, SVG or PDF export of a panned or zoomed view hasn't been checked. At the default view nothing changed.
+- **Absolute mode:** gestures are still off there, as before.
+#### Prompt: the ViewDeltas arent updating
+I'll start by looking at what's in the archive.
+
+I'm tracing the gesture path from the touchpad backend through GestureMatcher to the camera, to find where the ViewDelta stops updating. Next I'm reading the matcher's `Feed` and the backends.
+
+The backends all report contacts in both modes, so I'm compiling the gesture code on its own and feeding it a synthetic two-finger scroll to see if it produces deltas.
+
+`CMakeLists.txt` already has the gesture sources, so the `.rej` is just a leftover. The camera code also looks fine on its own, so I'm checking whether the editor renders through the camera.
+
+Scroll works in isolation. I'm testing pinch, rotate and staggered finger landing too, since those are the realistic cases.
+
+The gesture pipeline gives correct deltas for scroll, pinch and rotate. So I'm checking the camera maths and the draw path, in case the deltas arrive but the view doesn't change.
+
+The camera maths is correct too. Last static piece is the `InputManager` glue, so I'm driving it with a fake backend and a stubbed `glfwGetTime`.
+
+I couldn't reproduce the bug from the code, so I can't name the cause yet. The gesture code produces correct ViewDeltas, so I think the problem is in the mode or in the input reaching it.
+
+**What I checked** (I compiled the pieces and ran them outside the app):
+- **GestureBridge and GestureMatcher:** I fed them synthetic two-finger scroll, pinch and rotate, including fingers landing at different times. All three gave correct deltas.
+- **InputManager glue:** I ran it with a fake touchpad backend. In relative mode it produces the deltas, and they drop to neutral when the fingers lift.
+- **Camera:** `PanLocal`, `ZoomAbout` and `RotateAbout` all keep the point under the fingers fixed. `EditorScreen` draws strokes through the camera, so a changed camera would show on screen.
+- **`src.rej`:** it's a leftover. Its hunks are already in your files, so it isn't the cause.
+
+**Most likely causes, in order:**
+1. **You're in Absolute mode.** In `InputManager::update`, when `ctx.touchpadDraws` is true (the `ui.trackpad` toggle in `CanvasCue.cpp`), it calls `gestures.Reset()` and forces `view_delta` to neutral. That is intentional, but it looks exactly like "not updating". Gestures only work in Relative mode.
+2. **No contacts are reaching `InputManager` on your platform.** The Windows, Mac and Linux backends all report contacts in both modes. But on Windows, `WindowsTouchpadReader` clears its contacts at the start of each frame, and a frame can span several reports. If your pad sends one finger per report, a poll between reports sees only one finger. The matcher then resets whenever the finger count changes, so it never locks onto a gesture.
+3. **Linux only:** `LinuxDrawingBackend` launches `./build/linux_poll` relative to the working directory, so check you run from the project root. It also reports `widthMm = 0`, so the aspect ratio falls back to 1. That's harmless but inexact.
+
+To tell these apart, add this right after `input.update(...)` in `DrawCanvas`:
+
+```cpp
+static int n = 0;
+if (++n % 30 == 0) {
+    const ViewDelta& d = input.viewDelta();
+    printf("abs=%d pad=%d dx=%.2f scale=%.3f rot=%.3f\n",
+           (int)ui.trackpad, (int)input.trackpad().found,
+           d.dx, d.scale, d.rotation);
+}
+```
+
+If `abs=1`, it's cause 1. If `pad=0`, no touchpad was found. If both are fine but the deltas stay at 0 while you two-finger scroll, tell me your OS and I'll look at that backend.
+
+Which OS are you on, and is the toolbar showing Relative or Absolute?
+#### Prompt: abs=0 pad=0 dx=0.00 scale=1.000 rot=0.000
+#### linux
+`pad=0` on Linux means the backend never got the pad's bounds, so no contacts get through and that's why the deltas stay at 0. I'm reading the Linux helper and how `LinuxDrawingBackend` talks to it.
+
+Now I'm testing it with a fake helper that speaks the same protocol: the working case, a missing helper, and a helper that dies.
+
+The `&&` chain stopped at the shell error, so the copy didn't happen. Redoing it:
+
+`pad=0` explains it: the Linux backend never found your touchpad, so no contacts reached the gesture code and the ViewDeltas stayed neutral. I couldn't see why on your machine, but I found three ways `LinuxDrawingBackend` fails silently and fixed them in `LinuxDrawingBackend.cpp`.
+
+- **Helper path:** it ran `./build/linux_poll`, which only resolves if you launch from the project root. CLion runs from the build folder by default. It now looks next to the executable first, then falls back to `./build`.
+- **Spinning on end-of-file:** when the helper was missing or died, `Subprocess::Read` looped forever without any output. It now stops and prints a message.
+- **Hidden helper errors:** the helper's `stderr` was piped into the protocol stream, so permission errors like "Failed to open input device" never reached your terminal. They now print normally.
+
+I also removed the per-frame `Polling` and `Got update` prints and ignored SIGPIPE so a dead helper can't kill the app.
+
+I tested the patched file against a fake helper speaking the same protocol, started from an unrelated working directory. It found the pad and returned two contacts. A helper that dies and a helper that's missing both gave clear messages instead of hanging. I couldn't test the real helper, since the sandbox has no `/dev/input`.
+
+Rebuild with the new file and run again. The terminal should now say why the pad isn't found if it still isn't. The likely messages are:
+- **`Permission denied` on an input device:** the helper isn't setgid `input`. Run `sudo chown :input build/linux_poll && sudo chmod g+s build/linux_poll`. Note the setgid bit doesn't survive a rebuild or the tar.
+- **`Given device is not valid` or `No device selected`:** the scan found no multitouch pad.
+
+Also, `LinuxDrawingBackend` hardcodes `SetDevice 1`, the first device the helper lists. If you have a touchscreen or a second multitouch device, it could pick the wrong one. If that's what you see, I can switch it to select by the touchpad property, as `LinuxTrackingBackend` already does.
+
+If the pad is found but the deltas still read zero, paste the startup output from the terminal and I'll go from there.
+#### Prompt: Failed to handle stdin action
+"Failed to handle stdin action" is the helper exiting because one request failed. The line just before it says which. I'm reading the rest of the scan code to see what can fail.
+
+"Failed to handle stdin action" is the helper's generic exit message, printed whenever one request fails, so it doesn't say what went wrong. You only see it now because my last patch sends the helper's errors to your terminal instead of the protocol pipe. The line just above it names the cause. I think it's `Failed to open /dev/input/...: Permission denied`.
+
+That would mean the helper isn't running as setgid `input`. A few things cause that:
+- A rebuild or the tar drops the setgid bit.
+- The `sudo chown`/`chmod` post-build step in `src/LinuxDrawing/poll/CMakeLists.txt` can't ask for a password from inside an IDE, so it fails silently.
+- The filesystem is mounted `nosuid`.
+
+The old helper quit as soon as any one input node failed to open. I reproduced that against a fake `/dev/input` (exit code 255). The app then waited on the dead helper forever with no error, which is why `pad=0` showed no message.
+
+I patched `poll.c` and `device.c` so that:
+- An unreadable node is skipped instead of killing the scan.
+- If nothing can be opened, the helper prints the cause and the exact `chown`/`chmod` fix, then stays running.
+- Closing the pipe on app exit is a quiet exit, so that message no longer appears on a normal shutdown.
+- Stray `printf`s that wrote into the protocol stream are removed.
+
+I tested the new helper against the fake input directory, but not on a real touchpad. Replace the two files, rebuild, then run this in a terminal (not the IDE) and start the app from anywhere:
+
+```
+sudo chown :input build/linux_poll && sudo chmod g+s build/linux_poll
+ls -l build/linux_poll    # should show -rwxr-sr-x ... input
+```
+
+If you still get `pad=0`, paste the line just above "Failed to handle stdin action" and I'll go from there. Once `pad=1` shows, two-finger scroll in Relative mode should move the view.

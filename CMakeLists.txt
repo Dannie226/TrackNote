@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+set(CMAKE_BUILD_TYPE DEBUG)
 
 # Oldest macOS the app runs on. Set before project(), ignored elsewhere
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Oldest macOS to run on")
@@ -265,6 +266,15 @@ if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         )
         target_compile_definitions(TrackNote PRIVATE TRACK_LINUX)
         add_subdirectory(src/LinuxDrawing/poll)
+
+        install(TARGETS TrackNote linux_poll DESTINATION bin)
+        install(CODE "execute_process (
+            COMMAND sudo chown :input /usr/local/bin/linux_poll
+        )
+        execute_process (
+            COMMAND sudo chmod g+s /usr/local/bin/linux_poll
+        )")
+        install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-linux-x64/lib/libpdfium.so" DESTINATION /usr/lib)
 elseif (CMAKE_SYSTEM_NAME STREQUAL Windows)
         # Touchpad contacts are read with the tracking app's reader
         target_sources(TrackNote PRIVATE

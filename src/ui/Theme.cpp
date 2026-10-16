@@ -14,6 +14,12 @@
 static const std::string kFontDir =
     (MacBundle::ResourcesDir() / "assets" / "fonts").string() + "/";
 #else
+#include <cstdlib>
+static std::string FontDir() {
+    if (const char* appdir = std::getenv("APPDIR"))
+        return std::string(appdir) + "/usr/share/tracknote/assets/fonts/";
+    return std::string(TRACKNOTE_ASSETS) + "/fonts/";
+}
 static const std::string kFontDir = std::string(TRACKNOTE_ASSETS) + "/fonts/";
 #endif
 

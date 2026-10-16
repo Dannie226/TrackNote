@@ -1,6 +1,7 @@
 #include "abstrack/Launcher.hpp"
 
 #include <filesystem>
+#include <cstdlib>
 
 #ifdef __APPLE__
 #include "MacBundle/BundlePaths.hpp"
@@ -87,8 +88,10 @@ bool TrackingAppLauncher::Open() {
     const std::filesystem::path path =
         MacBundle::ExecutableDir() / "AbsTrackGui";
 #else
-    const std::filesystem::path path =
+    std::filesystem::path path =
         std::filesystem::u8path(TRACKNOTE_ABSTRACK_APP);
+    if (const char* appdir = std::getenv("APPDIR"))
+        path = std::filesystem::path(appdir) / "usr/libexec/abstrack/AbsTrackGui";
 #endif
     std::error_code error;
     if (path.empty() || !std::filesystem::exists(path, error)) {

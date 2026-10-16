@@ -35,6 +35,13 @@ cp -R build-macos/TrackNote.app /Applications/
 To build the .dmg instead, run `sh packaging/macos/package.sh`. It writes
 `build-macos/TrackNote-<version>-macOS.dmg`.
 
+Build .dmg from source, .dmg 
+
+```sh
+sh packaging/macos/package.sh
+```
+see more at [packaging/macos](~/packaging/macos/README.md)
+
 ## Absolute tracking
 
 The first time you turn on absolute tracking, allow it in **System Settings >

@@ -73,3 +73,29 @@ void Camera::ZoomAroundPoint(Vector2 local, double widthDelta) {
     size.x += widthDelta;
     size.y += widthDelta * invAspect;
 }
+
+void Camera::PanLocal(Vector2 local) {
+    // The point under the finger moves with it, so the camera goes the
+    // other way, turned into world axes
+    local.x *= size.x / 2;
+    local.y *= size.y / 2;
+
+    double c = std::cos(rotation), s = std::sin(rotation);
+    position.x -= local.x * c + local.y * s;
+    position.y -= local.x * -s + local.y * c;
+}
+
+void Camera::ZoomAbout(Vector2 local, double factor) {
+    if (factor <= 0.0) {
+        return;
+    }
+    Vector2 before = LocalToWorldSpace(local);
+    size /= factor;
+    position += before - LocalToWorldSpace(local);
+}
+
+void Camera::RotateAbout(Vector2 local, double radians) {
+    Vector2 before = LocalToWorldSpace(local);
+    rotation += radians;
+    position += before - LocalToWorldSpace(local);
+}

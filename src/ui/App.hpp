@@ -54,6 +54,11 @@ struct EditorUi {
     RecentColors recentColors;
     std::map<std::string, Canvas> canvases; // by note id, kept until exit
     Camera camera = Camera(Vector2(), Vector2(1.0, 1.0));
+    // The note the camera is showing and the canvas size it was fitted
+    // to, so it only resets when the note changes and keeps its zoom
+    // when the canvas is resized
+    std::string cameraNoteId;
+    Vector2 cameraCanvas = Vector2(0, 0);
     Canvas cueCanvas; // cue mode strokes, cleared when cue mode ends
     std::optional<InputPoint> lastTouch; // canvas coordinates
 

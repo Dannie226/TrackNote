@@ -62,7 +62,7 @@ void Canvas::AddPoint(InputPoint point, Camera& cam, Vector2 canvasSize) {
 
 void Canvas::EndStroke() {
     drawing = false;
-
+/*
     uint64_t strokeId = tree.GetItemID();
 
     std::vector<Vector2> points;
@@ -80,6 +80,7 @@ void Canvas::EndStroke() {
     d.points = std::move(points);
 
     Action a(strokeId, std::move(d), 0, 0);
+    */
 }
 constexpr float kMinShapeSize = 3.0f;
 

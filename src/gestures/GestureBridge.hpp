@@ -33,6 +33,10 @@ struct ViewDelta {
     // Pivot of scale and rotation, the fingers' centroid
     double ax = 0.0;
     double ay = 0.0;
+    // Three finger swipe, set on the one frame it is recognized and 0 on
+    // every other. +1 for a swipe left (next page), -1 for a swipe right
+    // (previous page), like turning the pages of a book
+    int pageSwipe = 0;
 };
 
 /*
@@ -61,6 +65,13 @@ public:
         bool enablePan = true;
         bool enableZoom = true;
         bool enableRotate = true;
+        bool enableSwipe = true;
+        // Three finger travel along the pad needed for a page swipe, as a
+        // part of the pad's width
+        double swipeDistance = 0.25;
+        // The swipe has to be this many times longer sideways than up or
+        // down, so a vertical three finger gesture doesn't turn the page
+        double swipeDominance = 1.5;
     };
 
     GestureBridge();
@@ -94,6 +105,8 @@ public:
 
 private:
     ViewDelta Process(double time, float canvasWidth, float canvasHeight);
+    // Three fingers: sets delta.pageSwipe once per swipe
+    void ProcessSwipe(ViewDelta& delta);
 
     Config config;
     GestureMatcher matcher;
@@ -101,6 +114,8 @@ private:
     GestureMatcher::Result result;
     double aspect = 1.0;
     bool driving = false;
+    // This swipe already turned a page, it can't again until the fingers lift
+    bool swipeFired = false;
 };
 
 #endif //TRACKNOTE_GESTUREBRIDGE_H

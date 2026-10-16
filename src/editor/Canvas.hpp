@@ -4,7 +4,7 @@
 #include "tools/Tool.hpp"
 
 #include "../Camera.hpp"
-#include "../undo/Tree.cpp"
+// #include "../undo/Tree.cpp"
 
 #include <optional>
 #include <vector>
@@ -59,5 +59,5 @@ private:
     bool shaping = false;
     ShapeParams shapeBase;
     InputPoint shapeStart{};
-    UndoTree tree;
+//    UndoTree tree;
 };

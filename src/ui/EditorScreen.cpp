@@ -1176,27 +1176,185 @@ static void DrawTrackingAppButton(TrackingAppLauncher& trackingApp) {
 
 // Pages like sheets in a notebook, and layers stacked on the current page.
 // Drawing, erasing and selecting only touch the active layer
+// The part of the world a page preview shows: what the canvas shows
+// before any pan or zoom, grown to fit ink that's outside it
+static Rect PageFrame(const Page& page, Vector2 canvasSize) {
+    Rect frame = {0, 0, static_cast<float>(canvasSize.x),
+                  static_cast<float>(canvasSize.y)};
+    for (const Layer& layer : page.layers) {
+        if (!layer.visible) {
+            continue;
+        }
+        for (const Stroke& stroke : layer.strokes) {
+            for (const InkPoint& p : stroke.ink) {
+                frame.x0 = std::min(frame.x0, p.x - p.width);
+                frame.y0 = std::min(frame.y0, p.y - p.width);
+                frame.x1 = std::max(frame.x1, p.x + p.width);
+                frame.y1 = std::max(frame.y1, p.y + p.width);
+            }
+        }
+    }
+    return frame;
+}
+
+// A page's visible strokes as thin lines, fitted into min..max. Grain,
+// taper and highlighter blending don't show at this size
+static void DrawPagePreview(ImDrawList* draw, ImVec2 min, ImVec2 max,
+                            const Page& page, Vector2 canvasSize) {
+    Rect frame = PageFrame(page, canvasSize);
+    float frameW = std::max(frame.x1 - frame.x0, 1.0f);
+    float frameH = std::max(frame.y1 - frame.y0, 1.0f);
+    float scale = std::min((max.x - min.x) / frameW, (max.y - min.y) / frameH);
+    // Centered, so a frame of another shape leaves even margins
+    ImVec2 offset(min.x + ((max.x - min.x) - frameW * scale) / 2,
+                  min.y + ((max.y - min.y) - frameH * scale) / 2);
+    auto at = [&](const InkPoint& p) {
+        return ImVec2(offset.x + (p.x - frame.x0) * scale,
+                      offset.y + (p.y - frame.y0) * scale);
+    };
+
+    draw->PushClipRect(min, max, true);
+    std::vector<ImVec2> points;
+    for (const Layer& layer : page.layers) {
+        if (!layer.visible) {
+            continue;
+        }
+        for (const Stroke& stroke : layer.strokes) {
+            if (stroke.ink.empty()) {
+                continue;
+            }
+            float width = std::max(stroke.ink[0].width * scale, 1.0f);
+            ImU32 color = ToImColor(stroke.color, stroke.ink[0].alpha);
+            if (stroke.ink.size() == 1) {
+                draw->AddCircleFilled(at(stroke.ink[0]), width / 2, color);
+                continue;
+            }
+            points.clear();
+            for (const InkPoint& p : stroke.ink) {
+                points.push_back(at(p));
+            }
+            draw->AddPolyline(points.data(), static_cast<int>(points.size()),
+                              color,
+                              stroke.shape ? ImDrawFlags_Closed
+                                           : ImDrawFlags_None,
+                              width);
+        }
+    }
+    draw->PopClipRect();
+}
+
+// One preview per page in a row that scrolls sideways, then a box that
+// adds a page. Clicking a preview goes to that page
+static void DrawPageStrip(EditorUi& ui, Canvas& canvas) {
+    constexpr float kThumbHeight = 48.0f;
+    float aspect = ui.cameraCanvas.y > 0
+                       ? static_cast<float>(ui.cameraCanvas.x /
+                                            ui.cameraCanvas.y)
+                       : 4.0f / 3.0f;
+    ImVec2 thumb(std::clamp(kThumbHeight * aspect, 32.0f, 96.0f),
+                 kThumbHeight);
+    float labelHeight = ImGui::GetTextLineHeightWithSpacing();
+    float stripHeight = thumb.y + labelHeight + 8 +
+                        ImGui::GetStyle().ScrollbarSize;
+
+    if (!ImGui::BeginChild("##pageStrip", ImVec2(0, stripHeight),
+                           ImGuiChildFlags_None,
+                           ImGuiWindowFlags_HorizontalScrollbar)) {
+        ImGui::EndChild();
+        return;
+    }
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    int count = canvas.pageCount();
+    for (int i = 0; i <= count; i++) {
+        bool add = i == count;
+        bool current = i == canvas.curPageIndex();
+        ImGui::PushID(i);
+        ImGui::BeginGroup();
+        ImVec2 min = ImGui::GetCursorScreenPos();
+        ImVec2 max(min.x + thumb.x, min.y + thumb.y);
+        bool clicked = ImGui::InvisibleButton("##page", thumb);
+        bool hovered = ImGui::IsItemHovered();
+
+        draw->AddRectFilled(min, max, add ? Palette::PreviewBg
+                                          : Palette::CardBg, 3.0f);
+        if (add) {
+            ImVec2 center((min.x + max.x) / 2, (min.y + max.y) / 2);
+            draw->AddLine(ImVec2(center.x - 8, center.y),
+                          ImVec2(center.x + 8, center.y), Palette::TextMuted,
+                          2.0f);
+            draw->AddLine(ImVec2(center.x, center.y - 8),
+                          ImVec2(center.x, center.y + 8), Palette::TextMuted,
+                          2.0f);
+        } else {
+            DrawPagePreview(draw, min, max, canvas.page(i), ui.cameraCanvas);
+        }
+        if (current) {
+            draw->AddRect(ImVec2(min.x - 2, min.y - 2),
+                          ImVec2(max.x + 2, max.y + 2), Palette::Accent, 4.0f,
+                          0, 2.0f);
+        } else {
+            draw->AddRect(min, max,
+                          hovered ? Palette::TextFaint : Palette::CardBorder,
+                          3.0f);
+        }
+
+        // Number centered under the box
+        char label[16];
+        snprintf(label, sizeof(label), add ? "New" : "%d", i + 1);
+        float labelWidth = ImGui::CalcTextSize(label).x;
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() +
+                             (thumb.x - labelWidth) / 2);
+        if (current) {
+            ImGui::TextUnformatted(label);
+        } else {
+            ImGui::TextDisabled("%s", label);
+        }
+        ImGui::EndGroup();
+
+        if (hovered) {
+            if (add) {
+                ImGui::SetTooltip("New page");
+            } else {
+                ImGui::SetTooltip("Page %d", i + 1);
+            }
+        }
+        if (clicked) {
+            if (add) {
+                canvas.newPage();
+            } else {
+                canvas.goToPage(i);
+            }
+            ui.pageToastUntil = ImGui::GetTime() + 1.2;
+        }
+        // Keeps the current page in view when it changes some other way
+        if (current && canvas.curPageIndex() != ui.stripPage) {
+            ImGui::SetScrollHereX(0.5f);
+        }
+        ImGui::PopID();
+        ImGui::SameLine(0, 10);
+    }
+    ui.stripPage = canvas.curPageIndex();
+    ImGui::EndChild();
+}
+
 static void DrawPagesWindow(EditorUi& ui, Canvas& canvas) {
     if (!ui.showLayers) {
         return;
     }
-    ImGui::SetNextWindowSize(ImVec2(240, 0), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(320, 0), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin("Pages and layers", &ui.showLayers)) {
         ImGui::End();
         return;
     }
 
     ImGui::Text("Page %d of %d", canvas.curPageIndex() + 1, canvas.pageCount());
+    DrawPageStrip(ui, canvas);
     if (ImGui::Button("Prev")) {
         canvas.prevPage();
     }
     ImGui::SameLine();
     if (ImGui::Button("Next")) {
         canvas.nextPage();
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("New")) {
-        canvas.newPage();
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(canvas.pageCount() <= 1);
@@ -1313,7 +1471,7 @@ void DrawEditorScreen(App& app) {
         ui.showShortcuts = !ui.showShortcuts;
     }
     ImGui::SetItemTooltip("The draw key, and the keys for the drawing mode, "
-                          "cue, pen and eraser");
+                          "cue, pen, eraser and trackpad area");
     ImGui::EndGroup();
     ui.headerWidth = ImGui::GetItemRectSize().x;
 

@@ -62,6 +62,16 @@ void DrawCueToggle(EditorUi& ui) {
     if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutCue)) {
         ui.showCue = !ui.showCue;
     }
+    // Opens the trackpad area window expanded and in front. Closes it
+    // only when it's already open and expanded, like the button
+    if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutTrackpadArea)) {
+        if (ui.showTrackpadArea && !ui.trackpadAreaCollapsed) {
+            ui.showTrackpadArea = false;
+        } else {
+            ui.showTrackpadArea = true;
+            ui.expandTrackpadArea = true;
+        }
+    }
     // The draw key toggle only lasts while it's the chosen kind and the
     // mode is relative
     if (ui.drawKey == DrawKeyMode::Toggle && !ui.trackpad &&
@@ -122,10 +132,13 @@ void DrawCueToggle(EditorUi& ui) {
                               drawKey.c_str(), modeKey.c_str());
     }
     ImGui::SameLine();
+    std::string areaTip = "Trackpad area: the part of the pad that maps onto "
+                          "the canvas (" +
+                          ShortcutName(ui.shortcuts, kShortcutTrackpadArea) +
+                          ")";
     if (ui::IconButton("##trackpadArea", ImGui::GetFont(), Icon::Settings,
                        ImVec2(iconSize, iconSize), ui.showTrackpadArea,
-                       "Trackpad area: the part of the pad that maps onto "
-                       "the canvas")) {
+                       areaTip.c_str())) {
         ui.showTrackpadArea = !ui.showTrackpadArea;
     }
     ImGui::SameLine();

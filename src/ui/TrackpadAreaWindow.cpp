@@ -26,8 +26,16 @@ void DrawTrackpadAreaWindow(EditorUi& ui, const InputManager& input) {
     }
     // Fixed width so the boxes have room, height fits the contents
     ImGui::SetNextWindowSizeConstraints(ImVec2(640, 0), ImVec2(640, FLT_MAX));
-    if (!ImGui::Begin("Trackpad area", &ui.showTrackpadArea,
-                      ImGuiWindowFlags_AlwaysAutoResize)) {
+    // Its shortcut was pressed: expand it if collapsed and bring it front
+    if (ui.expandTrackpadArea) {
+        ImGui::SetNextWindowCollapsed(false);
+        ImGui::SetNextWindowFocus();
+        ui.expandTrackpadArea = false;
+    }
+    bool visible = ImGui::Begin("Trackpad area", &ui.showTrackpadArea,
+                                ImGuiWindowFlags_AlwaysAutoResize);
+    ui.trackpadAreaCollapsed = ImGui::IsWindowCollapsed();
+    if (!visible) {
         ImGui::End();
         return;
     }

@@ -890,6 +890,13 @@ void Canvas::prevPage() {
     }
 }
 
+void Canvas::goToPage(int i) {
+    if (i >= 0 && i < static_cast<int>(pages.size()) && i != curPage) {
+        ResetInteraction();
+        curPage = i;
+    }
+}
+
 // ---- layers ----
 
 void Canvas::addLayer() {

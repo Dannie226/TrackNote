@@ -287,3 +287,48 @@ While the toggle is drawing, the Relative button turns purple, and its tooltip s
 
 The draw-key choice and the keys reset when TrackNote restarts, like the other shortcuts.
 
+**Text:** Add a shortcut for the trackpad settings menu that expands the menu.
+
+**Prompt:** I added a Trackpad area settings shortcut, T by default. The macOS build compiles with no errors, but I haven't pressed the key in the running app.
+
+What the key does
+
+Window closed or collapsed: it opens the Trackpad area window, expands it, and brings it to the front.
+Window already open and expanded: it closes it, like clicking the settings button. If you'd rather it only ever opens, I can drop the closing.
+While typing in a text box: it does nothing, same as the other shortcuts.
+The key is listed in the Shortcuts window, where you can change or clear it. The tooltip on the trackpad settings button now shows the current key.
+
+Files changed:
+
+Shortcuts.hpp and Shortcuts.cpp: the new shortcut.
+CanvasCue.cpp: handles the key and the button tooltip.
+TrackpadAreaWindow.cpp: expands and focuses the window, and records whether it's collapsed.
+App.hpp: two new state flags.
+
+**Prompt:** Implement a page preview for a note. This should show in the pages/layers menu and display a thumbnail of each page. It should: 
+-Not show hidden layers
+-Outline current oage
+-Be able to handle many pages
+
+**Text:** I built the page previews. The "Pages and layers" window now has a row of thumbnails, one per page, with the current page outlined. Click one to go to that page, or click the "+" box at the end to add a page. The macOS build compiles with no errors, but I haven't opened the app to look at it, so the sizes and spacing still need checking by eye.
+
+How it behaves
+
+What's in a thumbnail: each page's strokes, drawn as thin lines in their own colors.
+Strokes on hidden layers aren't shown.
+Pencil grain, brush taper and highlighter blending are left out, since you can't see them at that size.
+Shape and fit: each thumbnail is 48 px tall and the same shape as the canvas. It shows what the canvas shows before any pan or zoom. If a page has ink outside that area, the thumbnail zooms out so none of it is cut off.
+Current page: it has a purple outline and a darker number underneath. Other pages get a light border that darkens when you hover over them.
+Clicking:
+Clicking a thumbnail goes to that page.
+The last box, "New", adds a page.
+Hovering shows "Page 3" or "New page".
+Either click also shows the "Page N of M" message on the canvas, the same one swiping shows.
+Scrolling: with many pages, the row scrolls sideways. If you change page another way (Prev/Next or a swipe), the row scrolls to keep the current page in view.
+Window: the old "New" button is gone because the "+" box does the same thing. The window now opens 320 px wide instead of 240. If ImGui has already saved a size for it, it keeps that size, so you may need to widen it by hand.
+Files changed
+
+Canvas.hpp and Canvas.cpp: added goToPage(int) and page(int), so the editor can jump to any page and read any page's strokes.
+EditorScreen.cpp: PageFrame, DrawPagePreview and DrawPageStrip, called from DrawPagesWindow.
+App.hpp: added stripPage, which tracks when to scroll the row.
+Thumbnails are redrawn from the strokes every frame. That's fine for normal notes, but very long notes with lots of ink could slow the editor down. If that happens, I can only redraw the thumbnails that are on screen, or save them as images.

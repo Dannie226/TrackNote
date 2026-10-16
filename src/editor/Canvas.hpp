@@ -130,7 +130,11 @@ public:
     void deletePage(int i);
     void nextPage();
     void prevPage();
+    // Does nothing if i isn't a page
+    void goToPage(int i);
     int pageCount() const { return (int)pages.size(); }
+    // Any page, for previews. i must be below pageCount()
+    const Page& page(int i) const { return pages[i]; }
     int curPageIndex() const { return curPage; }
 
     void addLayer();

@@ -41,6 +41,8 @@ struct EditorUi {
     float trackpadRotation = 0.0f;
     bool trackpadAreaLocked = false; // keeps the canvas's aspect ratio
     bool showTrackpadArea = false;
+    bool trackpadAreaCollapsed = false; // as of the last frame it was drawn
+    bool expandTrackpadArea = false;    // uncollapse and focus it next frame
     abstrack::HotkeyEditor shortcuts = MakeShortcuts();
     bool showShortcuts = false;
     float headerWidth = 0.0f; // right-aligned header buttons, last frame
@@ -77,6 +79,7 @@ struct EditorUi {
 
     bool showLayers = true;       // the Pages and layers window
     double pageToastUntil = 0;    // show "Page N of M" until this time
+    int stripPage = -1; // page the previews were scrolled to last frame
 
 };
 

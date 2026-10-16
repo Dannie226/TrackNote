@@ -1,8 +1,10 @@
 #include "./Canvas.hpp"
 #include "math/Vector2.hpp"
+#include "undo/Action.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <unordered_set>
 
 static void Reshape(Stroke& stroke) {
     stroke.ink =
@@ -67,7 +69,7 @@ void Canvas::EndStroke() {
 
     std::vector<Vector2> points;
 
-    const Stroke& stroke = strokes.back();
+    Stroke& stroke = strokes.back();
 
     for (InputPoint p : stroke.input) {
         points.emplace_back(p.x, p.y);
@@ -82,6 +84,7 @@ void Canvas::EndStroke() {
     d.points = std::move(points);
 
     Action a(strokeId, std::move(d), 0, 0);
+    stroke.itemId = strokeId;
 
     tree.AddAction(std::move(a));
     strokeIndices.emplace(strokeId, strokeInd);
@@ -105,6 +108,7 @@ void Canvas::RecordShape() {
     uint64_t shapeId = tree.GetItemID();
     ShapeData data{*strokes.back().shape};
     tree.AddAction(Action(shapeId, std::move(data), 0, 0));
+    strokes.back().itemId = shapeId;
     strokeIndices.emplace(shapeId, strokes.size() - 1);
 }
 
@@ -198,9 +202,18 @@ void Canvas::Undo() {
     if (tree.CanUndo()) {
         SharedRef<Action> a = tree.Undo();
 
-        size_t index = strokeIndices.at(a->itemId);
+        if (a->data.index() != 7) {
+            size_t index = strokeIndices.at(a->itemId);
 
-        strokes.erase(strokes.begin() + index);
+            strokes.erase(strokes.begin() + index);
+        } else {
+            auto p = deletedStrokes.find(a->itemId);
+            Stroke s = (*p).second;
+            deletedStrokes.erase(p);
+
+            strokeIndices.emplace(s.itemId, strokes.size());
+            strokes.push_back(s);
+        }
     }
 }
 
@@ -225,16 +238,32 @@ void Canvas::Redo() {
                 pts.emplace_back(p);
             }
 
-            strokes.push_back(
-                {d.strokeType, d.strokeColor, (float)d.strokeWidth, pts, {}});
+            Stroke s;
+            s.tool = d.strokeType;
+            s.color = d.strokeColor;
+            s.input = std::move(pts);
+            s.itemId = a->itemId;
+            s.width = d.strokeWidth;
+
+            strokes.push_back(s);
             // Without its ink the redone stroke has nothing to draw
             Reshape(strokes.back());
+            break;
+        }
+
+        case 7: {
+            size_t index = strokeIndices.at(a->itemId);
+
+            deletedStrokes.emplace(a->itemId, *(strokes.begin() + index));
+            strokes.erase(strokes.begin() + index);
+            strokeIndices.erase(a->itemId);
             break;
         }
 
         case 9: {
             strokes.push_back(
                 MakeShapeStroke(std::get<ShapeData>(a->data).params));
+            strokes.back().itemId = a->itemId;
             break;
         }
         }
@@ -244,10 +273,26 @@ void Canvas::Redo() {
 int Canvas::EraseAt(InputPoint point, float radius) {
     // TODO: record removals as undo actions
     size_t before = strokes.size();
-    strokes.erase(std::remove_if(strokes.begin(), strokes.end(),
-                                 [&](const Stroke& stroke) {
-                                     return Touches(stroke, point, radius);
-                                 }),
-                  strokes.end());
+
+    strokes.erase(
+        std::remove_if(strokes.begin(), strokes.end(),
+                       [&](const Stroke& stroke) {
+                           if (Touches(stroke, point, radius)) {
+                               tree.AddAction(std::move(
+                                   Action(stroke.itemId, DeleteData{}, 0, 0)));
+                               deletedStrokes.emplace(stroke.itemId, stroke);
+                               return true;
+                           } else {
+                               return false;
+                           }
+                       }),
+        strokes.end());
+
+    strokeIndices.clear();
+
+    for (size_t i = 0; i < strokes.size(); i++) {
+        strokeIndices[strokes[i].itemId] = i;
+    }
+
     return static_cast<int>(before - strokes.size());
 }

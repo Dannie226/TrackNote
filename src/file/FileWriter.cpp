@@ -334,7 +334,7 @@ void FileWriter::WriteFile() {
 
     tmp.seekg(0, std::ios_base::beg);
 
-    while (!tmp.eof()) {
+    while (tmp.peek() != EOF) {
         uint32_t magic = 0;
         uint64_t len = 0;
 

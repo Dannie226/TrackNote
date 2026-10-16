@@ -19,6 +19,8 @@ struct Stroke {
     std::optional<ShapeParams> shape;
     // Pencil only, kept so it isn't worked out again every frame
     std::vector<InkPoint> grain;
+
+    uint64_t itemId;
 };
 
 /*
@@ -76,4 +78,5 @@ private:
 
     UndoTree tree;
     std::unordered_map<uint64_t, size_t> strokeIndices;
+    std::unordered_map<uint64_t, Stroke> deletedStrokes;
 };

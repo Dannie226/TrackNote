@@ -6,8 +6,8 @@
 #include "../Camera.hpp"
 #include "../undo/Tree.hpp"
 
+#include <map>
 #include <optional>
-#include <unordered_map>
 #include <vector>
 
 struct Stroke {
@@ -19,8 +19,9 @@ struct Stroke {
     std::optional<ShapeParams> shape;
     // Pencil only, kept so it isn't worked out again every frame
     std::vector<InkPoint> grain;
-
-    uint64_t itemId;
+    // The undo tree item that created it. Undo finds strokes by this, so
+    // the eraser removing others doesn't throw it off
+    uint64_t id = 0;
 };
 
 /*
@@ -86,6 +87,12 @@ public:
      */
     int EraseAt(InputPoint point, float radius);
 
+    /*
+     * Records what the eraser removed since it went down as one undo
+     * step. Called when it lifts
+     */
+    void EndErase();
+
     const std::vector<Stroke>& GetStrokes() const { return strokes; }
 
 private:
@@ -94,6 +101,8 @@ private:
     // Take an action off the canvas or put it back
     void UndoAction(const Action& a);
     void RedoAction(const Action& a);
+    void Remove(uint64_t id);
+    void Restore(uint64_t id);
 
     std::vector<Stroke> strokes;
     bool drawing = false;
@@ -104,6 +113,6 @@ private:
 
     UndoTree tree;
     SharedRef<UndoTree::Node> saved;
-    std::unordered_map<uint64_t, size_t> strokeIndices;
-    std::unordered_map<uint64_t, Stroke> deletedStrokes;
+    std::vector<Action> erasing; // removed by the eraser since it went down
+    std::map<uint64_t, Stroke> erased; // by id, so undo can bring them back
 };

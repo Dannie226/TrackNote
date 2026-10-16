@@ -64,6 +64,7 @@ bool App::SaveOpenNote() {
     if (canvas == editorUi.canvases.end()) {
         return false;
     }
+    canvas->second.EndErase();
     if (!library.SaveContent(openNoteId, canvas->second.GetTree(), now)) {
         editorUi.saveError = libraryUi.notesFolder[0] == '\0'
                                  ? "Sample notes can't be saved. Choose a "

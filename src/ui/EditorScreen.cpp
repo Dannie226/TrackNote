@@ -343,6 +343,7 @@ static void HandleBrush(EditorUi& ui, Canvas& note, BrushPhase phase,
             } else if (c->IsShaping()) {
                 c->EndShape();
             }
+            c->EndErase();
         }
     } else if (ui.shapeTool) {
         if (phase == BrushPhase::Down) {

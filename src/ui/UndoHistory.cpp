@@ -29,9 +29,11 @@ static std::string ActionLabel(const Action& a) {
     case 6:
         return "Recolor";
     case 7:
-        return "Delete";
+        return "Erase";
     case 8:
-        return "Group";
+        // Only the eraser groups changes, one group per drag
+        return "Erase " +
+               std::to_string(std::get<GroupData>(a.data).actions.size());
     case 9:
         return ShapeName(std::get<ShapeData>(a.data).params.kind);
     default:

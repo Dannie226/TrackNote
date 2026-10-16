@@ -6,6 +6,7 @@
 #include "MacBundle/BundlePaths.hpp"
 #endif
 
+
 #include <filesystem>
 #include <string>
 
@@ -14,13 +15,42 @@
 static const std::string kFontDir =
     (MacBundle::ResourcesDir() / "assets" / "fonts").string() + "/";
 #else
+
 #include <cstdlib>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <Windows.h>
+#endif
+
 static std::string FontDir() {
-    if (const char* appdir = std::getenv("APPDIR"))
+
+#ifdef _WIN32
+    wchar_t buf[MAX_PATH];
+    DWORD len = GetModuleFileNameW(nullptr, buf, MAX_PATH);
+
+    if (len > 0 && len < MAX_PATH) {
+
+        std::filesystem::path dir = std::filesystem::path(buf).parent_path() / "assets" / "fonts";
+
+        if (std::filesystem::exists(dir)) {
+
+            return dir.string() + "\\";
+
+        }
+
+    }
+#else
+    if (const char* appdir = std::getenv("APPDIR")) {
+
         return std::string(appdir) + "/usr/share/tracknote/assets/fonts/";
+
+    }
+#endif
     return std::string(TRACKNOTE_ASSETS) + "/fonts/";
 }
-static const std::string kFontDir = std::string(TRACKNOTE_ASSETS) + "/fonts/";
+static const std::string kFontDir = FontDir();
 #endif
 
 // ImGui keeps a pointer to this, so it must outlive the atlas

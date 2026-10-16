@@ -137,3 +137,10 @@ NoteSummary MockNoteSource::CreateNote(const std::string& folderId,
     note.owner = GetCurrentUser();
     return note;
 }
+
+NoteSummary MockNoteSource::RenameNote(const NoteSummary& note,
+                                       const std::string& title) {
+    NoteSummary renamed = note;
+    renamed.title = title;
+    return renamed;
+}

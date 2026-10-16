@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+class UndoTree;
+
 // Quick filters for the library sidebar
 enum class LibraryView : uint8_t { All, Favorites, Recent, Shared };
 
@@ -74,8 +76,28 @@ public:
                              const std::string& parentId);
     std::string CreateNote(const std::string& folderId, int64_t now);
 
+    /*
+     * Returns the note's id after the rename, which changes with the
+     * file name, or empty if the title is blank, taken or not allowed
+     */
+    std::string RenameNote(const std::string& id, const std::string& title);
+
     void MarkOpened(const std::string& id, int64_t now);
     void ToggleFavorite(const std::string& id);
+
+    /*
+     * Returns false if the tag is blank or the note already has it,
+     * ignoring case. Surrounding spaces are dropped
+     */
+    bool AddTag(const std::string& id, const std::string& tag);
+    void RemoveTag(const std::string& id, const std::string& tag);
+
+    /*
+     * The note's strokes and history, see NoteSource
+     */
+    bool LoadContent(const std::string& id, UndoTree& tree);
+    bool SaveContent(const std::string& id, const UndoTree& tree,
+                     int64_t now);
 
 private:
     bool InView(const NoteSummary& note, const LibraryQuery& query) const;

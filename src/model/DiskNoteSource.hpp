@@ -7,8 +7,9 @@
 
 /*
  * Finds .trkn notes under a root folder. Each subfolder becomes a
- * library folder. Favorites, owners, and open times are kept in an
- * index file at the root so the note format doesn't need to change.
+ * library folder. Tags, the creation date and the owner are stored in
+ * each note. Favorites and open times are per user, so they're kept in
+ * an index file at the root.
  * Ids are paths relative to the root, like "Courses/Calc 1.trkn"
  */
 class DiskNoteSource : public NoteSource {
@@ -26,7 +27,12 @@ public:
     Folder CreateFolder(const std::string& name,
                         const std::string& parentId) override;
     NoteSummary CreateNote(const std::string& folderId, int64_t now) override;
+    NoteSummary RenameNote(const NoteSummary& note,
+                           const std::string& title) override;
     void SaveNote(const NoteSummary& note) override;
+    bool LoadContent(const NoteSummary& note, UndoTree& tree) override;
+    bool SaveContent(const NoteSummary& note, const UndoTree& tree) override;
+    void SaveTags(const NoteSummary& note) override;
 
     /*
      * True if the file starts with the TRKN magic number

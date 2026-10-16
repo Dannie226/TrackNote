@@ -253,6 +253,13 @@ void Canvas::Redo() {
     }
 }
 
+void Canvas::Replay() {
+    strokes.clear();
+    strokeIndices.clear();
+    tree.TraverseCurrentTree(
+        [&](SharedRef<UndoTree::Node> n, size_t) { RedoAction(*n->action); });
+}
+
 void Canvas::GoTo(const SharedRef<UndoTree::Node>& node) {
     std::vector<SharedRef<Action>> undos, redos;
     tree.GotoNode(node, undos, redos);

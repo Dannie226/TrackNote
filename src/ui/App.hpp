@@ -45,6 +45,11 @@ struct EditorUi {
     bool showShortcuts = false;
     float headerWidth = 0.0f; // right-aligned header buttons, last frame
     bool showHistory = false; // the undo tree window
+    char newTag[64] = "";
+    bool renaming = false; // the title is a text field
+    char titleEdit[128] = "";
+    std::string renameError;
+    std::string saveError; // why the last save failed, if it did
     DrawKeyMode drawKey = DrawKeyMode::Off;
     bool drawKeyOn = false; // toggle mode: drawing until the next press
     bool shapeTool = false;
@@ -106,7 +111,24 @@ struct App {
 
     int64_t now = 0; // unix seconds, refreshed every frame
 
+    /*
+     * The first open in a session reads the note from its source. After
+     * that the canvas stays in memory, so undo reaches past saves until
+     * the app closes
+     */
     void OpenNote(const std::string& id);
+
+    /*
+     * Writes the open note's tree to its source. Returns false, with
+     * editorUi.saveError set, if it can't
+     */
+    bool SaveOpenNote();
+
+    /*
+     * Renames the open note and moves what's keyed by its id. Returns
+     * false, with editorUi.renameError set, if the title can't be used
+     */
+    bool RenameOpenNote(const std::string& title);
 
     /*
      * Returns false and keeps the current notes if the folder

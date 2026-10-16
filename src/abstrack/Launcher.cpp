@@ -2,6 +2,10 @@
 
 #include <filesystem>
 
+#ifdef __APPLE__
+#include "MacBundle/BundlePaths.hpp"
+#endif
+
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -78,8 +82,14 @@ bool TrackingAppLauncher::Open() {
         return true;
     }
 
+#ifdef __APPLE__
+    // CMake copies it into the app bundle, next to TrackNote
+    const std::filesystem::path path =
+        MacBundle::ExecutableDir() / "AbsTrackGui";
+#else
     const std::filesystem::path path =
         std::filesystem::u8path(TRACKNOTE_ABSTRACK_APP);
+#endif
     std::error_code error;
     if (path.empty() || !std::filesystem::exists(path, error)) {
         message = "The absolute tracking app isn't built. Build the "

@@ -1,5 +1,6 @@
 #include "./FileWriter.hpp"
 #include "FileUtils.hpp"
+#include <cstdio>
 #include <cstdlib>
 #include <deque>
 #include <fstream>
@@ -16,7 +17,14 @@ FileWriter::FileWriter(const std::string& filename)
                                      std::ios_base::in | std::ios_base::out),
       filename(filename), writtenUndoTree(false) {}
 
-FileWriter::~FileWriter() { WriteFile(); }
+// A destructor that throws ends the program, so failures are dropped here.
+// Call WriteFile to see them
+FileWriter::~FileWriter() {
+    try {
+        WriteFile();
+    } catch (const std::exception&) {
+    }
+}
 
 struct SizeWriter {
     SizeWriter(std::ostream& output) : output(output), start(output.tellp()) {
@@ -327,7 +335,7 @@ void FileWriter::WriteFile() {
 
     std::istream& tmp = tmpFile;
 
-    std::ofstream noteFile(filename);
+    std::ofstream noteFile(filename, std::ios_base::binary);
 
     std::multimap<uint32_t, std::istream::pos_type> offsets;
     std::unordered_map<uint32_t, std::ostream::pos_type> dirs;
@@ -457,10 +465,6 @@ void FileWriter::WriteFile() {
             write_u32(noteFile, ASSET_MAGIC);
             SizeWriter w(noteFile);
 
-            auto assetCountPos = noteFile.tellp();
-
-            write_u64(noteFile, 0);
-
             auto [begin, end] = offsets.equal_range(ASSET_MAGIC);
 
             size_t numAssets = 0;
@@ -473,7 +477,7 @@ void FileWriter::WriteFile() {
                 ss.str("");
 
                 auto tOff = (*i).second;
-                size_t nameLen = 0;
+                uint64_t nameLen = 0;
 
                 tOff += 8;
 
@@ -514,9 +518,11 @@ void FileWriter::WriteFile() {
             for (auto& p : assets) {
                 auto cur = noteFile.tellp();
 
+                // Relative to the segment's data, which starts after its
+                // length
                 uint64_t offset = cur;
                 offset -= w.start;
-                offset += 8;
+                offset -= 8;
 
                 noteFile.seekp(p.second.outputPos);
                 write_u64(noteFile, offset);
@@ -528,7 +534,7 @@ void FileWriter::WriteFile() {
                 stream_copy_n(tmp, noteFile, p.second.assetLength);
             }
         }
-
-        tmpFile.close();
     }
+    tmpFile.close();
+    std::remove((filename + ".tmp").c_str());
 }

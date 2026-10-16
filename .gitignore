@@ -14,3 +14,7 @@ imgui.ini
 # clangd
 
 /.cache
+
+# macOS installer builds (packaging/macos/package.sh)
+
+/build-macos

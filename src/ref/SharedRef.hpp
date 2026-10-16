@@ -103,6 +103,12 @@ private:
         T data;
     };
 
+    // Matches the aligned new[] in MakeShared
+    static void Free(Ref* r) {
+        ::operator delete[](reinterpret_cast<char*>(r),
+                            std::align_val_t(alignof(Ref)));
+    }
+
     template <typename Ty, typename... Args>
     friend SharedRef<Ty> MakeShared(Args&&... args);
 
@@ -118,14 +124,18 @@ private:
         _data->refCount--;
 
         if (_data->refCount == 0) {
+            // The destructor can release weak refs to this block, like a
+            // child node's parent ref. Holding one here stops those from
+            // freeing the block while it's still being destroyed
+            _data->weakCount++;
             _data->data.~T();
+            _data->weakCount--;
 
             if (_data->weakCount == 0) {
-                char* d = (char*)_data;
-                delete[] d;
-                _data = nullptr;
+                Free(_data);
             }
         }
+        _data = nullptr;
     }
 
     Ref* _data;
@@ -246,10 +256,9 @@ private:
         _data->weakCount--;
 
         if (_data->weakCount == 0 && _data->refCount == 0) {
-            char* d = (char*)_data;
-            delete[] d;
-            _data = nullptr;
+            SharedRef<T>::Free(_data);
         }
+        _data = nullptr;
     }
 
     typename SharedRef<T>::Ref* _data;

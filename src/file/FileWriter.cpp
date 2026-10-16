@@ -1,5 +1,6 @@
 #include "./FileWriter.hpp"
 #include "FileUtils.hpp"
+#include <cstdio>
 #include <cstdlib>
 #include <deque>
 #include <fstream>
@@ -16,7 +17,14 @@ FileWriter::FileWriter(const std::string& filename)
                                      std::ios_base::in | std::ios_base::out),
       filename(filename), writtenUndoTree(false) {}
 
-FileWriter::~FileWriter() { WriteFile(); }
+// A destructor that throws ends the program, so failures are dropped here.
+// Call WriteFile to see them
+FileWriter::~FileWriter() {
+    try {
+        WriteFile();
+    } catch (const std::exception&) {
+    }
+}
 
 struct SizeWriter {
     SizeWriter(std::ostream& output) : output(output), start(output.tellp()) {
@@ -162,6 +170,7 @@ void WriteAction(std::ostream& output, const Action& action,
         write_u64(output, action.itemId);
         write_u32(output, action.pageNumber);
         write_u32(output, action.layerNumber);
+        return;
     }
 
     case 8: {
@@ -175,8 +184,30 @@ void WriteAction(std::ostream& output, const Action& action,
         write_u64(output, d.actions.size());
 
         for (auto& a : d.actions) {
-            WriteAction(output, action, strokePoints);
+            WriteAction(output, a, strokePoints);
         }
+
+        return;
+    }
+
+    case 9: {
+        write_u16(output, 0x0009);
+        write_u64(output, action.itemId);
+        write_u32(output, action.pageNumber);
+        write_u32(output, action.layerNumber);
+
+        const ShapeParams& p = std::get<ShapeData>(action.data).params;
+        write_u8(output, (uint8_t)p.kind);
+        write_vec2(output, Vector2(p.x, p.y));
+        write_vec2(output, Vector2(p.width, p.height));
+        write_f64(output, p.rotation);
+        write_u32(output, p.points);
+        write_f64(output, p.innerRatio);
+        write_u8(output, (uint8_t)p.direction);
+        write_color(output, p.borderColor);
+        write_f64(output, p.borderWidth);
+        write_u8(output, p.filled);
+        write_color(output, p.fillColor);
 
         return;
     }
@@ -304,14 +335,14 @@ void FileWriter::WriteFile() {
 
     std::istream& tmp = tmpFile;
 
-    std::ofstream noteFile(filename);
+    std::ofstream noteFile(filename, std::ios_base::binary);
 
     std::multimap<uint32_t, std::istream::pos_type> offsets;
     std::unordered_map<uint32_t, std::ostream::pos_type> dirs;
 
     tmp.seekg(0, std::ios_base::beg);
 
-    while (!tmp.eof()) {
+    while (tmp.peek() != EOF) {
         uint32_t magic = 0;
         uint64_t len = 0;
 
@@ -434,10 +465,6 @@ void FileWriter::WriteFile() {
             write_u32(noteFile, ASSET_MAGIC);
             SizeWriter w(noteFile);
 
-            auto assetCountPos = noteFile.tellp();
-
-            write_u64(noteFile, 0);
-
             auto [begin, end] = offsets.equal_range(ASSET_MAGIC);
 
             size_t numAssets = 0;
@@ -450,7 +477,7 @@ void FileWriter::WriteFile() {
                 ss.str("");
 
                 auto tOff = (*i).second;
-                size_t nameLen = 0;
+                uint64_t nameLen = 0;
 
                 tOff += 8;
 
@@ -491,9 +518,11 @@ void FileWriter::WriteFile() {
             for (auto& p : assets) {
                 auto cur = noteFile.tellp();
 
+                // Relative to the segment's data, which starts after its
+                // length
                 uint64_t offset = cur;
                 offset -= w.start;
-                offset += 8;
+                offset -= 8;
 
                 noteFile.seekp(p.second.outputPos);
                 write_u64(noteFile, offset);
@@ -505,7 +534,7 @@ void FileWriter::WriteFile() {
                 stream_copy_n(tmp, noteFile, p.second.assetLength);
             }
         }
-
-        tmpFile.close();
     }
+    tmpFile.close();
+    std::remove((filename + ".tmp").c_str());
 }

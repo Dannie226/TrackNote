@@ -2,7 +2,11 @@ cmake_minimum_required(VERSION 3.20)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-project(TrackNote)
+# Oldest macOS the app runs on. Set before project(), ignored elsewhere
+set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Oldest macOS to run on")
+
+# Raise for each release. The macOS installer is named after it
+project(TrackNote VERSION 0.1.0)
 
 add_subdirectory(libraries/glfw)
 add_subdirectory(libraries/imgui)
@@ -18,13 +22,24 @@ add_executable(TrackNote
     src/ui/Sidebar.cpp
     src/ui/MarketplaceScreen.cpp
     src/ui/EditorScreen.cpp
+    src/ui/UndoHistory.cpp
     src/ui/ExportMenu.cpp
     src/ui/ImportMenu.cpp
     src/ui/ImageTexture.cpp
+    src/ui/TrackpadAreaWindow.cpp
+    src/ui/Shortcuts.cpp
+
+    src/abstrack/Launcher.cpp
+    src/abstrack/ui/AreaEditor.cpp
+    src/abstrack/ui/HotkeyEditor.cpp
+    src/abstrack/ui/Hotkeys.cpp
 
     src/input/InputManager.cpp
     src/input/InputManager.h
     src/input/GlfwMouseBackend.h
+
+    src/gestures/GestureMatcher.cpp
+    src/gestures/GestureBridge.cpp
 
     src/math/Color.cpp
     src/math/Matrix2.cpp
@@ -87,11 +102,11 @@ if (TARGET pdfium)
     set_target_properties(TrackNote PROPERTIES BUILD_RPATH "${PDFium_DIR}/lib")
     if (APPLE)
         # The dylib calls itself ./libpdfium.dylib, which only loads when
-        # the app starts from the dylib's folder. Point it at the rpath
+        # the app starts from the dylib's folder. Point it at the rpath.
+        # The bundle is signed again once it's complete, further down
         add_custom_command(TARGET TrackNote POST_BUILD
             COMMAND install_name_tool -change ./libpdfium.dylib
-                    @rpath/libpdfium.dylib $<TARGET_FILE:TrackNote>
-            COMMAND codesign --force -s - $<TARGET_FILE:TrackNote>)
+                    @rpath/libpdfium.dylib $<TARGET_FILE:TrackNote>)
     endif()
     if (WIN32)
         add_custom_command(TARGET TrackNote POST_BUILD
@@ -115,6 +130,80 @@ target_compile_definitions(TrackNote PRIVATE
     TRACKNOTE_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets"
 )
 
+# Absolute tracking app (src/abstrack): maps the trackpad onto the screen
+# for every app. Its own program, since it moves the system cursor and
+# Windows only gives one window per process the touchpad's raw input.
+# The editor's "Absolute tracking" button starts it from where it's built
+add_executable(AbsTrackGui
+    src/abstrack/main.cpp
+    src/abstrack/ui/Gui.cpp
+    src/abstrack/ui/AreaEditor.cpp
+    src/abstrack/ui/HotkeyEditor.cpp
+    src/abstrack/ui/Hotkeys.cpp
+    src/abstrack/ui/ScreenOutline.cpp
+    # TrackNote's look: fonts, colors and spacing
+    src/ui/Theme.cpp
+)
+target_include_directories(AbsTrackGui PRIVATE src)
+target_link_libraries(AbsTrackGui PRIVATE glfw imgui glad)
+target_compile_definitions(AbsTrackGui PRIVATE
+    TRACKNOTE_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+)
+# Its own folder, so its linux_poll helper doesn't replace TrackNote's
+set_target_properties(AbsTrackGui PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/abstrack")
+
+# One tracking backend per OS, the fake one anywhere else
+if(APPLE)
+    target_sources(AbsTrackGui PRIVATE src/abstrack/tracking/MacTrackingBackend.cpp)
+    target_compile_definitions(AbsTrackGui PRIVATE GL_SILENCE_DEPRECATION)
+    # MultitouchSupport is private, so it lives outside the default search path
+    target_link_options(AbsTrackGui PRIVATE
+        -F/System/Library/PrivateFrameworks
+        "SHELL:-framework MultitouchSupport"
+        "SHELL:-framework ApplicationServices"
+        "SHELL:-framework CoreFoundation")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_sources(AbsTrackGui PRIVATE src/abstrack/tracking/LinuxTrackingBackend.cpp)
+    find_package(Threads REQUIRED)
+    target_link_libraries(AbsTrackGui PRIVATE Threads::Threads)
+
+    # Helper that reads /dev/input for the app (see src/abstrack/tracking/README.md).
+    # It's built next to AbsTrackGui, which is where the app looks for it.
+    add_executable(abstrack_linux_poll
+        src/abstrack/tracking/linux_poll/poll.c
+        src/abstrack/tracking/linux_poll/device.c
+        src/abstrack/tracking/linux_poll/write.c)
+    set_target_properties(abstrack_linux_poll PROPERTIES
+        OUTPUT_NAME linux_poll
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/abstrack")
+    add_dependencies(AbsTrackGui abstrack_linux_poll)
+
+    # Run once, and again whenever the helper is rebuilt: cmake --build build --target linux_poll_permissions
+    add_custom_target(linux_poll_permissions
+        COMMAND sudo chown :input $<TARGET_FILE:abstrack_linux_poll>
+        COMMAND sudo chmod g+s $<TARGET_FILE:abstrack_linux_poll>
+        DEPENDS abstrack_linux_poll
+        COMMENT "Giving linux_poll read access to /dev/input (setgid input)")
+elseif(WIN32)
+    target_sources(AbsTrackGui PRIVATE
+        src/abstrack/tracking/WindowsTrackingBackend.cpp
+        src/abstrack/tracking/windows_touchpad/WindowsTouchpadReader.cpp)
+    # HidP_* functions for parsing the touchpad's reports
+    target_link_libraries(AbsTrackGui PRIVATE hid)
+else()
+    target_sources(AbsTrackGui PRIVATE src/abstrack/tracking/FakeTrackingBackend.cpp)
+endif()
+
+if(MSVC)
+    target_link_options(AbsTrackGui PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup)
+endif()
+
+add_dependencies(TrackNote AbsTrackGui)
+target_compile_definitions(TrackNote PRIVATE
+    TRACKNOTE_ABSTRACK_APP="$<TARGET_FILE:AbsTrackGui>"
+)
+
 # Plain C++ tool logic, kept out of the app target so tests
 # can link it without a window
 add_library(tracknote_tools STATIC
@@ -124,6 +213,7 @@ add_library(tracknote_tools STATIC
     src/tools/Shape.cpp
     src/tools/Cue.cpp
     src/editor/Canvas.cpp
+    src/undo/Tree.cpp
 )
 
 target_include_directories(tracknote_tools PUBLIC src)
@@ -150,9 +240,15 @@ add_library(tracknote_library STATIC
     src/model/MockNoteSource.cpp
     src/model/DiskNoteSource.cpp
     src/library/Library.cpp
+    src/file/FileUtils.cpp
+    src/file/FileWriter.cpp
+    src/file/FileParser.cpp
+    src/file/NoteFile.cpp
 )
 
 target_include_directories(tracknote_library PUBLIC src)
+# The note file holds the undo tree
+target_link_libraries(tracknote_library PUBLIC tracknote_tools)
 # 
 # add_executable(LibraryTests tests/LibraryTests.cpp)
 # target_link_libraries(LibraryTests PRIVATE tracknote_library)
@@ -170,9 +266,9 @@ if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         target_compile_definitions(TrackNote PRIVATE TRACK_LINUX)
         add_subdirectory(src/LinuxDrawing/poll)
 elseif (CMAKE_SYSTEM_NAME STREQUAL Windows)
+        # Touchpad contacts are read with the tracking app's reader
         target_sources(TrackNote PRIVATE
-                src/WindowsTrackpad/WindowsTouchpadReader.cpp
-                src/WindowsTrackpad/WindowsTouchpadReader.h
+                src/abstrack/tracking/windows_touchpad/WindowsTouchpadReader.cpp
                 src/WindowsTrackpad/WindowsTouchpadBackend.h
         )
 
@@ -196,4 +292,57 @@ elseif (CMAKE_SYSTEM_NAME STREQUAL Darwin)
         "SHELL:-framework MultitouchSupport"
         "SHELL:-framework CoreFoundation"
     )
+endif()
+
+# macOS: TrackNote builds as TrackNote.app, holding everything it needs, and
+# `cpack` turns it into a .dmg to drag into Applications. See
+# packaging/macos/README.md. Other platforms package their own way
+if(APPLE)
+    # Finds the assets and AbsTrackGui inside the bundle
+    target_sources(TrackNote PRIVATE src/MacBundle/BundlePaths.cpp)
+    target_sources(AbsTrackGui PRIVATE src/MacBundle/BundlePaths.cpp)
+
+    set_target_properties(TrackNote PROPERTIES
+        MACOSX_BUNDLE TRUE
+        MACOSX_BUNDLE_INFO_PLIST
+            "${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/Info.plist.in"
+        MACOSX_BUNDLE_BUNDLE_NAME "TrackNote"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "com.tracknote.TrackNote"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+        # libpdfium.dylib goes in Contents/Frameworks, in the build too
+        BUILD_WITH_INSTALL_RPATH TRUE
+        INSTALL_RPATH "@executable_path/../Frameworks")
+
+    set(TRACKNOTE_CONTENTS "$<TARGET_BUNDLE_CONTENT_DIR:TrackNote>")
+    add_custom_command(TARGET TrackNote POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+                "${TRACKNOTE_CONTENTS}/Resources/assets"
+        COMMAND ${CMAKE_COMMAND} -E copy
+                $<TARGET_FILE:AbsTrackGui> "${TRACKNOTE_CONTENTS}/MacOS/"
+        COMMAND codesign --force -s - "${TRACKNOTE_CONTENTS}/MacOS/AbsTrackGui")
+    if(TARGET pdfium)
+        add_custom_command(TARGET TrackNote POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory
+                    "${TRACKNOTE_CONTENTS}/Frameworks"
+            COMMAND ${CMAKE_COMMAND} -E copy
+                    "${PDFium_LIBRARY}" "${TRACKNOTE_CONTENTS}/Frameworks/"
+            COMMAND codesign --force -s -
+                    "${TRACKNOTE_CONTENTS}/Frameworks/libpdfium.dylib")
+    endif()
+    # Ad hoc signature over the whole bundle, after everything is copied in.
+    # Signing to share without warnings is in packaging/macos/README.md
+    # codesign refuses Finder and iCloud attributes, which the bundle picks
+    # up in a synced folder like Desktop, so they're cleared first
+    add_custom_command(TARGET TrackNote POST_BUILD
+        COMMAND xattr -cr "$<TARGET_BUNDLE_DIR:TrackNote>"
+        COMMAND codesign --force -s - "$<TARGET_BUNDLE_DIR:TrackNote>")
+
+    install(TARGETS TrackNote BUNDLE DESTINATION .)
+    set(CPACK_GENERATOR DragNDrop)
+    set(CPACK_PACKAGE_NAME "TrackNote")
+    set(CPACK_PACKAGE_FILE_NAME "TrackNote-${PROJECT_VERSION}-macOS")
+    set(CPACK_DMG_VOLUME_NAME "TrackNote")
+    include(CPack)
 endif()

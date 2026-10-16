@@ -1,4 +1,5 @@
 #include "./ExportMenu.hpp"
+#include "./Icons.hpp"
 
 #include "files/export/ExportPath.hpp"
 
@@ -9,7 +10,9 @@ void DrawExportMenu(ExportController& exporter, const std::string& title,
                     const std::vector<Stroke>& strokes,
                     const ScreenRect& canvas, char* pathBuffer,
                     size_t pathBufferSize) {
-    if (ImGui::Button("Export▶")) {
+    // A page with an arrow going out of it
+    std::string label = std::string(Icon::FileOutput) + "  Export";
+    if (ImGui::Button(label.c_str())) {
         ImGui::OpenPopup("export");
     }
     if (ImGui::BeginPopup("export")) {

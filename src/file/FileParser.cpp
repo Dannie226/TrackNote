@@ -2,6 +2,7 @@
 #include "./FileUtils.hpp"
 #include "undo/Action.hpp"
 
+#include <algorithm>
 #include <ios>
 #include <queue>
 #include <stdexcept>
@@ -165,6 +166,8 @@ bool FileParser::ReadSegment(IndexingSegment& indexing) {
 
         read_buffer(noteFile, tag.data(), tagLen);
         offset += tagLen;
+
+        indexing.indexingInfo.push_back({std::move(tag), tagType});
     }
 
     return true;
@@ -219,7 +222,7 @@ Action ParseAction(std::istream& input,
 
         auto b = strokeData.begin() + dataOff;
 
-        d.points.insert(d.points.begin(), b + dataOff, b + dataLen);
+        d.points.assign(b, b + dataLen);
 
         return Action(itemId, std::move(d), pageNumber, layerNumber);
     }
@@ -273,7 +276,8 @@ Action ParseAction(std::istream& input,
     case 8: {
         GroupData d;
 
-        uint64_t numActions;
+        uint64_t numActions = 0;
+        read_u64(input, numActions);
 
         for (size_t i = 0; i < numActions; i++) {
             d.actions.emplace_back(ParseAction(input, strokeData));
@@ -282,8 +286,50 @@ Action ParseAction(std::istream& input,
         return Action(0, std::move(d), pageNumber, layerNumber);
     }
 
+    case 9: {
+        ShapeData d;
+        ShapeParams& p = d.params;
+
+        uint8_t kind = 0;
+        uint32_t points = 0;
+        uint8_t direction = 0;
+        uint8_t filled = 0;
+        Vector2 position, size;
+        double rotation = 0, innerRatio = 0, borderWidth = 0;
+
+        read_u8(input, kind);
+        read_vec2(input, position);
+        read_vec2(input, size);
+        read_f64(input, rotation);
+        read_u32(input, points);
+        read_f64(input, innerRatio);
+        read_u8(input, direction);
+        read_color(input, p.borderColor);
+        read_f64(input, borderWidth);
+        read_u8(input, filled);
+        read_color(input, p.fillColor);
+
+        if (kind >= kShapeKindCount) {
+            throw std::runtime_error("Unknown shape kind found");
+        }
+
+        p.kind = (ShapeKind)kind;
+        p.x = position.x;
+        p.y = position.y;
+        p.width = size.x;
+        p.height = size.y;
+        p.rotation = rotation;
+        p.points = points;
+        p.innerRatio = innerRatio;
+        p.direction = (ArrowDirection)direction;
+        p.borderWidth = borderWidth;
+        p.filled = filled != 0;
+
+        return Action(itemId, d, pageNumber, layerNumber);
+    }
+
     default:
-        throw new std::runtime_error("Unknown action type found");
+        throw std::runtime_error("Unknown action type found");
     }
 }
 
@@ -301,6 +347,7 @@ bool FileParser::ReadSegment(UndoTree& tree) {
 
     SharedRef<UndoTree::Node> root;
     std::queue<TreeInfo> nodes;
+    uint64_t nextItemId = 1;
 
     std::vector<Vector2> strokeData;
     uint16_t type = 0;
@@ -317,7 +364,7 @@ bool FileParser::ReadSegment(UndoTree& tree) {
 
         i.size /= 16;
 
-        strokeData.resize(i.size);
+        strokeData.reserve(i.size);
 
         noteFile.seekg(i.fileOffset, std::ios_base::beg);
 
@@ -351,9 +398,14 @@ bool FileParser::ReadSegment(UndoTree& tree) {
             MakeShared<UndoTree::Node>(std::move(a), par);
         uint64_t numChildren = 0;
 
-        read_u64(noteFile, n->nextAction);
-        read_u64(noteFile, n->redoIndex);
+        uint64_t nextAction = 0, redoIndex = 0;
+        read_u64(noteFile, nextAction);
+        read_u64(noteFile, redoIndex);
         read_u64(noteFile, numChildren);
+        n->nextAction = nextAction;
+        n->redoIndex = redoIndex;
+        // New items must not reuse an id already in the tree
+        nextItemId = std::max(nextItemId, n->action->itemId + 1);
 
         n->children.reserve(numChildren);
 
@@ -382,6 +434,7 @@ bool FileParser::ReadSegment(UndoTree& tree) {
 
     tree.root = root;
     tree.current = head;
+    tree.nextItemId = nextItemId;
 
     return true;
 }

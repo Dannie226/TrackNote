@@ -46,7 +46,7 @@ static int handle_stdin(state* s) {
     case Scan: {
         if (!scan_for_devices(&s->devices, &s->num_devices)) {
             WRITE_ERR("Failed to scan devices");
-            return 0;
+            return 1;
         }
 
         write_uint8(OK);
@@ -132,14 +132,14 @@ static int handle_stdin(state* s) {
 
         if (ret == -1) {
             WRITE_ERR("Failed to get bounds");
-            return 0;
+            return 1;
         }
 
         ret = ioctl(i->fd, EVIOCGABS(ABS_MT_POSITION_Y), &y_bounds);
 
         if (ret == -1) {
             WRITE_ERR("Failed to get bounds");
-            return 0;
+            return 1;
         }
 
         write_uint8(OK);
@@ -202,6 +202,11 @@ int main() {
 
         if (polls[0].revents != 0) {
             if (!handle_stdin(&s)) {
+                // The app closing its end of the pipe is how it says it is
+                // done, not an error
+                if (feof(stdin)) {
+                    return 0;
+                }
                 fprintf(stderr, "Failed to handle stdin action\n");
                 return -1;
             }

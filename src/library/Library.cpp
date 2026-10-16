@@ -200,6 +200,26 @@ std::string Library::CreateNote(const std::string& folderId, int64_t now) {
     return note.id;
 }
 
+std::string Library::RenameNote(const std::string& id,
+                                const std::string& title) {
+    NoteSummary* note = FindNote(id);
+    size_t first = title.find_first_not_of(' ');
+    if (!note || first == std::string::npos) {
+        return "";
+    }
+    size_t last = title.find_last_not_of(' ');
+    std::string trimmed = title.substr(first, last + 1 - first);
+    if (trimmed == note->title) {
+        return id;
+    }
+    NoteSummary renamed = source->RenameNote(*note, trimmed);
+    if (renamed.id.empty()) {
+        return "";
+    }
+    *note = renamed;
+    return note->id;
+}
+
 void Library::MarkOpened(const std::string& id, int64_t now) {
     if (NoteSummary* note = FindNote(id)) {
         note->openedAt = now;
@@ -212,4 +232,46 @@ void Library::ToggleFavorite(const std::string& id) {
         note->favorite = !note->favorite;
         source->SaveNote(*note);
     }
+}
+
+bool Library::AddTag(const std::string& id, const std::string& tag) {
+    NoteSummary* note = FindNote(id);
+    size_t first = tag.find_first_not_of(' ');
+    if (!note || first == std::string::npos) {
+        return false;
+    }
+    size_t last = tag.find_last_not_of(' ');
+    std::string trimmed = tag.substr(first, last + 1 - first);
+    for (const std::string& existing : note->tags) {
+        if (Lower(existing) == Lower(trimmed)) {
+            return false;
+        }
+    }
+    note->tags.push_back(trimmed);
+    source->SaveTags(*note);
+    return true;
+}
+
+void Library::RemoveTag(const std::string& id, const std::string& tag) {
+    if (NoteSummary* note = FindNote(id)) {
+        note->tags.erase(
+            std::remove(note->tags.begin(), note->tags.end(), tag),
+            note->tags.end());
+        source->SaveTags(*note);
+    }
+}
+
+bool Library::LoadContent(const std::string& id, UndoTree& tree) {
+    NoteSummary* note = FindNote(id);
+    return note && source->LoadContent(*note, tree);
+}
+
+bool Library::SaveContent(const std::string& id, const UndoTree& tree,
+                          int64_t now) {
+    NoteSummary* note = FindNote(id);
+    if (!note || !source->SaveContent(*note, tree)) {
+        return false;
+    }
+    note->editedAt = now;
+    return true;
 }

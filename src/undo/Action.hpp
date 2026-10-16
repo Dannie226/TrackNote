@@ -2,6 +2,7 @@
 
 #include "../math/Color.hpp"
 #include "../math/Vector2.hpp"
+#include "../tools/Shape.hpp"
 #include "../tools/Tool.hpp"
 
 #include <variant>
@@ -41,6 +42,12 @@ struct RecolorData {
 
 struct DeleteData {};
 
+// Everything needed to rebuild a shape, since Box and Ellipse only
+// keep a position and size
+struct ShapeData {
+    ShapeParams params;
+};
+
 /*
  * Forward declarations so I can use Action in
  * group data
@@ -50,7 +57,8 @@ struct Action;
 
 using ActionData =
     std::variant<std::monostate, StrokeData, BoxData, EllipseData, MoveData,
-                 ResizeData, RecolorData, DeleteData, GroupData>;
+                 ResizeData, RecolorData, DeleteData, GroupData,
+                 ShapeData>;
 
 struct GroupData {
     std::vector<Action> actions;

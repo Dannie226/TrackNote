@@ -1,5 +1,4 @@
 ## Output commit 7692cfe
-### Added files
 #### Prompt: make this work with temporal input
 I've updated `GestureMatcher.hpp` and `GestureMatcher.cpp` to take timestamped input. I haven't compiled it or run any gestures through it.
 
@@ -22,8 +21,7 @@ I've updated `GestureMatcher.hpp` and `GestureMatcher.cpp` to take timestamped i
 - `pi` is now `constexpr` instead of a mutable global.
 
 The new defaults are guesses, so tune them against real trackpad data. I also left the swipe up/down mapping alone: `delta.y > 0` means `SwipeUp`, which assumes y grows upward in your coordinate system.
-#### Prompt: all the ones listed should be incremental, maybe turn swipining into a general scrolling action
-I rewrote `GestureMatcher.hpp` and `GestureMatcher.cpp` so every gesture is incremental, and swipes are now one general scroll. I haven't compiled it or tested it.
+#### Prompt: all the ones listed should be incremental, maybe turn swipining into a general scrolling action I rewrote `GestureMatcher.hpp` and `GestureMatcher.cpp` so every gesture is incremental, and swipes are now one general scroll. I haven't compiled it or tested it.
 
 **What changed**
 - **Calls:** `Classify` is now a stateful `Update`. You keep appending samples to the same tracks and call `Update` after each batch. Only samples newer than the last call are processed, so trimming old samples is fine.
@@ -41,7 +39,6 @@ I rewrote `GestureMatcher.hpp` and `GestureMatcher.cpp` so every gesture is incr
 
 
 ## Ouput Commit 9dad6d5
-### Added files (it made minor changes to the added files + comments)
 #### Prompt: make the cpp
 I wrote `FileImporter.cpp` and an updated `FileImporter.hpp`. I haven't compiled either, because `stb_image.h` wasn't available here. The header needed fixes before the .cpp could work:
 
@@ -543,7 +540,6 @@ Quick status: the PDF exporter passes its tests and poppler opens the sample as 
 - **Export code drift:** `BuildContent` mirrors `DrawStroke`, so changes to a tool's on-screen look need a matching change in the export.
 
 ## Output commit eec6712
-### Added files
 #### Prompt: implement files/import
 I'm reading the editor screen next to see where import should plug in. The importer core in `files/import` already looks complete, so I'm working out what's missing around it.I'm wiring the new import controller into the editor screen and `main.cpp`, then I'll test the controller.I added the import feature on top of the `FileImporter` that was already in `files/import`, following the same pattern as export. I compiled and tested the importer and the new controller with small standalone programs, but never built or ran the full app.
 
@@ -643,6 +639,7 @@ Files are in /mnt/user-data/outputs:
 - changed/files/export/SvgExport.hpp
 
 The other changed files are in the same `changed` folder.
+
 ## Output commit 63e35d7
 #### Prompt: make a prompt on where to export files as a popup
 I'm adding a modal "Where should this be saved?" popup to the Export menu: pick a format, then confirm the folder. I'm writing it now.
@@ -671,3 +668,91 @@ I rewrote the export popup to follow `ImportMenu.cpp` closely, and it passes a s
 - **PNG:** it is captured on the next frame, so a failed PNG save only shows up in the message text next to the button, not in the modal.
 
 `ExportMenu.hpp`, `ExportMenu.cpp`, `App.hpp` and `EditorScreen.cpp` changed again.
+## Output commit 1ff3bc0
+#### Prompt: create the glue for gestures
+I've read the input, drawing and Windows touchpad code, and I'm now checking the gesture files and the tester to see how `GestureMatcher` is meant to plug in.The gesture glue is done and packaged in `gesture_glue.tar`. Two-finger scroll pans the canvas, pinch zooms it, and rotate turns it. I tested the non-Windows parts with a small harness: pinch, rotate and scroll each moved the view by the expected amount, and the drawing-versus-gesture handoff behaved correctly. `main.cpp` needs `windows.h`, so I couldn't compile it here and you'll need to build it yourself.
+
+**What's in the tar** (it extracts over your `src/` tree)
+- **New: `canvas/CanvasView`.** This holds the pan, zoom and rotation of the canvas. Strokes are now stored in world coordinates and mapped to the screen through it, so gestures never rewrite stroke data.
+- **New: `gestures/GestureBridge`.** Each frame it converts the touchpad contacts into `GestureMatcher` input and calls `Feed()`. It then applies the result to the view: Scroll becomes pan, Pinch becomes zoom, Rotate becomes rotate. The y axis is scaled by the pad's aspect ratio so all three are measured evenly. Zoom and rotation pivot on the fingers' on-screen position. Only two-finger gestures drive the view.
+- **Changed: `InputManager`.** When two or more fingers are on the pad, they are no longer treated as brushes. A stroke that the first finger had already started is discarded through a new `BrushPhase::Cancel`. The finger left over when the gesture ends doesn't start drawing until everything has lifted.
+- **Changed: `DrawingController`.** I added `cancelStroke()`.
+- **Changed: `main.cpp`.** It feeds contacts to the bridge, converts brush events to world coordinates, and draws strokes through the view with the stroke size scaled by zoom.
+- **Changed: `gestures/GestureMatcher.cpp`.** This is the version with my earlier fixes, replacing the uncompiled one in your tar.
+- **Changed: `gestures/GestureMatcher.hpp`.** The include is now `../math/Vector2.hpp` so it doesn't depend on the include path.
+
+**Things to know**
+- A two-finger gesture deletes the stroke the first finger had already started. I did this so the first finger touching down a few milliseconds early doesn't leave a stray dot.
+- Pan speed is 1:1 with the finger on the screen. `GestureBridge::Config` has `panGain`, `zoomGain`, and switches to turn pan, zoom or rotate off.
+- Three-finger gestures are recognized by the matcher but not used yet. Say what you want them to do (undo, say) and I'll wire them up.
+- The matcher samples once per rendered frame, not once per touchpad report. That is fine at 60 Hz, but the thresholds in `GestureMatcher::Config` will need tuning on your hardware.
+- I didn't touch the `GestureMatcher (copy 1)` files.
+#### Prompt: try to only add code outside of gestures
+I've repackaged `gesture_glue.tar` so nothing in `gestures/` is added or changed.
+
+- **Moved:** `GestureBridge.h` and `GestureBridge.cpp` now live in `input/`, and `main.cpp` includes `Input/GestureBridge.h`.
+- **Left out:** the tar no longer contains any `gestures/` files, and the `GestureMatcher.hpp` include tweak is gone. I rebuilt with an unmodified `GestureMatcher.hpp` and my earlier fixed `.cpp`, and all the checks still pass.
+- **Matcher fixes:** the `GestureMatcher.cpp` in your `gestures/` is still the original, unfixed one from your tar. The glue assumes you apply the fixed version from earlier, which is `GestureMatcher.cpp` in the outputs folder.
+- **Include path:** `GestureMatcher.hpp` includes `"math/Vector2.hpp"`, so `src/` has to be on your include path (`-I src`), as it presumably already is.
+
+The tar contains these files:
+- `canvas/CanvasView.h`
+- `canvas/CanvasView.cpp`
+- `input/GestureBridge.h`
+- `input/GestureBridge.cpp`
+- `input/InputManager.h`
+- `input/InputManager.cpp`
+- `drawing/DrawingController.h`
+- `drawing/DrawingController.cpp`
+- `main.cpp`
+#### Prompt: i mean do whatever in gestures, but outside of it only add
+Case-sensitive path on Linux (`Input` vs `input`); I'll add a symlink for the test only.I redid the glue so everything outside `gestures/` is additions only; a diff against your original tar shows no removed or changed lines in any of those files. Two-finger scroll, pinch and rotate now move, scale and rotate the strokes already drawn. I tested the non-Windows parts with a harness (using a stub `Windows.h`): pan, zoom, rotate, the zoom clamp and the finger-lift behaviour all came out as expected. `main.cpp` itself still hasn't been compiled, since it needs real Windows headers.
+
+**Inside `gestures/`**, where I changed freely:
+- New `GestureBridge.h` and `GestureBridge.cpp` turn touchpad contacts into a `ViewDelta`: a pan, a scale and a rotation about the fingers' position on screen. Total zoom is clamped to 0.1x–20x.
+- `GestureMatcher.cpp` is the fixed version from earlier.
+- `GestureMatcher.hpp` now includes `../math/Vector2.hpp` so it no longer depends on the include path.
+
+**Outside `gestures/`**, additions only:
+- **`DrawingController`:** two new methods, `cancelStroke()` and `transformStrokes(...)`. The second applies the pan, zoom or rotation to every stroke and scales stroke size with zoom.
+- **`WindowsTouchpadBackend.h`:** once two or more fingers are down, it reports no touchpad brushes until every finger lifts. That stops the leftover finger from starting a stroke when a gesture ends.
+- **`main.cpp`:** one include, one `GestureBridge` member, and a block just before `inputManager.update(...)`. It builds the contacts, cancels the stroke in progress when two fingers are down, and applies the delta.
+
+Because I couldn't change how strokes are stored or drawn, gestures edit the stroke points directly, with no separate view transform. Three consequences:
+- Zoom and rotation can't be undone as a view; they are baked into the stroke coordinates, and float error will build up over many gestures.
+- New strokes use the brush size you set, not the current zoom level.
+- Strokes zoomed out of the window are still stored.
+
+If you want a real pan/zoom view later, that is the point where the stroke storage and drawing code would need to change.
+#### Prompt: the pan zoom and rotation should be on the canvas
+Pan, zoom and rotation now live on the canvas. `DrawingController` keeps a view (zoom, angle, offset), and strokes stay stored in world coordinates, so gestures no longer edit stroke points. `gesture_glue.tar` is rebuilt. As before, a diff against your original tar shows nothing removed or changed outside `gestures/`, and I couldn't compile `main.cpp` here since it needs Windows.
+
+I tested everything except `main.cpp` with a small harness, using stub Windows and GLFW headers. A 2x pinch about a point put a marker exactly where it should be, and a 45° rotation moved it correctly. Zoom clamps at 20x, a pan of 0.2 pad widths moved the content 200 px on a 1000 px canvas, and the stored world coordinates never changed. A stroke drawn after the view moved lands under the cursor at the chosen brush size, and the latch ignores the leftover finger until all fingers lift.
+
+**What's new**
+- **`DrawingController`:**
+  - **View methods:** it gains `panView`, `zoomViewAt`, `rotateViewAt`, `resetView`, `setViewZoomLimits`, `toWorld` and `toScreen`.
+  - **Input and zoom:** `startStroke` and `addPoint` still take window pixels and convert to world coordinates internally. Zoom is clamped to 0.1x–20x.
+  - **Brush size:** it stays the same size on screen at the moment you draw. A stroke drawn while zoomed in is stored smaller and scales with the canvas afterwards.
+  - **`cancelStroke()`:** I kept this from the previous version; `main.cpp` calls it when a second finger lands mid-stroke.
+- **`main.cpp`:** it applies the bridge's per-frame pan, zoom and rotation to the canvas view. This is the same kind of added block as before, just calling the canvas instead of transforming strokes.
+- **`GestureBridge`:** it no longer tracks or clamps zoom, since the canvas owns that now.
+- **`WindowsTouchpadBackend.h`:** unchanged from last time. It stays quiet from the second finger until every finger lifts.
+
+`getStrokes()` now returns strokes as displayed, in window pixels with the view applied, so `main.cpp`'s drawing loop works untouched. That keeps my changes additive, but it means `getStrokes()` no longer returns the raw stored strokes. The raw ones come from the new `getWorldStrokes()`. When the view is unchanged, `getStrokes()` returns the stored strokes directly with no copy. If you ever allow edits to `main.cpp`'s drawing loop, it would be cleaner to have that loop call `toScreen` itself and drop this behaviour.
+#### Prompt: actually remove everything unrelated to glue. there should be  a way to get the information for pan zoom rotate but dont include it, just make it so they can interface with each other
+I cut `gesture_glue.tar` down to just the glue, with nothing changed outside `gestures/`. It holds four files in `src/gestures/`: `GestureBridge.h`, `GestureBridge.cpp`, and the fixed `GestureMatcher.cpp` and `.hpp` (the `.hpp` include is now `../math/Vector2.hpp`). I tested the bridge on its own with simulated two-finger input, and pinch, rotate and scroll each came out right: 2x zoom, 45° rotation, and a 200 px pan on a 1000 px-wide canvas.
+
+**How it connects the two sides**
+- **Input side:** you can pass `reader.getContacts()` straight in. It accepts any `(id, contact)` collection where the contact has `x` and `y`, so the bridge doesn't include any Windows header.
+- **Output side:** each frame you get a `ViewDelta` with the pan (`dx`, `dy`), the zoom `scale`, the `rotation`, and the pivot (`ax`, `ay`) in window pixels. Only the part for the recognized two-finger gesture is non-neutral, and nothing is applied anywhere.
+- **Raw output:** `last()` returns the matcher's full result (type, score, totals, velocities), and `gesturing()` tells you whether a gesture is locked.
+
+To use it, you create a `GestureBridge`, then each frame call:
+
+```cpp
+ViewDelta d = bridge.update(glfwGetTime(), touchpadReader.getContacts(),
+                            touchpadReader.aspectRatio(), width, height);
+```
+
+I removed the canvas view in `DrawingController`, the `cancelStroke` addition, the touchpad backend latch, and the `main.cpp` changes. That means two-finger input will still draw strokes until you add something like the latch, since that was the part stopping the pad from drawing during a gesture.

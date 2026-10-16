@@ -4,7 +4,8 @@
 #include <variant>
 
 UndoTree::UndoTree()
-    : root(MakeShared<Node>(std::move(Action(0, std::monostate{})), nullptr)),
+    : root(MakeShared<Node>(std::move(Action(0, std::monostate{}, 0, 0)),
+                            nullptr)),
       current(), nextItemId(1) {
     current = root;
 }
@@ -113,40 +114,20 @@ void UndoTree::GotoNode(SharedRef<Node> node,
                          currentParents.begin() + sameDepth);
     nodeParents.erase(nodeParents.begin(), nodeParents.begin() + sameDepth);
 
-    // Update tree redos to point to the current
-    // node
-    // This can help with optimizing redos later
-    // in the process
-    for (size_t i = 0; i < currentParents.size(); i++) {
-        SharedRef<Node> p = current->parentRef.Lock();
+    // Leave the current branch the way Undo does, deepest first
+    for (size_t i = currentParents.size(); i > 0; i--) {
+        SharedRef<Node> p = currentParents[i - 1]->parentRef.Lock();
         p->redoIndex = p->nextAction;
         p->nextAction = p->children.size();
     }
 
-    // Update the node ancestors to set actions
-    // down to the set node
-    // The previous tree resetting can help
-    // here because if the redo index already points
-    // at the right action, I don't have to find the
-    // right action.
-    for (auto& p : nodeParents) {
-        size_t s = lca->children.size();
-
-        if (lca->redoIndex != s) {
-            if (lca->children[lca->redoIndex]->action == p->action) {
-                lca->nextAction = lca->redoIndex;
-                lca->redoIndex = s;
-                continue;
-            }
-        }
-
-        for (size_t i = 0; i < s; i++) {
-            SharedRef<Node> c = lca->children[i];
-
-            if (p->action == c->action) {
-                lca->nextAction = i;
-                lca->redoIndex = s;
-                lca = c;
+    // Then follow the new branch down the way Redo does
+    for (auto& n : nodeParents) {
+        SharedRef<Node> p = n->parentRef.Lock();
+        for (size_t i = 0; i < p->children.size(); i++) {
+            if (p->children[i] == n) {
+                p->nextAction = i;
+                p->redoIndex = p->children.size();
                 break;
             }
         }

@@ -216,6 +216,15 @@ std::vector<uint32_t> ImportController::TakeReleasedTextures() {
     return out;
 }
 
+void ImportController::RenameNote(const std::string& from,
+                                  const std::string& to) {
+    auto node = notes.extract(from);
+    if (!node.empty()) {
+        node.key() = to;
+        notes.insert(std::move(node));
+    }
+}
+
 void ImportController::Cancel() {
     queued.clear();
     message.clear();

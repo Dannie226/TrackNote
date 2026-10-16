@@ -1,11 +1,13 @@
 #pragma once
 
+#include "abstrack/Launcher.hpp"
 #include "editor/Canvas.hpp"
 #include "files/export/ExportController.hpp"
 #include "files/import/ImportController.hpp"
 #include "input/InputManager.h"
 #include "library/Library.hpp"
 #include "tools/ColorOptions.hpp"
+#include "ui/Shortcuts.hpp"
 #include "ui/Theme.hpp"
 
 #include <cstdint>
@@ -33,6 +35,23 @@ struct EditorUi {
     float width = 4.0f;
     bool showCue = false;  // cue mode: practice in red, nothing is kept
     bool trackpad = false; // absolute drawing mode: the pad maps to the canvas
+    // Part of the pad that maps onto the canvas in absolute mode, as
+    // fractions of the pad. Set in the trackpad area window
+    Area trackpadArea = {0.5f, 0.5f, 1.0f, 1.0f};
+    float trackpadRotation = 0.0f;
+    bool trackpadAreaLocked = false; // keeps the canvas's aspect ratio
+    bool showTrackpadArea = false;
+    abstrack::HotkeyEditor shortcuts = MakeShortcuts();
+    bool showShortcuts = false;
+    float headerWidth = 0.0f; // right-aligned header buttons, last frame
+    bool showHistory = false; // the undo tree window
+    char newTag[64] = "";
+    bool renaming = false; // the title is a text field
+    char titleEdit[128] = "";
+    std::string renameError;
+    std::string saveError; // why the last save failed, if it did
+    DrawKeyMode drawKey = DrawKeyMode::Off;
+    bool drawKeyOn = false; // toggle mode: drawing until the next press
     bool shapeTool = false;
     bool selectTool = false; // moves imported images instead of drawing
     bool showShapes = false;
@@ -42,6 +61,11 @@ struct EditorUi {
     RecentColors recentColors;
     std::map<std::string, Canvas> canvases; // by note id, kept until exit
     Camera camera = Camera(Vector2(), Vector2(1.0, 1.0));
+    // The note the camera is showing and the canvas size it was fitted
+    // to, so it only resets when the note changes and keeps its zoom
+    // when the canvas is resized
+    std::string cameraNoteId;
+    Vector2 cameraCanvas = Vector2(0, 0);
     Canvas cueCanvas; // cue mode strokes, cleared when cue mode ends
     std::optional<InputPoint> lastTouch; // canvas coordinates
 
@@ -82,9 +106,29 @@ struct App {
     // Mouse and trackpad strokes, from every backend main adds
     InputManager input;
 
+    // The absolute tracking app, opened from the editor
+    TrackingAppLauncher trackingApp;
+
     int64_t now = 0; // unix seconds, refreshed every frame
 
+    /*
+     * The first open in a session reads the note from its source. After
+     * that the canvas stays in memory, so undo reaches past saves until
+     * the app closes
+     */
     void OpenNote(const std::string& id);
+
+    /*
+     * Writes the open note's tree to its source. Returns false, with
+     * editorUi.saveError set, if it can't
+     */
+    bool SaveOpenNote();
+
+    /*
+     * Renames the open note and moves what's keyed by its id. Returns
+     * false, with editorUi.renameError set, if the title can't be used
+     */
+    bool RenameOpenNote(const std::string& title);
 
     /*
      * Returns false and keeps the current notes if the folder

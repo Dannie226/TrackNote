@@ -1,11 +1,14 @@
 #include "./LinuxDrawingBackend.hpp"
 
 #include <iostream>
+#include <climits>
+#include <string>
 #include <linux/prctl.h>
 #include <mutex>
 #include <stdexcept>
 #include <sys/prctl.h>
 
+#include <cerrno>
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
@@ -23,7 +26,6 @@ Subprocess::Subprocess(const char* program) {
     if (pid == 0) {
         dup2(out_fds[0], STDIN_FILENO);
         dup2(in_fds[1], STDOUT_FILENO);
-        dup2(in_fds[1], STDERR_FILENO);
 
         prctl(PR_SET_PDEATHSIG, SIGKILL);
 
@@ -58,7 +60,13 @@ void Subprocess::Read(void* buf, size_t count) {
         ssize_t ret = read(program_output, buf, count);
 
         if (ret < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
             throw std::runtime_error("Failed to read input from program");
+        }
+        if (ret == 0) {
+            throw std::runtime_error("the linux_poll helper exited");
         }
 
         count -= ret;
@@ -105,6 +113,7 @@ enum stdin_action : uint8_t {
 void poll_input(std::shared_ptr<LinuxDrawingBackend::ProcessInfo> i,
                 std::shared_ptr<Subprocess> p) {
 
+    try {
     while (true) {
         uint8_t err = 0;
         p->Read(&err, 1);
@@ -250,15 +259,51 @@ void poll_input(std::shared_ptr<LinuxDrawingBackend::ProcessInfo> i,
                 i->contacts[slot].y = y;
             }
 
-            std::cout << "Got update" << std::endl;
         }
         }
     }
+    } catch (const std::exception& e) {
+        std::cerr << "Touchpad input stopped: " << e.what()
+                  << ". Check the messages above, and that linux_poll is "
+                     "setgid input (sudo chown :input build/linux_poll && "
+                     "sudo chmod g+s build/linux_poll)"
+                  << std::endl;
+    }
+}
+
+// The helper is built next to the app. The working directory can be anywhere
+// (an IDE usually runs from the build folder), so it isn't used first
+static std::string FindHelper() {
+    char exe[PATH_MAX] = {};
+    ssize_t length = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
+    if (length > 0) {
+        std::string path(exe, static_cast<size_t>(length));
+        path = path.substr(0, path.rfind('/') + 1) + "linux_poll";
+        if (access(path.c_str(), X_OK) == 0) {
+            return path;
+        }
+    }
+    if (access("./build/linux_poll", X_OK) == 0) {
+        return "./build/linux_poll";
+    }
+    return "";
 }
 
 LinuxDrawingBackend::LinuxDrawingBackend()
-    : poll_process(std::make_shared<Subprocess>("./build/linux_poll")),
-      i(std::make_shared<ProcessInfo>()) {
+    : i(std::make_shared<ProcessInfo>()) {
+    // Writing to a helper that has exited must fail, not kill the app
+    signal(SIGPIPE, SIG_IGN);
+
+    std::string helper = FindHelper();
+    if (helper.empty()) {
+        std::cerr << "linux_poll helper not found next to the app or in "
+                     "./build, so the touchpad is unavailable. Build the "
+                     "whole project to create it."
+                  << std::endl;
+        return;
+    }
+
+    poll_process = std::make_shared<Subprocess>(helper.c_str());
     thread = std::thread(poll_input, i, poll_process);
 
     char commands[] = {
@@ -266,12 +311,20 @@ LinuxDrawingBackend::LinuxDrawingBackend()
         0x00, GetDeviceBounds,
     };
 
-    poll_process->Write(commands, sizeof(commands));
+    try {
+        poll_process->Write(commands, sizeof(commands));
+    } catch (const std::exception& e) {
+        std::cerr << "Could not talk to linux_poll: " << e.what() << std::endl;
+    }
 }
 
 LinuxDrawingBackend::~LinuxDrawingBackend() {
-    poll_process->Close();
-    thread.detach();
+    if (poll_process) {
+        poll_process->Close();
+    }
+    if (thread.joinable()) {
+        thread.detach();
+    }
 }
 
 void LinuxDrawingBackend::poll(const InputContext& ctx,
@@ -281,13 +334,19 @@ void LinuxDrawingBackend::poll(const InputContext& ctx,
     float x_range = i->x_max - i->x_min;
     float y_range = i->y_max - i->y_min;
 
-    std::cout << "Polling" << std::endl;
-
     for (auto& d : i->contacts) {
         if (d.id != -1) {
             out.push_back({BrushSource::Touchpad, d.id,
-                           ((d.x - i->x_min) / x_range) * ctx.canvasWidth,
-                           ((d.y - i->y_min) / y_range) * ctx.canvasHeight});
+                           (d.x - i->x_min) / x_range,
+                           (d.y - i->y_min) / y_range});
         }
     }
+}
+
+// The helper doesn't send the pad's resolution, so its size in mm is unknown
+TrackpadInfo LinuxDrawingBackend::trackpadInfo() const {
+    std::scoped_lock<std::mutex> s(i->mut);
+    TrackpadInfo info;
+    info.found = i->x_max > i->x_min && i->y_max > i->y_min;
+    return info;
 }

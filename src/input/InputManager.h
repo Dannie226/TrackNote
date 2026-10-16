@@ -13,6 +13,9 @@
 
 #include <GLFW/glfw3.h>
 
+#include "abstrack/tracking/Tracking.hpp"
+#include "gestures/GestureBridge.hpp"
+
 enum class BrushSource
 {
 
@@ -41,6 +44,9 @@ enum class InputType {
 };
 
 
+// Backends report the mouse in window coordinates and touchpad contacts
+// as 0 to 1 across the pad (origin top-left). The manager maps touchpad
+// contacts onto the canvas before making events
 struct BrushDetails
 {
 
@@ -67,6 +73,15 @@ struct InputContext {
     float canvasWidth;
     float canvasHeight;
 
+    // Absolute mode: touchpad contacts draw. Otherwise only the mouse does
+    bool touchpadDraws = true;
+    // The draw key is down: the mouse draws as if its button were held
+    bool mouseDraws = false;
+    // Part of the pad that maps onto the whole canvas, as fractions of the
+    // pad, turned by trackpadRotation degrees
+    Area trackpadArea = {0.5f, 0.5f, 1.0f, 1.0f};
+    float trackpadRotation = 0.0f;
+
 };
 
 class InputBackend
@@ -74,6 +89,9 @@ class InputBackend
 public:
     virtual ~InputBackend() = default;
     virtual void poll(const InputContext& ctx, std::vector<BrushDetails>& out) = 0;
+
+    // The touchpad this backend reads, if it reads one
+    virtual TrackpadInfo trackpadInfo() const { return {}; }
 
 };
 
@@ -85,6 +103,22 @@ public:
     void update(const InputContext& ctx, bool uiWantsMouse);
 
     const std::vector<BrushEvent>& events() const {return event_vec; }
+
+    // The first backend's touchpad that was found
+    TrackpadInfo trackpad() const;
+
+    // A finger on the pad in the last update, 0 to 1 across it. Reported
+    // in relative mode too, so the trackpad area window can show it
+    bool padFinger(float& x, float& y) const;
+
+    /*
+     * What the two finger gesture on the pad changed in the last update,
+     * in canvas pixels (see ViewDelta). Neutral when there is no gesture.
+     * Only read while the pad is not drawing (relative mode), so drawing
+     * and gestures never share fingers. Nothing is applied here, the
+     * editor decides what a pan, zoom or rotate does
+     */
+    const ViewDelta& viewDelta() const { return view_delta; }
 
 private:
 
@@ -107,6 +141,13 @@ private:
     float last_x = 0;
     float last_y = 0;
     bool lockout = false; // if primary lifts. No one gets anything
+
+    GestureBridge gestures;
+    ViewDelta view_delta;
+
+    bool padFingerDown = false;
+    float padFingerX = 0;
+    float padFingerY = 0;
 
 };
 

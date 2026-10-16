@@ -1,6 +1,7 @@
 #include "./App.hpp"
 #include "./CanvasCue.hpp"
 #include "./Icons.hpp"
+#include "./UndoHistory.hpp"
 #include "./Widgets.hpp"
 
 #include "ui/ExportMenu.hpp"
@@ -860,7 +861,7 @@ static const char* kRedoTip = "Redo (Ctrl+Shift+Z)";
 // The buttons and their keys. ImGui's Ctrl is Cmd on macOS. Not mid
 // stroke, since the stroke being drawn isn't in the tree yet. Faded
 // when there is nothing to undo or redo
-static void DrawUndoButtons(Canvas& canvas) {
+static void DrawUndoButtons(EditorUi& ui, Canvas& canvas) {
     bool idle = !canvas.IsDrawing() && !canvas.IsShaping();
     bool keys = idle && !ImGui::GetIO().WantTextInput;
     ImVec2 size(ImGui::GetFrameHeight(), ImGui::GetFrameHeight());
@@ -877,6 +878,12 @@ static void DrawUndoButtons(Canvas& canvas) {
                                                 : Palette::TextFaint);
     redo |= keys && ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift |
                                              ImGuiKey_Z);
+    ImGui::SameLine();
+    if (ui::IconButton("##history", ImGui::GetFont(), Icon::History, size,
+                       ui.showHistory, "Undo history: every change, with "
+                                       "branches, click one to go back")) {
+        ui.showHistory = !ui.showHistory;
+    }
     ImGui::SameLine();
     ImGui::Spacing();
     ImGui::SameLine();
@@ -949,7 +956,7 @@ void DrawEditorScreen(App& app) {
     ImGui::EndGroup();
     ui.headerWidth = ImGui::GetItemRectSize().x;
 
-    DrawUndoButtons(canvas);
+    DrawUndoButtons(ui, canvas);
     DrawToolButtons(ui);
     DrawColorButtons(ui);
     ImGui::Separator();
@@ -967,5 +974,6 @@ void DrawEditorScreen(App& app) {
         DrawShapeWindow(ui);
         DrawTrackpadAreaWindow(ui, app.input);
         DrawShortcutsWindow(ui.shortcuts, ui.drawKey, ui.showShortcuts);
+        DrawUndoHistory(canvas, ui.showHistory);
     }
 }

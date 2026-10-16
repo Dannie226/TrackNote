@@ -28,6 +28,7 @@ inline constexpr const char* Eraser = "\xee\x8a\x8f";       // eraser
 inline constexpr const char* Lasso = "\xee\x87\x8e";        // lasso
 inline constexpr const char* Undo = "\xee\x8a\xa1";         // undo-2
 inline constexpr const char* Redo = "\xee\x8a\xa0";         // redo-2
+inline constexpr const char* History = "\xee\x83\xa2";      // git-branch
 inline constexpr const char* Clear = "\xee\x82\x84";        // circle-x
 inline constexpr const char* UserPlus = "\xee\x86\xa2";     // user-plus
 inline constexpr const char* ZoomIn = "\xee\x86\xb6";       // zoom-in

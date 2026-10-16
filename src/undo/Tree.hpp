@@ -56,6 +56,7 @@ public:
     SharedRef<Action> Redo();
 
     SharedRef<Node> GetRoot() const { return root; }
+    SharedRef<Node> GetCurrent() const { return current; }
 
     /*
      * Goes to a specific node in the tree, putting actions for
@@ -85,7 +86,7 @@ public:
      * empty action
      */
     template <typename F>
-    void TraverseFullTree(F traverseFunction) {
+    void TraverseFullTree(F traverseFunction) const {
         struct TraverseInfo {
             SharedRef<Node> n;
             size_t depth;
@@ -100,7 +101,8 @@ public:
         // as many times.
         children.reserve(root->children.size());
 
-        children.emplace_back(root, 0, 0);
+        // Braces, since a struct can only take ( ) arguments in C++20
+        children.push_back({root, 0, 0});
 
         while (!children.empty()) {
             TraverseInfo info = children.back();
@@ -109,8 +111,8 @@ public:
             traverseFunction(info.n, info.depth, info.index);
 
             for (size_t i = info.n->children.size(); i > 0; i--) {
-                children.emplace_back(info.n->children[i - 1], info.depth + 1,
-                                      i - 1);
+                children.push_back(
+                    {info.n->children[i - 1], info.depth + 1, i - 1});
             }
         }
     }

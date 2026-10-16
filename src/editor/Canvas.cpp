@@ -193,50 +193,71 @@ static bool Touches(const Stroke& stroke, InputPoint point, float radius) {
     return false;
 }
 
+void Canvas::UndoAction(const Action& a) {
+    size_t index = strokeIndices.at(a.itemId);
+
+    strokes.erase(strokes.begin() + index);
+}
+
+void Canvas::RedoAction(const Action& a) {
+    switch (a.data.index()) {
+    case 0: {
+        return;
+    }
+
+    case 1: {
+        std::vector<InputPoint> pts;
+        const StrokeData& d = std::get<1>(a.data);
+
+        for (Vector2 v : d.points) {
+            InputPoint p;
+            p.x = v.x;
+            p.y = v.y;
+
+            pts.emplace_back(p);
+        }
+
+        strokes.push_back(
+            {d.strokeType, d.strokeColor, (float)d.strokeWidth, pts, {}});
+        // Without its ink the redone stroke has nothing to draw
+        Reshape(strokes.back());
+        break;
+    }
+
+    case 9: {
+        strokes.push_back(MakeShapeStroke(std::get<ShapeData>(a.data).params));
+        break;
+    }
+
+    default:
+        return;
+    }
+    // Where it lands after a jump between branches, which can differ from
+    // where it was first drawn
+    strokeIndices[a.itemId] = strokes.size() - 1;
+}
+
 void Canvas::Undo() {
     if (tree.CanUndo()) {
-        SharedRef<Action> a = tree.Undo();
-
-        size_t index = strokeIndices.at(a->itemId);
-
-        strokes.erase(strokes.begin() + index);
+        UndoAction(*tree.Undo());
     }
 }
 
 void Canvas::Redo() {
     if (tree.CanRedo()) {
-        SharedRef<Action> a = tree.Redo();
+        RedoAction(*tree.Redo());
+    }
+}
 
-        switch (a->data.index()) {
-        case 0: {
-            break;
-        }
+void Canvas::GoTo(const SharedRef<UndoTree::Node>& node) {
+    std::vector<SharedRef<Action>> undos, redos;
+    tree.GotoNode(node, undos, redos);
 
-        case 1: {
-            std::vector<InputPoint> pts;
-            const StrokeData& d = std::get<1>(a->data);
-
-            for (Vector2 v : d.points) {
-                InputPoint p;
-                p.x = v.x;
-                p.y = v.y;
-
-                pts.emplace_back(p);
-            }
-
-            strokes.push_back(
-                {d.strokeType, d.strokeColor, (float)d.strokeWidth, pts, {}});
-            // Without its ink the redone stroke has nothing to draw
-            Reshape(strokes.back());
-            break;
-        }
-
-        case 9: {
-            strokes.push_back(
-                MakeShapeStroke(std::get<ShapeData>(a->data).params));
-            break;
-        }
-        }
+    for (const SharedRef<Action>& a : undos) {
+        UndoAction(*a);
+    }
+    for (const SharedRef<Action>& a : redos) {
+        RedoAction(*a);
     }
 }
 

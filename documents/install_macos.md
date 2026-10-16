@@ -40,7 +40,7 @@ Build .dmg from source, .dmg
 ```sh
 sh packaging/macos/package.sh
 ```
-see more at [packaging/macos](~/packaging/macos/README.md)
+see more in [packaging/macos](../packaging/macos/README.md)
 
 ## Absolute tracking
 

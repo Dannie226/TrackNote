@@ -1,7 +1,11 @@
 cmake_minimum_required(VERSION 3.20)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-set(CMAKE_BUILD_TYPE DEBUG)
+# set(CMAKE_BUILD_TYPE DEBUG)
+
+if (NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release)
+endif()
 
 # Oldest macOS the app runs on. Set before project(), ignored elsewhere
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Oldest macOS to run on")
@@ -59,6 +63,8 @@ add_executable(TrackNote
 
     src/files/import/FileImporter.cpp
     src/files/import/ImportController.cpp
+
+        ../packaging/AppPaths.cpp
 )
 # MT's DrawingController isn't built into the app. Its Stroke and Color
 # share names with the app's, and two types with one name crash at runtime
@@ -276,20 +282,25 @@ if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         )")
         install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-linux-x64/lib/libpdfium.so" DESTINATION /usr/lib)
 elseif (CMAKE_SYSTEM_NAME STREQUAL Windows)
-        # Touchpad contacts are read with the tracking app's reader
-        target_sources(TrackNote PRIVATE
-                src/abstrack/tracking/windows_touchpad/WindowsTouchpadReader.cpp
-                src/WindowsTrackpad/WindowsTouchpadBackend.h
-        )
+    # ...everything already there...
+    target_link_libraries(TrackNote PRIVATE
+            hid
+            comctl32
+    )
 
-        # windows.h otherwise defines min and max as macros, which
-        # breaks std::min
-        target_compile_definitions(TrackNote PRIVATE TRACK_WINDOWS
-                NOMINMAX)
-        target_link_libraries(TrackNote PRIVATE
-                hid
-                comctl32
-        )
+    # Packaging: cmake --install <build folder> --prefix release/TrackNote
+    if (MINGW)
+        # So users don't need the compiler's runtime DLLs
+        target_link_options(TrackNote PRIVATE -static-libgcc -static-libstdc++ -static)
+        target_link_options(AbsTrackGui PRIVATE -static-libgcc -static-libstdc++ -static)
+    endif()
+
+    install(TARGETS TrackNote AbsTrackGui RUNTIME DESTINATION .)
+    if (TARGET pdfium)
+        install(FILES "${PDFium_DIR}/bin/pdfium.dll" DESTINATION .)
+    endif()
+    install(DIRECTORY assets/ DESTINATION assets)
+    install(FILES libraries/LICENSES.md DESTINATION .)
 elseif (CMAKE_SYSTEM_NAME STREQUAL Darwin)
     target_sources(TrackNote PRIVATE
         src/MacTrackpad/MacTouchpadBackend.cpp

@@ -4,7 +4,6 @@
 #include "tools/Tool.hpp"
 
 #include "../Camera.hpp"
-#include "../undo/Tree.cpp"
 #include "../undo/Tree.hpp"
 
 #include <optional>

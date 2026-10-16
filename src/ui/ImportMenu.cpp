@@ -1,11 +1,14 @@
 #include "./ImportMenu.hpp"
+#include "./Icons.hpp"
 
 #include "imgui.h"
 
 void DrawImportMenu(ImportController& importer, const std::string& noteId,
                     const ScreenRect& canvas, char* pathBuffer,
                     size_t pathBufferSize) {
-    if (ImGui::Button("Import")) {
+    // A page with an arrow coming in from off the page
+    std::string label = std::string(Icon::FileInput) + "  Import";
+    if (ImGui::Button(label.c_str())) {
         ImGui::OpenPopup("import");
     }
     if (ImGui::BeginPopup("import")) {

@@ -849,6 +849,45 @@ static void DrawShapeWindow(EditorUi& ui) {
 
 // Opens the absolute tracking app, which maps the trackpad onto the
 // screen for every app rather than onto this canvas
+#ifdef __APPLE__
+static const char* kUndoTip = "Undo (Cmd+Z)";
+static const char* kRedoTip = "Redo (Cmd+Shift+Z)";
+#else
+static const char* kUndoTip = "Undo (Ctrl+Z)";
+static const char* kRedoTip = "Redo (Ctrl+Shift+Z)";
+#endif
+
+// The buttons and their keys. ImGui's Ctrl is Cmd on macOS. Not mid
+// stroke, since the stroke being drawn isn't in the tree yet. Faded
+// when there is nothing to undo or redo
+static void DrawUndoButtons(Canvas& canvas) {
+    bool idle = !canvas.IsDrawing() && !canvas.IsShaping();
+    bool keys = idle && !ImGui::GetIO().WantTextInput;
+    ImVec2 size(ImGui::GetFrameHeight(), ImGui::GetFrameHeight());
+
+    bool undo = ui::IconButton("##undo", ImGui::GetFont(), Icon::Undo, size,
+                               false, kUndoTip,
+                               canvas.CanUndo() ? Palette::Text
+                                                : Palette::TextFaint);
+    undo |= keys && ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z);
+    ImGui::SameLine();
+    bool redo = ui::IconButton("##redo", ImGui::GetFont(), Icon::Redo, size,
+                               false, kRedoTip,
+                               canvas.CanRedo() ? Palette::Text
+                                                : Palette::TextFaint);
+    redo |= keys && ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift |
+                                             ImGuiKey_Z);
+    ImGui::SameLine();
+    ImGui::Spacing();
+    ImGui::SameLine();
+
+    if (idle && undo) {
+        canvas.Undo();
+    } else if (idle && redo) {
+        canvas.Redo();
+    }
+}
+
 static void DrawTrackingAppButton(TrackingAppLauncher& trackingApp) {
     if (ImGui::Button("Absolute tracking")) {
         trackingApp.Open();
@@ -873,14 +912,7 @@ void DrawEditorScreen(App& app) {
     ImGui::SameLine();
     ImGui::TextUnformatted(note->title.c_str());
 
-    // The export menu closed when its item was clicked, so a PNG
-    // requested last frame can be captured this one
-    ui.exporter.BeginFrame();
     Canvas& canvas = ui.canvases[note->id];
-    ImGui::SameLine();
-    DrawExportMenu(ui.exporter, note->title, app.libraryUi.notesFolder,
-                   canvas.GetStrokes(), ui.canvasRect, ui.exportPath,
-                   sizeof(ui.exportPath));
 
     // The canvas is drawn at framebuffer resolution, so PDFs and SVGs are
     // rendered at that scale to stay sharp
@@ -889,9 +921,23 @@ void DrawEditorScreen(App& app) {
     for (uint32_t texture : ui.importer.TakeReleasedTextures()) {
         DeleteTexture(texture);
     }
+    // The export menu closed when its item was clicked, so a PNG
+    // requested last frame can be captured this one
+    ui.exporter.BeginFrame();
+
+    // Right-aligned with last frame's width, since a group's width is
+    // only known once it's drawn
     ImGui::SameLine();
+    float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
+    ImGui::SetCursorPosX(
+        std::max(ImGui::GetCursorPosX(), right - ui.headerWidth));
+    ImGui::BeginGroup();
     DrawImportMenu(ui.importer, note->id, ui.canvasRect, ui.importPath,
                    sizeof(ui.importPath));
+    ImGui::SameLine();
+    DrawExportMenu(ui.exporter, note->title, app.libraryUi.notesFolder,
+                   canvas.GetStrokes(), ui.canvasRect, ui.exportPath,
+                   sizeof(ui.exportPath));
     ImGui::SameLine();
     DrawTrackingAppButton(app.trackingApp);
     ImGui::SameLine();
@@ -900,7 +946,10 @@ void DrawEditorScreen(App& app) {
     }
     ImGui::SetItemTooltip("The draw key, and the keys for the drawing mode "
                           "and cue");
+    ImGui::EndGroup();
+    ui.headerWidth = ImGui::GetItemRectSize().x;
 
+    DrawUndoButtons(canvas);
     DrawToolButtons(ui);
     DrawColorButtons(ui);
     ImGui::Separator();
@@ -912,17 +961,6 @@ void DrawEditorScreen(App& app) {
         (ImGui::IsKeyPressed(ImGuiKey_Delete) ||
          ImGui::IsKeyPressed(ImGuiKey_Backspace))) {
         ui.importer.RemoveSelected(note->id);
-    }
-    // ImGui's Ctrl is Cmd on macOS. Not mid stroke, since the stroke
-    // being drawn isn't in the tree yet
-    if (!ImGui::GetIO().WantTextInput && !canvas.IsDrawing() &&
-        !canvas.IsShaping()) {
-        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z)) {
-            canvas.Undo();
-        } else if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift |
-                                            ImGuiKey_Z)) {
-            canvas.Redo();
-        }
     }
     DrawCanvas(ui, canvas, note->id, app.input);
     if (!ui.exporter.IsCapturing()) {

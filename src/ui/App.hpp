@@ -43,6 +43,7 @@ struct EditorUi {
     bool showTrackpadArea = false;
     abstrack::HotkeyEditor shortcuts = MakeShortcuts();
     bool showShortcuts = false;
+    float headerWidth = 0.0f; // right-aligned header buttons, last frame
     DrawKeyMode drawKey = DrawKeyMode::Off;
     bool drawKeyOn = false; // toggle mode: drawing until the next press
     bool shapeTool = false;

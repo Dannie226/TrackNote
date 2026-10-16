@@ -47,6 +47,8 @@ public:
 
     void Undo();
     void Redo();
+    bool CanUndo() const { return tree.CanUndo(); }
+    bool CanRedo() const { return tree.CanRedo(); }
 
     /*
      * Removes every stroke and shape. For scratch canvases like the

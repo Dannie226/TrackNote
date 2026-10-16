@@ -10,6 +10,8 @@ abstrack::HotkeyEditor MakeShortcuts() {
     shortcuts.map.Add("Switch relative / absolute mode", ImGuiKey_Space);
     shortcuts.map.Add("Show cue", ImGuiKey_C);
     shortcuts.map.Add("Draw (relative mode)", ImGuiKey_D);
+    shortcuts.map.Add("Pen", ImGuiKey_P);
+    shortcuts.map.Add("Eraser", ImGuiKey_E);
     return shortcuts;
 }
 

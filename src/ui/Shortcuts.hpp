@@ -7,7 +7,13 @@
 
 // Editor actions with a key that can be changed, in the order
 // MakeShortcuts adds them
-enum ShortcutId { kShortcutDrawingMode, kShortcutCue, kShortcutDraw };
+enum ShortcutId {
+    kShortcutDrawingMode,
+    kShortcutCue,
+    kShortcutDraw,
+    kShortcutPen,
+    kShortcutEraser,
+};
 
 // How the draw key works in relative mode, where the absolute tracking
 // app moves the cursor and the key stands in for the mouse button
@@ -19,7 +25,7 @@ enum class DrawKeyMode : uint8_t {
 
 /*
  * Space switches between relative and absolute mode, C shows the cue,
- * D is the draw key
+ * D is the draw key, P picks the pen and E the eraser
  */
 abstrack::HotkeyEditor MakeShortcuts();
 

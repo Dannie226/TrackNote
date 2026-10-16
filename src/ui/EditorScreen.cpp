@@ -37,19 +37,42 @@ static const char* ToolIcon(const char* label) {
     return nullptr;
 }
 
-// Returns true when clicked. The active tool is raised in white
-static bool ToolButton(const char* label, bool active) {
+// Returns true when clicked. The active tool is raised in white. The
+// tooltip is the label, or tip when given
+static bool ToolButton(const char* label, bool active,
+                       const char* tip = nullptr) {
     const char* icon = ToolIcon(label);
     float size = ImGui::GetFrameHeight();
     bool clicked = icon ? ui::IconButton(label, ImGui::GetFont(), icon,
-                                         ImVec2(size, size), active, label)
+                                         ImVec2(size, size), active,
+                                         tip ? tip : label)
                         : ImGui::Button(label);
     ImGui::SameLine();
     return clicked;
 }
 
-// One button per tool, then one that opens the shapes popout
-static void DrawToolButtons(EditorUi& ui) {
+static void SelectTool(EditorUi& ui, Tool tool) {
+    ui.tool = tool;
+    ui.shapeTool = false;
+    ui.selectTool = false;
+    ui.placingShape = false;
+}
+
+// The tool's key from the Shortcuts window, or -1 if it has none
+static int ToolShortcut(Tool tool) {
+    switch (tool) {
+    case Tool::Pen:
+        return kShortcutPen;
+    case Tool::Eraser:
+        return kShortcutEraser;
+    default:
+        return -1;
+    }
+}
+
+// One button per tool, then one that opens the shapes popout. Tools
+// with a key can be picked with it too, but not mid stroke
+static void DrawToolButtons(EditorUi& ui, bool idle) {
     for (int i = 0; i < kToolCount; i++) {
         Tool tool = static_cast<Tool>(i);
         if (tool == Tool::Lasso) {
@@ -58,12 +81,19 @@ static void DrawToolButtons(EditorUi& ui) {
 
         }
 
-        if (ToolButton(ToolName(tool),
-                       !ui.shapeTool && !ui.selectTool && ui.tool == tool)) {
-            ui.tool = tool;
-            ui.shapeTool = false;
-            ui.selectTool = false;
-            ui.placingShape = false;
+        int shortcut = ToolShortcut(tool);
+        std::string tip = ToolName(tool);
+        if (shortcut >= 0) {
+            tip += " (" + ShortcutName(ui.shortcuts, shortcut) + ")";
+        }
+        bool clicked = ToolButton(ToolName(tool),
+                                  !ui.shapeTool && !ui.selectTool &&
+                                      ui.tool == tool,
+                                  tip.c_str());
+        bool pressed = idle && shortcut >= 0 &&
+                       abstrack::HotkeyPressed(ui.shortcuts, shortcut);
+        if (clicked || pressed) {
+            SelectTool(ui, tool);
         }
     }
     if (ToolButton("Shapes", ui.shapeTool)) {
@@ -1282,13 +1312,13 @@ void DrawEditorScreen(App& app) {
     if (ImGui::Button("Shortcuts")) {
         ui.showShortcuts = !ui.showShortcuts;
     }
-    ImGui::SetItemTooltip("The draw key, and the keys for the drawing mode "
-                          "and cue");
+    ImGui::SetItemTooltip("The draw key, and the keys for the drawing mode, "
+                          "cue, pen and eraser");
     ImGui::EndGroup();
     ui.headerWidth = ImGui::GetItemRectSize().x;
 
     DrawUndoButtons(ui, canvas);
-    DrawToolButtons(ui);
+    DrawToolButtons(ui, !canvas.IsDrawing() && !canvas.IsShaping());
     DrawColorButtons(ui);
     ImGui::Separator();
 

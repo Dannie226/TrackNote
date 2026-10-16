@@ -2,10 +2,20 @@
 
 #include "./Icons.hpp"
 
+#ifdef __APPLE__
+#include "MacBundle/BundlePaths.hpp"
+#endif
+
 #include <filesystem>
 #include <string>
 
+#ifdef __APPLE__
+// CMake copies assets into the app bundle, so it runs once installed
+static const std::string kFontDir =
+    (MacBundle::ResourcesDir() / "assets" / "fonts").string() + "/";
+#else
 static const std::string kFontDir = std::string(TRACKNOTE_ASSETS) + "/fonts/";
+#endif
 
 // ImGui keeps a pointer to this, so it must outlive the atlas
 static const ImWchar kIconRange[] = {Icon::kFirst, Icon::kLast, 0};

@@ -2,7 +2,11 @@ cmake_minimum_required(VERSION 3.20)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-project(TrackNote)
+# Oldest macOS the app runs on. Set before project(), ignored elsewhere
+set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Oldest macOS to run on")
+
+# Raise for each release. The macOS installer is named after it
+project(TrackNote VERSION 0.1.0)
 
 add_subdirectory(libraries/glfw)
 add_subdirectory(libraries/imgui)
@@ -282,4 +286,54 @@ elseif (CMAKE_SYSTEM_NAME STREQUAL Darwin)
         "SHELL:-framework MultitouchSupport"
         "SHELL:-framework CoreFoundation"
     )
+endif()
+
+# macOS: TrackNote builds as TrackNote.app, holding everything it needs, and
+# `cpack` turns it into a .dmg to drag into Applications. See
+# packaging/macos/README.md. Other platforms package their own way
+if(APPLE)
+    # Finds the assets and AbsTrackGui inside the bundle
+    target_sources(TrackNote PRIVATE src/MacBundle/BundlePaths.cpp)
+    target_sources(AbsTrackGui PRIVATE src/MacBundle/BundlePaths.cpp)
+
+    set_target_properties(TrackNote PROPERTIES
+        MACOSX_BUNDLE TRUE
+        MACOSX_BUNDLE_INFO_PLIST
+            "${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/Info.plist.in"
+        MACOSX_BUNDLE_BUNDLE_NAME "TrackNote"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "com.tracknote.TrackNote"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+        # libpdfium.dylib goes in Contents/Frameworks, in the build too
+        BUILD_WITH_INSTALL_RPATH TRUE
+        INSTALL_RPATH "@executable_path/../Frameworks")
+
+    set(TRACKNOTE_CONTENTS "$<TARGET_BUNDLE_CONTENT_DIR:TrackNote>")
+    add_custom_command(TARGET TrackNote POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+                "${TRACKNOTE_CONTENTS}/Resources/assets"
+        COMMAND ${CMAKE_COMMAND} -E copy
+                $<TARGET_FILE:AbsTrackGui> "${TRACKNOTE_CONTENTS}/MacOS/"
+        COMMAND codesign --force -s - "${TRACKNOTE_CONTENTS}/MacOS/AbsTrackGui")
+    if(TARGET pdfium)
+        add_custom_command(TARGET TrackNote POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory
+                    "${TRACKNOTE_CONTENTS}/Frameworks"
+            COMMAND ${CMAKE_COMMAND} -E copy
+                    "${PDFium_LIBRARY}" "${TRACKNOTE_CONTENTS}/Frameworks/"
+            COMMAND codesign --force -s -
+                    "${TRACKNOTE_CONTENTS}/Frameworks/libpdfium.dylib")
+    endif()
+    # Ad hoc signature over the whole bundle, after everything is copied in.
+    # Signing to share without warnings is in packaging/macos/README.md
+    add_custom_command(TARGET TrackNote POST_BUILD
+        COMMAND codesign --force -s - "$<TARGET_BUNDLE_DIR:TrackNote>")
+
+    install(TARGETS TrackNote BUNDLE DESTINATION .)
+    set(CPACK_GENERATOR DragNDrop)
+    set(CPACK_PACKAGE_NAME "TrackNote")
+    set(CPACK_PACKAGE_FILE_NAME "TrackNote-${PROJECT_VERSION}-macOS")
+    set(CPACK_DMG_VOLUME_NAME "TrackNote")
+    include(CPack)
 endif()

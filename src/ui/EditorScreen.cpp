@@ -14,6 +14,7 @@
 #include <functional>
 #include <cmath>
 #include <optional>
+#include <limits.h>
 
 static ImU32 ToImColor(Color color, uint8_t alpha) {
     return IM_COL32(color.r, color.g, color.b, alpha);
@@ -436,7 +437,7 @@ static void DrawImages(ImDrawList* draw,
 }
 
 // How far the view can zoom in or out, as a multiple of the fitted view
-constexpr double kMaxZoom = 10.0;
+constexpr double kMaxZoom = std::numeric_limits<double>::max();
 
 /*
  * Where a three finger swipe reaches the editor. direction is +1 for the

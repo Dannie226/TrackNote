@@ -54,7 +54,7 @@ class GestureMatcher {
         // Centroid travel needed to lock to a scroll
         double scrollDistance = 0.03;
         // Spread change needed to lock to a pinch
-        double pinchRatio = 1.1;
+        double pinchRatio = 1.2;
         // Rotation (radians) needed to lock to a rotate
         double rotateAngle = 5.0 * 3.14159265358979323846 / 180.0;
         // Multi-finger gestures only start once all fingers have been

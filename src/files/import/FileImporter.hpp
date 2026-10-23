@@ -100,6 +100,10 @@ public:
 
     const std::vector<Asset>& assets() const { return assets_; }
 
+    // Draws an SVG file into a size x size bitmap, keeping its aspect ratio
+    // and centred, for UI icons. empty i f the file cant be read or parsed
+    static Bitmap rasterizeSvgFile(const std::filesystem::path& path, int size);
+
 private:
     Bitmap rasterize(const Asset& asset, double width, double height,
                      uint32_t pdfPage = 0) const;

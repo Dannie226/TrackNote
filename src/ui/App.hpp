@@ -18,10 +18,17 @@
 
 enum class Screen : uint8_t { Login, Library, Editor, Marketplace };
 
+// different providers oa
+enum class OAuthProvider : uint8_t { Google, Microsoft, Apple, Count };
+
 struct LoginUi {
     char username[64] = "";
     char password[64] = "";
     std::string error;
+    // provider icons loaded on the first frame. 0 if a
+    // logo couldn't be loaded.
+    uint32_t providerIcons[static_cast<int>(OAuthProvider::Count)] = {};
+    bool iconsLoaded = false;
 };
 
 struct LibraryUi {
@@ -156,6 +163,12 @@ struct App {
      * with loginUi.error set, if they aren't
      */
     bool LogIn();
+
+    /*
+     * Starts signing in with a providers account. Not implemented 
+     * buttons do nothing rn
+     */
+    void LogInWith(OAuthProvider provider);
 
     /*
      * Draws the whole window for this frame

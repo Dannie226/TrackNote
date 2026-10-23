@@ -25,6 +25,10 @@ uint32_t UploadTexture(const FileImporter::Bitmap& bitmap, uint32_t old) {
     return texture;
 }
 
+uint32_t LoadSvgTexture(const std::filesystem::path& path, int size) {
+    return UploadTexture(FileImporter::rasterizeSvgFile(path, size));
+}
+
 void DeleteTexture(uint32_t texture) {
     if (texture != 0) {
         GLuint id = texture;

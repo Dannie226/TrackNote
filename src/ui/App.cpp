@@ -45,8 +45,8 @@ void App::UseSampleNotes() {
     libraryUi.notesFolder[0] = '\0';
 }
 
-// no login management yet so any two inputs gets "logged in"
-// TODO: check the username and password against the account server
+// no login management yet so any two non-empty inputs gets "logged in"
+// TODO: needs actual logic for logging in and authenticating
 bool App::LogIn() {
     if (loginUi.username[0] == '\0' || loginUi.password[0] == '\0') {
         loginUi.error = "Enter a username and password";
@@ -57,6 +57,11 @@ bool App::LogIn() {
     loginUi.error.clear();
     screen = Screen::Library;
     return true;
+}
+
+// TODO: OAuth login method
+void App::LogInWith(OAuthProvider provider) {
+    (void)provider;
 }
 
 void App::OpenNote(const std::string& id) {

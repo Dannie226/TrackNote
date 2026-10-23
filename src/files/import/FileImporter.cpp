@@ -445,3 +445,28 @@ FileImporter::readAssetSegment(std::istream& in) {
     assets_ = assets;
     return assets;
 }
+
+FileImporter::Bitmap FileImporter::rasterizeSvgFile(const std::filesystem::path& path,
+                                                    int size) {
+    Bitmap bmp;
+    std::ifstream file(path, std::ios::binary);
+    if (!file || size <= 0) return bmp;
+    // nsvgParse edits the text in place, so it gets its own copy
+    std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+
+    std::unique_ptr<NSVGimage, decltype(&nsvgDelete)> img(
+        nsvgParse(text.data(), "px", 96.0f), nsvgDelete);
+    if (!img || img->width <= 0 || img->height <= 0) return bmp;
+    std::unique_ptr<NSVGrasterizer, decltype(&nsvgDeleteRasterizer)> rast(
+        nsvgCreateRasterizer(), nsvgDeleteRasterizer);
+    if (!rast) return bmp;
+
+    const float s = std::min(size / img->width, size / img->height);
+    const float tx = (size - img->width * s) / 2.0f;
+    const float ty = (size - img->height * s) / 2.0f;
+    bmp.width = static_cast<size_t>(size);
+    bmp.height = static_cast<size_t>(size);
+    bmp.pixels.assign(bmp.width * bmp.height * 4, 0); // transparent
+    nsvgRasterize(rast.get(), img.get(), tx, ty, s, bmp.pixels.data(), size, size, size * 4);
+    return bmp;
+}

@@ -16,7 +16,13 @@
 #include <optional>
 #include <string>
 
-enum class Screen : uint8_t { Library, Editor, Marketplace };
+enum class Screen : uint8_t { Login, Library, Editor, Marketplace };
+
+struct LoginUi {
+    char username[64] = "";
+    char password[64] = "";
+    std::string error;
+};
 
 struct LibraryUi {
     LibraryQuery query;
@@ -104,8 +110,9 @@ struct App {
     std::unique_ptr<NoteSource> source;
     Library library;
 
-    Screen screen = Screen::Library;
+    Screen screen = Screen::Login;
     std::string openNoteId;
+    LoginUi loginUi;
     LibraryUi libraryUi;
     EditorUi editorUi;
     MarketplaceUi marketplaceUi;
@@ -145,11 +152,18 @@ struct App {
     void UseSampleNotes();
 
     /*
+     * Currently goes to library if both fields are filled. Returns false,
+     * with loginUi.error set, if they aren't
+     */
+    bool LogIn();
+
+    /*
      * Draws the whole window for this frame
      */
     void Frame();
 };
 
+void DrawLoginScreen(App& app);
 void DrawLibraryScreen(App& app);
 void DrawEditorScreen(App& app);
 void DrawMarketplaceScreen(App& app);

@@ -16,6 +16,7 @@ add_subdirectory(libraries/glad)
 add_executable(TrackNote
     src/main.cpp
     src/ui/App.cpp
+    src/ui/LoginScreen.cpp
     src/ui/LibraryScreen.cpp
     src/ui/CanvasCue.cpp
     src/ui/Theme.cpp

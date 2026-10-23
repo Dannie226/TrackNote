@@ -4,6 +4,7 @@
 
 #include "imgui.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
@@ -42,6 +43,20 @@ void App::UseSampleNotes() {
     editorUi.canvases.clear();
     libraryUi.query = {};
     libraryUi.notesFolder[0] = '\0';
+}
+
+// no login management yet so any two inputs gets "logged in"
+// TODO: check the username and password against the account server
+bool App::LogIn() {
+    if (loginUi.username[0] == '\0' || loginUi.password[0] == '\0') {
+        loginUi.error = "Enter a username and password";
+        return false;
+    }
+    // The password isnt needed after this, so it doesn't stay in memory
+    std::fill(std::begin(loginUi.password), std::end(loginUi.password), '\0');
+    loginUi.error.clear();
+    screen = Screen::Library;
+    return true;
 }
 
 void App::OpenNote(const std::string& id) {
@@ -136,6 +151,9 @@ void App::Frame() {
     }
 
     switch (screen) {
+    case Screen::Login:
+        DrawLoginScreen(*this);
+        break;
     case Screen::Library:
         DrawLibraryScreen(*this);
         break;

@@ -29,6 +29,16 @@ struct LibraryUi {
     std::string notesFolderError;
 };
 
+// The text box being typed in, if index isn't -1
+struct TextEdit {
+    std::string noteId;
+    int page = 0;
+    int index = -1;
+    char buffer[4096] = "";
+    bool focus = false; // give the field the keyboard next frame
+    int serial = 0;     // counts edits, for the field's id
+};
+
 // What the editor toolbar controls
 struct EditorUi {
     Tool tool = Tool::Pen;
@@ -49,6 +59,7 @@ struct EditorUi {
     float headerWidth = 0.0f; // right-aligned header buttons, last frame
     bool showHistory = false; // the undo tree window
     ShareUi sharing;
+    TextEdit textEdit;
     char newTag[64] = "";
     bool renaming = false; // the title is a text field
     char titleEdit[128] = "";

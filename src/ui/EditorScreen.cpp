@@ -13,6 +13,7 @@
 #include "imgui.h"
 
 #include <algorithm>
+#include <cfloat>
 #include <functional>
 #include <cmath>
 #include <optional>
@@ -28,7 +29,8 @@ static const char* ToolIcon(const char* label) {
         {"Pen", Icon::Pen},       {"Pencil", Icon::Pencil},
         {"Brush", Icon::Brush},   {"Highlighter", Icon::Highlighter},
         {"Eraser", Icon::Eraser}, {"Shapes", Icon::Shapes},
-        {"Lasso", Icon::Lasso}, {"Select", Icon::Pointer}};
+        {"Lasso", Icon::Lasso}, {"Select", Icon::Pointer},
+        {"Text", Icon::Type}};
     for (const auto& entry : kIcons) {
         if (label == std::string(entry[0])) {
             return entry[1];
@@ -112,6 +114,12 @@ static void DrawToolButtons(EditorUi& ui, bool idle) {
         ui.shapeTool = false;
         ui.placingShape = false;
 
+    }
+
+    if (ToolButton("Text", !ui.shapeTool && !ui.selectTool &&
+                               ui.tool == Tool::Text,
+                   "Text: click to add a text box, or click one to edit it")) {
+        SelectTool(ui, Tool::Text);
     }
 
     if (ImGui::Button("Pages / Layers")) {
@@ -642,6 +650,139 @@ static void DrawSelectionOverlay(ImDrawList* draw,
     }
 }
 
+static bool TextToolOn(const EditorUi& ui) {
+    return ui.tool == Tool::Text && !ui.shapeTool && !ui.selectTool;
+}
+
+// Leaves the text box being typed in. An empty one is removed
+static void StopEditingText(EditorUi& ui) {
+    TextEdit& edit = ui.textEdit;
+    if (edit.index < 0) {
+        return;
+    }
+    std::vector<TextBox>& boxes =
+        ui.canvases[edit.noteId].TextBoxes(edit.page);
+    if (edit.index < static_cast<int>(boxes.size()) &&
+        boxes[edit.index].text.find_first_not_of(" \t\n") ==
+            std::string::npos) {
+        boxes.erase(boxes.begin() + edit.index);
+    }
+    edit.index = -1;
+}
+
+static void StartEditingText(EditorUi& ui, const std::string& noteId,
+                             int page, int index, const std::string& text) {
+    StopEditingText(ui);
+    TextEdit& edit = ui.textEdit;
+    edit.noteId = noteId;
+    edit.page = page;
+    edit.index = index;
+    edit.serial++;
+    snprintf(edit.buffer, sizeof(edit.buffer), "%s", text.c_str());
+    edit.focus = true;
+}
+
+// A text box's top left on screen and its size there. Text is scaled
+// with the zoom but isn't turned with the view
+static ImVec2 TextBoxSize(const TextBox& box, float k) {
+    float size = box.size * k;
+    ImVec2 text = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, box.width * k,
+                                                  box.text.c_str());
+    return ImVec2(box.width * k, std::max(text.y, size));
+}
+
+static void DrawTextBoxes(ImDrawList* draw,
+                          const std::function<ImVec2(float, float)>& project,
+                          float k, const std::vector<TextBox>& boxes,
+                          int editing, bool outlines) {
+    for (int i = 0; i < static_cast<int>(boxes.size()); i++) {
+        if (i == editing) {
+            continue;
+        }
+        // TODO: render the Markdown
+        const TextBox& box = boxes[i];
+        ImVec2 pos = project(box.x, box.y);
+        draw->AddText(ImGui::GetFont(), box.size * k, pos, Palette::Text,
+                      box.text.c_str(), nullptr, box.width * k);
+        if (outlines) {
+            ImVec2 size = TextBoxSize(box, k);
+            draw->AddRect(ImVec2(pos.x - 4, pos.y - 4),
+                          ImVec2(pos.x + size.x + 4, pos.y + size.y + 4),
+                          Palette::ChipBorder, 4);
+        }
+    }
+}
+
+// A borderless field over the box, in its own window so it takes clicks
+// before the canvas. Escape finishes. It's checked before the field,
+// which would otherwise undo the typing on Escape
+static void DrawTextEditor(EditorUi& ui, TextBox& box, ImVec2 pos, float k) {
+    TextEdit& edit = ui.textEdit;
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+        StopEditingText(ui);
+        return;
+    }
+    float size = box.size * k;
+    ImGui::SetNextWindowPos(pos);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0, 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, Palette::Rgb(0xEFE7FD, 120));
+    ImGui::Begin("##text-edit", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoSavedSettings |
+                     ImGuiWindowFlags_AlwaysAutoResize);
+    ImGui::PushFont(nullptr, size);
+    if (edit.focus) {
+        ImGui::SetKeyboardFocusHere();
+        edit.focus = false;
+    }
+    // A line taller than the text, so a new line doesn't scroll it
+    // A new id for each edit, since ImGui keeps an active field's text
+    // and would carry it into the next box. The field keeps room for a
+    // scrollbar, so it's widened by that to wrap where the box does
+    ImVec2 field = TextBoxSize(box, k);
+    ImGui::PushID(edit.serial);
+    ImGui::InputTextMultiline("##text", edit.buffer, sizeof(edit.buffer),
+                              ImVec2(field.x + ImGui::GetStyle().ScrollbarSize,
+                                     field.y + size),
+                              ImGuiInputTextFlags_WordWrap);
+    ImGui::PopID();
+    box.text = edit.buffer;
+    ImGui::PopFont();
+    ImGui::End();
+    ImGui::PopStyleColor(2);
+    ImGui::PopStyleVar(3);
+}
+
+// With the text tool, a click on a box edits it and a click anywhere
+// else starts a new one there
+static void HandleTextClick(EditorUi& ui, Canvas& canvas,
+                            const std::string& noteId, InputPoint at,
+                            ImVec2 mouse,
+                            const std::function<ImVec2(float, float)>& project,
+                            float k) {
+    constexpr float kWidth = 280.0f; // on screen, when it's made
+    constexpr float kSize = 18.0f;
+    int page = canvas.curPageIndex();
+    std::vector<TextBox>& boxes = canvas.TextBoxes(page);
+    for (int i = static_cast<int>(boxes.size()) - 1; i >= 0; i--) {
+        ImVec2 pos = project(boxes[i].x, boxes[i].y);
+        ImVec2 size = TextBoxSize(boxes[i], k);
+        if (mouse.x >= pos.x - 4 && mouse.x <= pos.x + size.x + 4 &&
+            mouse.y >= pos.y - 4 && mouse.y <= pos.y + size.y + 4) {
+            StartEditingText(ui, noteId, page, i, boxes[i].text);
+            return;
+        }
+    }
+    StopEditingText(ui);
+    // The text's first line is centered on the click
+    boxes.push_back({at.x, at.y - kSize / 2 / k, kWidth / k, kSize / k, ""});
+    StartEditingText(ui, noteId, page, static_cast<int>(boxes.size()) - 1,
+                     "");
+}
+
 static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
                        InputManager& input) {
     ImVec2 min = ImGui::GetCursorScreenPos();
@@ -708,7 +849,7 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
         // The select tool moves images and placing waits for a click
         // instead of drawing, but the end of a stroke still gets through
         // so none is left open
-        if ((!ui.selectTool && !ui.placingShape) ||
+        if ((!ui.selectTool && !ui.placingShape && !TextToolOn(ui)) ||
             event.phase == BrushPhase::Up) {
             HandleBrush(ui, canvas, event.phase, point, dSize);
         }
@@ -753,6 +894,24 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
         }
     }
 
+    // The box being typed in is let go when the tool, page or note changes
+    float zoom = dSize.x / static_cast<float>(ui.camera.GetSize().x);
+    TextEdit& edit = ui.textEdit;
+    if (edit.index >= 0 && (!TextToolOn(ui) || edit.noteId != noteId ||
+                            edit.page != canvas.curPageIndex())) {
+        StopEditingText(ui);
+    }
+    if (TextToolOn(ui)) {
+        if (ImGui::IsItemActivated()) {
+            InputPoint at = {static_cast<float>(mouseWorld.x),
+                             static_cast<float>(mouseWorld.y)};
+            HandleTextClick(ui, canvas, noteId, at, mouse, toScreen, zoom);
+        }
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_TextInput);
+        }
+    }
+
     // Overlays are left out of a PNG capture. Select works on images, so
     // it shows the normal cursor rather than a tool's
     bool capturing = ui.exporter.IsCapturing();
@@ -760,7 +919,7 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
     // The tool's cursor goes where the next ink would: the last touch in
     // absolute mode, otherwise the mouse while it's over the canvas
     std::optional<ImVec2> at;
-    if (!ui.selectTool && !ui.placingShape && !capturing) {
+    if (!ui.selectTool && !ui.placingShape && !TextToolOn(ui) && !capturing) {
         if (ui.trackpad && ui.lastTouch) {
             at = ImVec2(min.x + ui.lastTouch->x, min.y + ui.lastTouch->y);
         } else if (!ui.trackpad && overCanvas) {
@@ -785,6 +944,9 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
             min, max, IM_COL32(kCueColor.r, kCueColor.g, kCueColor.b, 16));
     }
     DrawStrokes(draw, min, ui, dSize, canvas);
+    DrawTextBoxes(draw, toScreen, zoom,
+                  canvas.TextBoxes(canvas.curPageIndex()), edit.index,
+                  TextToolOn(ui) && !capturing);
     if (!capturing) {
         DrawStrokes(draw, min, ui, dSize, ui.cueCanvas);
     }
@@ -821,6 +983,10 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
 }
     if (at) {
         DrawToolCursor(ui, *at, min, max);
+    }
+    if (edit.index >= 0 && !capturing) {
+        TextBox& box = canvas.TextBoxes(edit.page)[edit.index];
+        DrawTextEditor(ui, box, toScreen(box.x, box.y), zoom);
     }
 }
 

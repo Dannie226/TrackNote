@@ -22,6 +22,7 @@ add_executable(TrackNote
     src/ui/Widgets.cpp
     src/ui/Sidebar.cpp
     src/ui/MarketplaceScreen.cpp
+    src/ui/SettingsScreen.cpp
     src/ui/EditorScreen.cpp
     src/ui/UndoHistory.cpp
     src/ui/ExportMenu.cpp
@@ -124,6 +125,7 @@ target_link_libraries(TrackNote PRIVATE
         glad
         tracknote_library
         tracknote_tools
+        tracknote_account
 )
 
 # Fonts are read from the source tree, so the app runs from any folder
@@ -269,6 +271,13 @@ target_include_directories(tracknote_markdown PUBLIC src)
 add_executable(MarkdownTests tests/MarkdownTests.cpp)
 target_link_libraries(MarkdownTests PRIVATE tracknote_markdown)
 add_test(NAME MarkdownTests COMMAND MarkdownTests)
+
+# Account checks done before anything goes to the server
+add_library(tracknote_account STATIC
+    src/account/Account.cpp
+)
+
+target_include_directories(tracknote_account PUBLIC src)
 
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         target_sources(TrackNote PRIVATE

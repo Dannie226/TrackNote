@@ -146,6 +146,9 @@ void App::Frame() {
     case Screen::Marketplace:
         DrawMarketplaceScreen(*this);
         break;
+    case Screen::Settings:
+        DrawSettingsScreen(*this);
+        break;
     }
 
     ImGui::End();

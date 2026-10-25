@@ -16,7 +16,7 @@
 #include <optional>
 #include <string>
 
-enum class Screen : uint8_t { Library, Editor, Marketplace };
+enum class Screen : uint8_t { Library, Editor, Marketplace, Settings };
 
 struct LibraryUi {
     LibraryQuery query;
@@ -90,6 +90,23 @@ struct MarketplaceUi {
     std::map<std::string, bool> installed; // by plugin id
 };
 
+// Account settings. Changes are checked here, then sent once the app
+// signs in to the server
+struct AccountUi {
+    bool loaded = false; // the fields were filled from the account
+    char name[64] = "";
+    char email[128] = "";
+    std::string profileStatus;
+    bool profileError = false;
+    char currentPassword[64] = "";
+    char newPassword[64] = "";
+    char confirmPassword[64] = "";
+    std::string passwordStatus;
+    bool passwordError = false;
+    char deleteConfirm[128] = ""; // the email, typed again
+    std::string deleteStatus;
+};
+
 /*
  * State shared by every screen. Each screen is drawn by its own
  * function so screens stay independent of each other
@@ -109,6 +126,7 @@ struct App {
     LibraryUi libraryUi;
     EditorUi editorUi;
     MarketplaceUi marketplaceUi;
+    AccountUi accountUi;
 
     // Mouse and trackpad strokes, from every backend main adds
     InputManager input;
@@ -154,3 +172,4 @@ void DrawLibraryScreen(App& app);
 void DrawEditorScreen(App& app);
 void DrawMarketplaceScreen(App& app);
 void DrawSidebar(App& app, float width);
+void DrawSettingsScreen(App& app);

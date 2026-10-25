@@ -259,6 +259,17 @@ target_link_libraries(tracknote_library PUBLIC tracknote_tools)
 # target_link_libraries(DiskNoteSourceTests PRIVATE tracknote_library)
 # add_test(NAME DiskNoteSourceTests COMMAND DiskNoteSourceTests)
 
+# Markdown for text boxes. No UI code
+add_library(tracknote_markdown STATIC
+    src/markdown/Markdown.cpp
+)
+
+target_include_directories(tracknote_markdown PUBLIC src)
+
+add_executable(MarkdownTests tests/MarkdownTests.cpp)
+target_link_libraries(MarkdownTests PRIVATE tracknote_markdown)
+add_test(NAME MarkdownTests COMMAND MarkdownTests)
+
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         target_sources(TrackNote PRIVATE
                 src/LinuxDrawing/LinuxDrawingBackend.hpp

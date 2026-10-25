@@ -694,7 +694,7 @@ static ImVec2 TextBoxSize(const TextBox& box, float k) {
 static void DrawTextBoxes(ImDrawList* draw,
                           const std::function<ImVec2(float, float)>& project,
                           float k, const std::vector<TextBox>& boxes,
-                          int editing, bool outlines) {
+                          int editing, int selected, bool outlines) {
     for (int i = 0; i < static_cast<int>(boxes.size()); i++) {
         if (i == editing) {
             continue;
@@ -704,11 +704,15 @@ static void DrawTextBoxes(ImDrawList* draw,
         ImVec2 pos = project(box.x, box.y);
         draw->AddText(ImGui::GetFont(), box.size * k, pos, Palette::Text,
                       box.text.c_str(), nullptr, box.width * k);
-        if (outlines) {
+        if (outlines || i == selected) {
+            // Selected like an image is, in blue
             ImVec2 size = TextBoxSize(box, k);
+            bool picked = i == selected;
             draw->AddRect(ImVec2(pos.x - 4, pos.y - 4),
                           ImVec2(pos.x + size.x + 4, pos.y + size.y + 4),
-                          Palette::ChipBorder, 4);
+                          picked ? IM_COL32(80, 100, 230, 255)
+                                 : Palette::ChipBorder,
+                          4, 0, picked ? 2.0f : 1.0f);
         }
     }
 }
@@ -756,6 +760,21 @@ static void DrawTextEditor(EditorUi& ui, TextBox& box, ImVec2 pos, float k) {
     ImGui::PopStyleVar(3);
 }
 
+// The topmost text box under a point on screen, or -1
+static int TextBoxAt(const std::vector<TextBox>& boxes, ImVec2 mouse,
+                     const std::function<ImVec2(float, float)>& project,
+                     float k) {
+    for (int i = static_cast<int>(boxes.size()) - 1; i >= 0; i--) {
+        ImVec2 pos = project(boxes[i].x, boxes[i].y);
+        ImVec2 size = TextBoxSize(boxes[i], k);
+        if (mouse.x >= pos.x - 4 && mouse.x <= pos.x + size.x + 4 &&
+            mouse.y >= pos.y - 4 && mouse.y <= pos.y + size.y + 4) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 // With the text tool, a click on a box edits it and a click anywhere
 // else starts a new one there
 static void HandleTextClick(EditorUi& ui, Canvas& canvas,
@@ -767,14 +786,10 @@ static void HandleTextClick(EditorUi& ui, Canvas& canvas,
     constexpr float kSize = 18.0f;
     int page = canvas.curPageIndex();
     std::vector<TextBox>& boxes = canvas.TextBoxes(page);
-    for (int i = static_cast<int>(boxes.size()) - 1; i >= 0; i--) {
-        ImVec2 pos = project(boxes[i].x, boxes[i].y);
-        ImVec2 size = TextBoxSize(boxes[i], k);
-        if (mouse.x >= pos.x - 4 && mouse.x <= pos.x + size.x + 4 &&
-            mouse.y >= pos.y - 4 && mouse.y <= pos.y + size.y + 4) {
-            StartEditingText(ui, noteId, page, i, boxes[i].text);
-            return;
-        }
+    int hit = TextBoxAt(boxes, mouse, project, k);
+    if (hit >= 0) {
+        StartEditingText(ui, noteId, page, hit, boxes[hit].text);
+        return;
     }
     StopEditingText(ui);
     // The text's first line is centered on the click
@@ -872,34 +887,56 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
         }
     }
 
+    // The box being typed in is let go when the tool, page or note
+    // changes, and the one picked with Select too
+    float zoom = dSize.x / static_cast<float>(ui.camera.GetSize().x);
+    TextEdit& edit = ui.textEdit;
+    bool samePage =
+        edit.noteId == noteId && edit.page == canvas.curPageIndex();
+    if (edit.index >= 0 && (!TextToolOn(ui) || !samePage)) {
+        StopEditingText(ui);
+    }
+    if (!ui.selectTool || !samePage) {
+        edit.selected = -1;
+    }
+
     if (ui.selectTool) {
-        // Click picks the image under the pointer, drag moves it
+        // Click picks the text box or image under the pointer, drag moves
+        // it. Text boxes are drawn on top, so they're hit first
         float x = static_cast<float>(mouseWorld.x);
         float y = static_cast<float>(mouseWorld.y);
+        std::vector<TextBox>& boxes = canvas.TextBoxes(canvas.curPageIndex());
         if (ImGui::IsItemActivated()) {
-            ui.importer.Select(noteId, canvas.curPageIndex(), x, y);
+            edit.noteId = noteId;
+            edit.page = canvas.curPageIndex();
+            edit.selected = TextBoxAt(boxes, mouse, toScreen, zoom);
+            if (edit.selected >= 0) {
+                ui.importer.ClearSelection(noteId);
+            } else {
+                ui.importer.Select(noteId, canvas.curPageIndex(), x, y);
+            }
         } else if (ImGui::IsItemActive()) {
             // The drag in the note, which isn't the pointer's if the view
             // is zoomed or turned
             ImVec2 delta = ImGui::GetIO().MouseDelta;
             Vector2 before = toWorld(mouse.x - min.x - delta.x,
                                      mouse.y - min.y - delta.y);
-            ui.importer.MoveSelected(noteId, canvas.curPageIndex(),
-                                     mouseWorld.x - before.x,
-                                     mouseWorld.y - before.y);
+            double dx = mouseWorld.x - before.x;
+            double dy = mouseWorld.y - before.y;
+            if (edit.selected >= 0) {
+                boxes[edit.selected].x += static_cast<float>(dx);
+                boxes[edit.selected].y += static_cast<float>(dy);
+            } else {
+                ui.importer.MoveSelected(noteId, canvas.curPageIndex(), dx,
+                                         dy);
+            }
             ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
         } else if (ImGui::IsItemHovered() &&
-                   ui.importer.HitTest(noteId, canvas.curPageIndex(), x, y) >= 0) {
+                   (TextBoxAt(boxes, mouse, toScreen, zoom) >= 0 ||
+                    ui.importer.HitTest(noteId, canvas.curPageIndex(), x, y) >=
+                        0)) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         }
-    }
-
-    // The box being typed in is let go when the tool, page or note changes
-    float zoom = dSize.x / static_cast<float>(ui.camera.GetSize().x);
-    TextEdit& edit = ui.textEdit;
-    if (edit.index >= 0 && (!TextToolOn(ui) || edit.noteId != noteId ||
-                            edit.page != canvas.curPageIndex())) {
-        StopEditingText(ui);
     }
     if (TextToolOn(ui)) {
         if (ImGui::IsItemActivated()) {
@@ -912,8 +949,8 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
         }
     }
 
-    // Overlays are left out of a PNG capture. Select works on images, so
-    // it shows the normal cursor rather than a tool's
+    // Overlays are left out of a PNG capture. Select works on images and
+    // text boxes, so it shows the normal cursor rather than a tool's
     bool capturing = ui.exporter.IsCapturing();
 
     // The tool's cursor goes where the next ink would: the last touch in
@@ -946,7 +983,7 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
     DrawStrokes(draw, min, ui, dSize, canvas);
     DrawTextBoxes(draw, toScreen, zoom,
                   canvas.TextBoxes(canvas.curPageIndex()), edit.index,
-                  TextToolOn(ui) && !capturing);
+                  capturing ? -1 : edit.selected, TextToolOn(ui) && !capturing);
     if (!capturing) {
         DrawStrokes(draw, min, ui, dSize, ui.cueCanvas);
     }
@@ -1668,7 +1705,7 @@ void DrawEditorScreen(App& app) {
 
     // TODO: load and render strokes through StrokeDrawer and save them
     // in the note file
-    // Delete removes the selected image
+    // Delete removes the selected image or text box
     if (ui.tool == Tool::Lasso && !ui.shapeTool && !ui.selectTool &&
     !ImGui::GetIO().WantTextInput) {
         if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_C)) canvas.copySelection();
@@ -1680,7 +1717,14 @@ void DrawEditorScreen(App& app) {
     if (ui.selectTool && !ImGui::GetIO().WantTextInput &&
         (ImGui::IsKeyPressed(ImGuiKey_Delete) ||
          ImGui::IsKeyPressed(ImGuiKey_Backspace))) {
-        ui.importer.RemoveSelected(note->id, canvas.curPageIndex());
+        int& box = ui.textEdit.selected;
+        if (box >= 0) {
+            std::vector<TextBox>& boxes = canvas.TextBoxes(ui.textEdit.page);
+            boxes.erase(boxes.begin() + box);
+            box = -1;
+        } else {
+            ui.importer.RemoveSelected(note->id, canvas.curPageIndex());
+        }
     }
     DrawCanvas(ui, canvas, note->id, app.input);
     if (!ui.exporter.IsCapturing()) {

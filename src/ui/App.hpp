@@ -28,6 +28,7 @@ struct LoginUi {
     // provider icons loaded on the first frame. 0 if a
     // logo couldn't be loaded.
     uint32_t providerIcons[static_cast<int>(OAuthProvider::Count)] = {};
+    uint32_t logo = 0; // the TrackNote wordmark, 0 if it couldn't be loaded
     bool iconsLoaded = false;
 };
 

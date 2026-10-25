@@ -13,7 +13,8 @@ uint32_t UploadTexture(const FileImporter::Bitmap& bitmap, uint32_t old = 0);
 void DeleteTexture(uint32_t texture);
 
 /*
- * Draws an SVG file into a size x size texture. Returns 0 if the file
+ * Draws an SVG file into a width x height texture. Returns 0 if the file
  * can't be read or parsed
  */
-uint32_t LoadSvgTexture(const std::filesystem::path& path, int size);
+uint32_t LoadSvgTexture(const std::filesystem::path& path, int width,
+                        int height);

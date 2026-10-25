@@ -25,8 +25,9 @@ uint32_t UploadTexture(const FileImporter::Bitmap& bitmap, uint32_t old) {
     return texture;
 }
 
-uint32_t LoadSvgTexture(const std::filesystem::path& path, int size) {
-    return UploadTexture(FileImporter::rasterizeSvgFile(path, size));
+uint32_t LoadSvgTexture(const std::filesystem::path& path, int width,
+                        int height) {
+    return UploadTexture(FileImporter::rasterizeSvgFile(path, width, height));
 }
 
 void DeleteTexture(uint32_t texture) {

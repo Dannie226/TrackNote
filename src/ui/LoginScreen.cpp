@@ -9,14 +9,18 @@
 #include <cstdint>
 #include <filesystem>
 
-// A card in the middle of the window with the two fields, the login
-// button, and a button per account provider. The logo goes above the
-// fields later
+// A card in the middle of the window with the logo, the two fields, the
+// login button, and a button per account provider
 
 static constexpr float kCardWidth = 360.0f;
 static constexpr float kCardPad = 32.0f;
 static constexpr float kRowHeight = 40.0f;
 static constexpr float kProviderIcon = 18.0f;
+static constexpr float kLogoWidth = 176.0f;
+// Height over width of tracknote-logo.svg's viewBox (1000 x 192)
+static constexpr float kLogoAspect = 192.0f / 1000.0f;
+static constexpr float kLogoHeight = kLogoWidth * kLogoAspect;
+static constexpr const char* kSubtitle = "Sign in to your workspace";
 
 struct ProviderButtonInfo {
     OAuthProvider provider;
@@ -38,24 +42,65 @@ static_assert(sizeof(kProviders) / sizeof(kProviders[0]) ==
                   static_cast<size_t>(OAuthProvider::Count),
               "every provider needs a button");
 
-static std::filesystem::path LogoDir() {
+static std::filesystem::path AssetDir() {
 #ifdef __APPLE__
     // CMake copies assets into the app bundle, so it runs once installed
-    return MacBundle::ResourcesDir() / "assets" / "oauth";
+    return MacBundle::ResourcesDir() / "assets";
 #else
-    return std::filesystem::path(TRACKNOTE_ASSETS) / "oauth";
+    return std::filesystem::path(TRACKNOTE_ASSETS);
 #endif
 }
 
-// Needs the GL context, so it runs on the first frame, not at startup
+// Needs the GL context, so it runs on the first frame, not at startup.
+// Everything is drawn at twice its size, so it stays sharp on high-DPI
+// screens
 static void LoadProviderIcons(LoginUi& login) {
-    // Twice the drawn size, so the logos stay sharp on high-DPI screens
     int size = static_cast<int>(kProviderIcon * 2);
     for (const ProviderButtonInfo& info : kProviders) {
         login.providerIcons[static_cast<int>(info.provider)] =
-            LoadSvgTexture(LogoDir() / info.logo, size);
+            LoadSvgTexture(AssetDir() / "oauth" / info.logo, size, size);
     }
+    login.logo = LoadSvgTexture(AssetDir() / "tracknote-logo.svg",
+                                static_cast<int>(kLogoWidth * 2),
+                                static_cast<int>(kLogoHeight * 2));
     login.iconsLoaded = true;
+}
+
+static constexpr float kSubtitleGap = 10.0f; // logo to subtitle
+static constexpr float kHeaderGap = 24.0f;   // subtitle to the first field
+
+static float LogoHeight(const LoginUi& login, const Fonts& fonts) {
+    return login.logo != 0 ? kLogoHeight
+                           : ui::Measure(fonts.heading, "TrackNote").y;
+}
+
+// From the top of the logo to the first field
+static float HeaderHeight(const LoginUi& login, const Fonts& fonts) {
+    return LogoHeight(login, fonts) + kSubtitleGap +
+           ui::Measure(fonts.body, kSubtitle).y + kHeaderGap;
+}
+
+// The logo with a muted line under it, centred over the fields. Without
+// the logo file it falls back to the name in the heading font, like the
+// sidebar
+static void Header(const LoginUi& login, const Fonts& fonts, ImVec2 pos,
+                   float width) {
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    if (login.logo != 0) {
+        float x = pos.x + (width - kLogoWidth) / 2;
+        draw->AddImage(static_cast<ImTextureID>(static_cast<intptr_t>(login.logo)),
+                       ImVec2(x, pos.y),
+                       ImVec2(x + kLogoWidth, pos.y + kLogoHeight));
+    } else {
+        ImVec2 name = ui::Measure(fonts.heading, "TrackNote");
+        ui::DrawText(draw, fonts.heading,
+                     ImVec2(pos.x + (width - name.x) / 2, pos.y),
+                     Palette::Text, "TrackNote");
+    }
+    float y = pos.y + LogoHeight(login, fonts) + kSubtitleGap;
+    ImVec2 subtitle = ui::Measure(fonts.body, kSubtitle);
+    ui::DrawText(draw, fonts.body, ImVec2(pos.x + (width - subtitle.x) / 2, y),
+                 Palette::TextMuted, kSubtitle);
 }
 
 // Field with the theme's frame, made as tall as the button
@@ -152,16 +197,21 @@ void DrawLoginScreen(App& app) {
         content += ImGui::GetFontSize();
     }
     content += (items - 1) * spacing;
-    float height = content + 2 * kCardPad;
+    float header = HeaderHeight(login, app.fonts);
+    float height = header + content + 2 * kCardPad;
 
     ImVec2 card(window.x + (size.x - kCardWidth) / 2,
                 window.y + (size.y - height) / 2);
     ImVec2 cardEnd(card.x + kCardWidth, card.y + height);
+    // Soft drop shadow
+    draw->AddRectFilled(ImVec2(card.x, card.y + 2),
+                        ImVec2(cardEnd.x, cardEnd.y + 2), Palette::Shadow, 14);
     draw->AddRectFilled(card, cardEnd, Palette::CardBg, 14);
     draw->AddRect(card, cardEnd, Palette::CardBorder, 14);
 
     float left = card.x + kCardPad;
-    ImGui::SetCursorScreenPos(ImVec2(left, card.y + kCardPad));
+    Header(login, app.fonts, ImVec2(left, card.y + kCardPad), inner);
+    ImGui::SetCursorScreenPos(ImVec2(left, card.y + kCardPad + header));
     ImGui::BeginGroup();
     Field("##login-username", "Username", login.username,
           sizeof(login.username), inner, ImGuiInputTextFlags_None);

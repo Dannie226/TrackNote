@@ -23,6 +23,7 @@ add_executable(TrackNote
     src/ui/Sidebar.cpp
     src/ui/MarketplaceScreen.cpp
     src/ui/SettingsScreen.cpp
+    src/ui/ShareDialog.cpp
     src/ui/EditorScreen.cpp
     src/ui/UndoHistory.cpp
     src/ui/ExportMenu.cpp
@@ -275,6 +276,7 @@ add_test(NAME MarkdownTests COMMAND MarkdownTests)
 # Account checks done before anything goes to the server
 add_library(tracknote_account STATIC
     src/account/Account.cpp
+    src/account/Sharing.cpp
 )
 
 target_include_directories(tracknote_account PUBLIC src)

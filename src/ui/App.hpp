@@ -7,6 +7,7 @@
 #include "input/InputManager.h"
 #include "library/Library.hpp"
 #include "tools/ColorOptions.hpp"
+#include "ui/ShareDialog.hpp"
 #include "ui/Shortcuts.hpp"
 #include "ui/Theme.hpp"
 
@@ -47,6 +48,7 @@ struct EditorUi {
     bool showShortcuts = false;
     float headerWidth = 0.0f; // right-aligned header buttons, last frame
     bool showHistory = false; // the undo tree window
+    ShareUi sharing;
     char newTag[64] = "";
     bool renaming = false; // the title is a text field
     char titleEdit[128] = "";

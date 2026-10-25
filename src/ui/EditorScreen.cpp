@@ -1474,6 +1474,8 @@ void DrawEditorScreen(App& app) {
     ImGui::SetCursorPosX(
         std::max(ImGui::GetCursorPosX(), right - ui.headerWidth));
     ImGui::BeginGroup();
+    DrawShareButton(app, *note);
+    ImGui::SameLine();
     DrawSaveButton(app, canvas);
     ImGui::SameLine();
     DrawImportMenu(ui.importer, note->id, ui.canvasRect, pageTarget,

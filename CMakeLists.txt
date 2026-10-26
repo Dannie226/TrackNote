@@ -79,6 +79,9 @@ target_include_directories(TrackNote PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/libraries/stb_image
 )
 
+find_package(CURL REQUIRED)
+
+target_link_libraries(TrackNote PRIVATE CURL::libcurl)
 
 # PDF import renders with PDFium (BSD-3-Clause / Apache-2.0). Download a build
 # from https://github.com/bblanchon/pdfium-binaries/releases (MIT packaging)

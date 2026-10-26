@@ -8,6 +8,14 @@
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
+#include <curl/curl.h>
+#include <regex>
+#include <sstream>
+
+void Wipe(std::string &s) {
+    if (!s.empty()) Wipe(s.data(), s.size());
+    s.clear();
+}
 
 App::App(const std::string& notesFolder)
     : fonts(LoadTheme()), now(std::time(nullptr)) {
@@ -45,6 +53,38 @@ void App::UseSampleNotes() {
     libraryUi.notesFolder[0] = '\0';
 }
 
+
+// TODO: Actually make this link to something
+bool App::Register() {
+
+    if (loginUi.username[0] == '\0' || loginUi.password[0] == '\0') {
+        loginUi.error = "Enter a username and password";
+        return false;
+    }
+
+    // Client side field check
+    std::regex pattern(R"(^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$)");
+    int password_length = std::strlen(loginUi.password);
+    if (!std::regex_match(loginUi.username, pattern)) {
+        loginUi.error = "Invalid Email";
+        if (password_length < 15 || password_length > 64) {
+            loginUi.error += ". Invalid password length (15 to 64 characters)";
+        }
+        return false;
+    }
+    if (password_length < 15 || password_length > 64) {
+        loginUi.error = "Invalid password length (15 to 64 characters)";
+        return false;
+    }
+    int complexity = 4; // TODO: Password complexity given by zxcvbn
+    if (complexity < 1) {
+        loginUi.error = "Password is too simple, complexity " + std::to_string(complexity) + " < 1";
+        return false;
+    }
+
+    // TODO: Move network code from LogIn here
+}
+
 // no login management yet so any two non-empty inputs gets "logged in"
 // TODO: needs actual logic for logging in and authenticating
 bool App::LogIn() {
@@ -52,11 +92,55 @@ bool App::LogIn() {
         loginUi.error = "Enter a username and password";
         return false;
     }
+
+    // TODO: Make the curl init happen once on app start, this inits every login
+    /* https://curl.se/libcurl/c/http-post.html */
+    CurlPtr curl(curl_easy_init());
+    CURLcode result = curl_global_init(CURL_GLOBAL_ALL);
+    if (!curl) {
+        loginUi.error = "Could not connect to the internet";
+        return false;
+    }
+
+    if (curl) {
+        std::ostringstream oss;
+        oss << "username=" << loginUi.username << "&password=" << loginUi.password;
+        std::string body = oss.str();
+        Wipe(loginUi.password, sizeof(loginUi.password));
+
+        const std::string url = ""; // Must be https
+        std::string response;
+
+        curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+        curl_easy_setopt(curl.get(), CURLOPT_POST, 1L);
+        curl_easy_setopt(curl.get(), CURLOPT_COPYPOSTFIELDS, body.c_str());
+
+        // Keep TLS
+        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
+
+        curl_easy_setopt(curl.get(), CURLOPT_PROTOCOLS_STR, "https");
+        curl_easy_setopt(curl.get(), CURLOPT_FOLLOWLOCATION, 0L);
+        curl_easy_setopt(curl.get(), CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(curl.get(), CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT, 15L);
+        curl_easy_setopt(curl.get(), CURLOPT_CONNECTTIMEOUT, 7L);
+        curl_easy_setopt(curl.get(), CURLOPT_NOSIGNAL, 1L);
+
+        CURLcode rc = curl_easy_perform(curl.get());
+
+        Wipe(body, sizeof(body));
+
+        /* TODO: If a user sends arbitrary input then there will be unexpected behaviour that must be handled in the server */
+    }
+
+    
+
     // The password isnt needed after this, so it doesn't stay in memory
     std::fill(std::begin(loginUi.password), std::end(loginUi.password), '\0');
     loginUi.error.clear();
     screen = Screen::Library;
-    return true;
+    return false;
 }
 
 // TODO: OAuth login method

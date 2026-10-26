@@ -158,6 +158,11 @@ struct App {
      */
     bool UseNotesFolder(const std::string& path);
     void UseSampleNotes();
+    
+    /*
+     * Unused
+     */
+    bool Register();
 
     /*
      * Currently goes to library if both fields are filled. Returns false,

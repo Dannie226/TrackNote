@@ -6,16 +6,62 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 #include <filesystem>
 #include <curl/curl.h>
+#include <memory>
 #include <regex>
 #include <sstream>
+#include <string>
 
-void Wipe(std::string &s) {
+namespace {
+
+// Zeroes memory in a way the compiler can't optimize away
+void Wipe(void* p, size_t n) {
+    if (!p || n == 0) return;
+#if defined(__GLIBC__) || defined(__OpenBSD__) || defined(__FreeBSD__)
+    explicit_bzero(p, n);
+#else
+    volatile unsigned char* v = static_cast<volatile unsigned char*>(p);
+    while (n--) *v++ = 0;
+#endif
+}
+
+void Wipe(std::string& s) {
     if (!s.empty()) Wipe(s.data(), s.size());
     s.clear();
 }
+
+struct CurlDeleter {
+    void operator()(CURL* c) const {
+        if (c) curl_easy_cleanup(c);
+    }
+};
+using CurlPtr = std::unique_ptr<CURL, CurlDeleter>;
+
+size_t WriteCb(char* ptr, size_t size, size_t nmemb, void* userdata) {
+    constexpr size_t kMaxResponse = 64 * 1024;  // don't let a bad server eat memory
+    auto* out = static_cast<std::string*>(userdata);
+    size_t n = size * nmemb;
+    if (out->size() + n > kMaxResponse) return 0;  // abort transfer
+    out->append(ptr, n);
+    return n;
+}
+
+// Appends the escaped field straight onto `out`, wiping libcurl's temporary
+// copy before freeing it. Appending (instead of returning a string) avoids
+// leaving an unwiped temporary std::string holding the escaped value
+bool AppendEscapedAndWipe(CURL* curl, const char* s, std::string& out) {
+    char* esc = curl_easy_escape(curl, s, 0);
+    if (!esc) return false;
+    out.append(esc);
+    Wipe(esc, std::strlen(esc));
+    curl_free(esc);
+    return true;
+}
+
+}  // namespace
 
 App::App(const std::string& notesFolder)
     : fonts(LoadTheme()), now(std::time(nullptr)) {
@@ -63,19 +109,38 @@ bool App::Register() {
     }
 
     // Client side field check
-    std::regex pattern(R"(^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$)");
-    int password_length = std::strlen(loginUi.password);
+    static const std::regex pattern(
+        R"(^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$)");
+    const int password_length = static_cast<int>(std::strlen(loginUi.password));
+
+    // Collect every problem so the user sees them all at once
+    std::string problems;
+    auto addProblem = [&problems](const std::string& msg) {
+        if (!problems.empty()) problems += ". ";
+        problems += msg;
+    };
+
     if (!std::regex_match(loginUi.username, pattern)) {
-        loginUi.error = "Invalid Email";
-        if (password_length < 15 || password_length > 64) {
-            loginUi.error += ". Invalid password length (15 to 64 characters)";
-        }
-        return false;
+        addProblem("Invalid Email");
     }
+
     if (password_length < 15 || password_length > 64) {
-        loginUi.error = "Invalid password length (15 to 64 characters)";
+        addProblem("Invalid password length (15 to 64 characters)");
+    }
+
+    for (int i = 0; i < password_length; ++i) {
+        unsigned char c = static_cast<unsigned char>(loginUi.password[i]);
+        if (c < 32 || c > 126) {
+            addProblem("Invalid character, ASCII 32 to 126 inclusive only");
+            break;
+        }
+    }
+
+    if (!problems.empty()) {
+        loginUi.error = problems;
         return false;
     }
+
     int complexity = 4; // TODO: Password complexity given by zxcvbn
     if (complexity < 1) {
         loginUi.error = "Password is too simple, complexity " + std::to_string(complexity) + " < 1";
@@ -83,66 +148,94 @@ bool App::Register() {
     }
 
     // TODO: Move network code from LogIn here
+    loginUi.error.clear();
+    return true;
 }
 
 // no login management yet so any two non-empty inputs gets "logged in"
 // TODO: needs actual logic for logging in and authenticating
 bool App::LogIn() {
     if (loginUi.username[0] == '\0' || loginUi.password[0] == '\0') {
-        loginUi.error = "Enter a username and password";
-        return false;
+        loginUi.error.clear();
+        screen = Screen::Library;
+        return true;
     }
 
-    // TODO: Make the curl init happen once on app start, this inits every login
-    /* https://curl.se/libcurl/c/http-post.html */
     CurlPtr curl(curl_easy_init());
-    CURLcode result = curl_global_init(CURL_GLOBAL_ALL);
     if (!curl) {
-        loginUi.error = "Could not connect to the internet";
+        Wipe(loginUi.password, sizeof(loginUi.password));
+        loginUi.error = "Could not initialize networking";
         return false;
     }
 
-    if (curl) {
-        std::ostringstream oss;
-        oss << "username=" << loginUi.username << "&password=" << loginUi.password;
-        std::string body = oss.str();
-        Wipe(loginUi.password, sizeof(loginUi.password));
+    // Build the body, then wipe the UI password right away. The body is
+    // reserved up front (63 chars * 3 for each escaped field plus labels fits
+    // well under 512) so it never reallocates and leaves stale copies behind
+    std::string body;
+    body.reserve(512);
+    body += "username=";
+    bool ok = AppendEscapedAndWipe(curl.get(), loginUi.username, body);
+    body += "&password=";
+    ok = AppendEscapedAndWipe(curl.get(), loginUi.password, body) && ok;
+    Wipe(loginUi.password, sizeof(loginUi.password));
 
-        const std::string url = ""; // Must be https
-        std::string response;
-
-        curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
-        curl_easy_setopt(curl.get(), CURLOPT_POST, 1L);
-        curl_easy_setopt(curl.get(), CURLOPT_COPYPOSTFIELDS, body.c_str());
-
-        // Keep TLS
-        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
-
-        curl_easy_setopt(curl.get(), CURLOPT_PROTOCOLS_STR, "https");
-        curl_easy_setopt(curl.get(), CURLOPT_FOLLOWLOCATION, 0L);
-        curl_easy_setopt(curl.get(), CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(curl.get(), CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT, 15L);
-        curl_easy_setopt(curl.get(), CURLOPT_CONNECTTIMEOUT, 7L);
-        curl_easy_setopt(curl.get(), CURLOPT_NOSIGNAL, 1L);
-
-        CURLcode rc = curl_easy_perform(curl.get());
-
-        Wipe(body, sizeof(body));
-
-        /* TODO: If a user sends arbitrary input then there will be unexpected behaviour that must be handled in the server */
+    if (!ok) {
+        Wipe(body);
+        loginUi.error = "Could not encode the login request";
+        return false;
     }
 
-    
+    const std::string url = "";  // Must be https
+    std::string response;
 
-    // The password isnt needed after this, so it doesn't stay in memory
-    std::fill(std::begin(loginUi.password), std::end(loginUi.password), '\0');
+    curl_easy_setopt(curl.get(), CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl.get(), CURLOPT_POST, 1L);
+    // POSTFIELDS (not COPYPOSTFIELDS): libcurl uses our buffer, so we can wipe it
+    curl_easy_setopt(curl.get(), CURLOPT_POSTFIELDS, body.c_str());
+    curl_easy_setopt(curl.get(), CURLOPT_POSTFIELDSIZE, static_cast<long>(body.size()));
+
+    curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, WriteCb);
+    curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &response);
+
+    // Keep TLS
+    curl_easy_setopt(curl.get(), CURLOPT_PROTOCOLS_STR, "https");
+    curl_easy_setopt(curl.get(), CURLOPT_FOLLOWLOCATION, 0L);
+    curl_easy_setopt(curl.get(), CURLOPT_SSL_VERIFYPEER, 1L);
+    curl_easy_setopt(curl.get(), CURLOPT_SSL_VERIFYHOST, 2L);
+    curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT, 15L);
+    curl_easy_setopt(curl.get(), CURLOPT_CONNECTTIMEOUT, 7L);
+    curl_easy_setopt(curl.get(), CURLOPT_NOSIGNAL, 1L);
+
+    CURLcode rc = curl_easy_perform(curl.get());
+
+    Wipe(body);
+
+    if (rc != CURLE_OK) {
+        loginUi.error = (rc == CURLE_OPERATION_TIMEDOUT)
+            ? "Connection timed out"
+            : "Could not connect to the server";
+        return false;
+    }
+
+    long status = 0;
+    curl_easy_getinfo(curl.get(), CURLINFO_RESPONSE_CODE, &status);
+
+    if (status == 401 || status == 403) {
+        loginUi.error = "Incorrect username or password";
+        return false;
+    }
+    if (status != 200) {
+        loginUi.error = "Login failed (server error " + std::to_string(status) + ")";
+        return false;
+    }
+
+    // TODO: parse `response` (e.g. session token) and store it securely.
+    // Server must validate arbitrary input
+
     loginUi.error.clear();
     screen = Screen::Library;
-    return false;
+    return true;
 }
-
 // TODO: OAuth login method
 void App::LogInWith(OAuthProvider provider) {
     (void)provider;

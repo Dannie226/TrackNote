@@ -21,3 +21,5 @@ imgui.ini
 
 # Secrets
 /.secrets
+/server/server.crt
+/server/server.key

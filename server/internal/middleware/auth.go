@@ -10,12 +10,11 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// Authenticates all routes not set in the whitelist
-// To add a route to the whitelist, you just set the value
-// at the string to true.
+// Authenticates all routes not set in the whitelist.
+// The whitelist is a list of prefixes to whitelist.
 // Must have the SQL middleware ahead of this one so that way
 // the middleware can authenticate the session id
-func AuthMiddleware(whitelist map[string]bool) Middleware {
+func AuthMiddleware(whitelist []string) Middleware {
 	logger := slog.Default().WithGroup("Authentication")
 
 	return func(h http.Handler) http.Handler {
@@ -26,9 +25,11 @@ func AuthMiddleware(whitelist map[string]bool) Middleware {
 				path = "/" + path
 			}
 
-			if whitelist[path] {
-				h.ServeHTTP(w, r)
-				return
+			for _, p := range whitelist {
+				if strings.HasPrefix(path, p) {
+					h.ServeHTTP(w, r)
+					return
+				}
 			}
 
 			idCookie, err := r.Cookie("TrackNoteSessionID")

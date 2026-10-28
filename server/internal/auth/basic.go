@@ -6,9 +6,12 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"fmt"
+	"strings"
 	"time"
 
+	"github.com/Dannie226/TrackNote/server/internal/email"
 	"github.com/Dannie226/TrackNote/server/internal/keys"
+	"github.com/Dannie226/TrackNote/server/internal/middleware"
 	"github.com/Dannie226/TrackNote/server/internal/queries"
 	"github.com/jackc/pgx/v5/pgtype"
 	"golang.org/x/crypto/argon2"
@@ -17,6 +20,7 @@ import (
 type basicAuthenticator struct {
 	s *keys.SelectingEncryptor
 	m *keys.KeyManager
+	c *email.EmailClient
 }
 
 const (
@@ -27,17 +31,18 @@ const (
 )
 
 type BasicAuthInfo struct {
-	Username string
-	Password string
+	Username string `json:"username"`
+	Password string `json:"password"`
 
-	// Not required for authentication, just creation
-	Email string
+	// Not require for authentication, just creation
+	Email string `json:"email"`
 }
 
-func NewBasicAuthenticator(s *keys.SelectingEncryptor, m *keys.KeyManager) Authenticator {
+func NewBasicAuthenticator(s *keys.SelectingEncryptor, m *keys.KeyManager, c *email.EmailClient) Authenticator {
 	a := &basicAuthenticator{
 		s: s,
 		m: m,
+		c: c
 	}
 
 	return a
@@ -55,7 +60,7 @@ func (a *basicAuthenticator) AuthenticateUser(ctx context.Context, q *queries.Qu
 	authInfo, err := q.GetBasicInfoByUsername(ctx, usernameHash)
 
 	if err != nil {
-		return 0, fmt.Errorf("Failed to get user auth info: %w", err)
+		return 0, fmt.Errorf("Faile to get user auth info: %w", err)
 	}
 
 	if authInfo.VerifyString.Valid {
@@ -150,6 +155,27 @@ func (a *basicAuthenticator) CreateUser(ctx context.Context, q *queries.Queries,
 	if err != nil {
 		return 0, fmt.Errorf("Failed to insert basic auth info into database: %w", err)
 	}
+
+	b := strings.Builder{}
+
+	fmt.Fprintf(b, `You are recieving this email because an account with TrackNote was registered using this email.
+If you did not register with us, please disregard the email.
+If you did register with us, please click the following link.
+<a href="https://tracknoteapp.com/account/create/basic/verify?verification_id=%s">https://tracknoteapp.com/account/create/basic/verify?verification_id=%s</a>`,
+	verString, verString
+);
+
+	err = a.c.SendEmail(b.String(), basicInfo.Email);
+
+	if err != nil {
+		return 0, fmt.Errorf("Failed to send verification email: %w", err)
+	}
+
+	pool := middleware.GetPool(ctx)
+
+	time.AfterFunc(30*time.Minute, func() {
+		queries.New(pool).DeleteIfExpired(context.Background(), userId)
+	})
 
 	return userId, nil
 }

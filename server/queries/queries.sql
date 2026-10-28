@@ -20,6 +20,22 @@ insert into user_basic_auth (
     verify_expiry
 ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9);
 
+-- name: GetBasicEmailVerificationInfo :one
+select user_id, verify_expiry, key_id from user_basic_auth
+inner join users on user_basic_auth.user_id=users.id
+where user_basic_auth.verify_string=$1;
+
+-- name: VerifyUserEmail :exec
+update user_basic_auth set verify_string=NULL, verify_expiry=NULL where user_id=$1;
+
+-- name: DeleteIfExpired :exec
+delete from keys using users,user_basic_auth
+where keys.id=users.key_id and users.id=user_basic_auth.user_id
+and keys.id=$1 and user_basic_auth.verify_expiry is null;
+
+-- name: DeleteUser :exec
+delete from users where id=$1;
+
 -- name: CreateOICDInfo :exec
 insert into user_oicd_auth (user_id, issuer, unique_id) values ($1, $2, $3);
 
@@ -46,6 +62,9 @@ select id, key_cipher from keys where name=$1;
 
 -- name: AddKey :one
 insert into keys (name, key_cipher) values ($1, $2) returning id;
+
+-- name: DeleteKey :exec
+delete from keys where id=$1;
 
 -- name: HasKey :one
 select exists (select 1 from keys where name=$1);

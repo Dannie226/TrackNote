@@ -4,12 +4,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+
+	"github.com/Dannie226/TrackNote/server/internal/email"
 )
 
 type Config struct {
 	DBUrl        string `json:"db_url"`
 	ClientID     string `json:"client_id"`
 	ClientSecret string `json:"client_secret"`
+
+	Email email.EmailConfig `json:"email"`
 }
 
 func LoadConfig(filename string) (*Config, error) {

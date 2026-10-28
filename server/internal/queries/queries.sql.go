@@ -92,6 +92,26 @@ func (q *Queries) CreateUser(ctx context.Context, keyID int64) (int64, error) {
 	return id, err
 }
 
+const DeleteIfExpired = `-- name: DeleteIfExpired :exec
+delete from keys using users,user_basic_auth
+where keys.id=users.key_id and users.id=user_basic_auth.user_id
+and users.id=$1 and user_basic_auth.verify_expiry is null
+`
+
+func (q *Queries) DeleteIfExpired(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, DeleteIfExpired, id)
+	return err
+}
+
+const DeleteKey = `-- name: DeleteKey :exec
+delete from keys where id=$1
+`
+
+func (q *Queries) DeleteKey(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, DeleteKey, id)
+	return err
+}
+
 const DeleteOICDAuthState = `-- name: DeleteOICDAuthState :execrows
 delete from oicd_auth_states where state=$1 and issuer=$2
 `
@@ -102,6 +122,34 @@ func (q *Queries) DeleteOICDAuthState(ctx context.Context, state []byte, issuer 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const DeleteUser = `-- name: DeleteUser :exec
+delete from users where id=$1
+`
+
+func (q *Queries) DeleteUser(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, DeleteUser, id)
+	return err
+}
+
+const GetBasicEmailVerificationInfo = `-- name: GetBasicEmailVerificationInfo :one
+select user_id, verify_expiry, key_id from user_basic_auth
+inner join users on user_basic_auth.user_id=users.id
+where user_basic_auth.verify_string=$1
+`
+
+type GetBasicEmailVerificationInfoRow struct {
+	UserID       int64
+	VerifyExpiry pgtype.Timestamptz
+	KeyID        int64
+}
+
+func (q *Queries) GetBasicEmailVerificationInfo(ctx context.Context, verifyString pgtype.Text) (GetBasicEmailVerificationInfoRow, error) {
+	row := q.db.QueryRow(ctx, GetBasicEmailVerificationInfo, verifyString)
+	var i GetBasicEmailVerificationInfoRow
+	err := row.Scan(&i.UserID, &i.VerifyExpiry, &i.KeyID)
+	return i, err
 }
 
 const GetBasicInfoByUsername = `-- name: GetBasicInfoByUsername :one
@@ -205,4 +253,13 @@ func (q *Queries) ValidateUserSession(ctx context.Context, sessionID []byte) (in
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const VerifyUserEmail = `-- name: VerifyUserEmail :exec
+update user_basic_auth set verify_string=NULL, verify_expiry=NULL where user_id=$1
+`
+
+func (q *Queries) VerifyUserEmail(ctx context.Context, userID int64) error {
+	_, err := q.db.Exec(ctx, VerifyUserEmail, userID)
+	return err
 }

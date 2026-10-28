@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"log"
 	"log/slog"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/Dannie226/TrackNote/server/internal/keys"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -25,11 +27,16 @@ func main() {
 		log.Fatal(err)
 	}
 
+	// Testing KEK just so I have something...
+	kek := sha256.Sum256([]byte("Hello"))
+
+	keyManager, err := keys.NewKeyManager(pool, kek[:])
+
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
 		AddSource: true,
 	})))
 
-	handler := getServeMux(pool)
+	handler := getServeMux(pool, cfg, keyManager)
 
 	cert, err := tls.LoadX509KeyPair("./server.crt", "./server.key")
 
@@ -42,9 +49,10 @@ func main() {
 			http.Redirect(w, req, "https://localhost:8443/"+req.RequestURI, http.StatusMovedPermanently)
 		}
 		srv := &http.Server{
-			Handler:     http.HandlerFunc(redirectToHTTPS),
-			ReadTimeout: 60 * time.Second, WriteTimeout: 60 * time.Second,
-			Addr: ":8080",
+			Handler:      http.HandlerFunc(redirectToHTTPS),
+			ReadTimeout:  60 * time.Second,
+			WriteTimeout: 60 * time.Second,
+			Addr:         ":8080",
 		}
 
 		log.Fatal(srv.ListenAndServe())

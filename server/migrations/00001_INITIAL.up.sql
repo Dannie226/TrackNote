@@ -6,13 +6,13 @@ create table keys (
 
 create table users (
     id bigserial primary key,
-    key_id bigint not null references keys(id) unique,
+    key_id bigint not null unique references keys(id) on delete cascade,
     session_id bytea unique,
     session_expiry timestamptz
 );
 
 create table user_basic_auth (
-    user_id bigint not null unique references users(id),
+    user_id bigint not null unique references users(id) on delete cascade,
 
     email_hash bytea not null unique,
     email bytea not null,
@@ -30,7 +30,7 @@ create table oicd_auth_states (
 );
 
 create table user_oicd_auth (
-    user_id bigint not null unique references users(id),
+    user_id bigint not null unique references users(id) on delete cascade,
 
     issuer text not null,
     unique_id text not null,

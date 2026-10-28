@@ -80,6 +80,9 @@ func main() {
 			Addr:      ":8443",
 			Handler:   handler,
 			Protocols: protocols,
+
+			MaxHeaderBytes: 1024,
+			IdleTimeout:    1 * time.Minute,
 			// Consider setting ReadTimeout, WriteTimeout, and IdleTimeout
 			// to prevent connections from taking resources indefinitely.
 		}

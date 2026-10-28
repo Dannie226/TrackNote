@@ -13,6 +13,7 @@ func getServeMux(pool *pgxpool.Pool) http.Handler {
 	return middleware.StackMiddleware(
 		mux,
 		middleware.LoggingMiddleware,
+		middleware.MaxBytesMiddleware(4*1024),
 		middleware.SqlMiddleware(pool),
 		middleware.AuthMiddleware(map[string]bool{}),
 	)

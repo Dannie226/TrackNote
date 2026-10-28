@@ -34,7 +34,34 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, m *keys.KeyManager) (http.Hand
 		return nil, fmt.Errorf("Failed to create google OIDC authenticator: %w", err)
 	}
 
-	mux.HandleFunc("POST /account/create/basic", routes.BasicAuthenticationCreate(basicAuthenticator))
+	mux.HandleFunc("POST /account/create/basic/new", routes.BasicAuthenticationCreate(basicAuthenticator))
+	mux.HandleFunc("POST /account/create/basic/verify", routes.BasicAuthenticationVerifyNew(basicAuthenticator))
+	mux.HandleFunc("POST /account/create/basic/page", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`<!DOCTYPE html>
+<html>
+	<head>
+		<title>TrackNote Account Verification</title>
+	</head>
+	<body>
+		<p id="result">Please wait while your account gets verified</p>
+	<body>
+	<script>
+		const res = document.getElementById("result")
+		const params = new URLSearchParams(window.location.search);
+
+		fetch("account/create/basic/verify?verification_id=" + params.get("verification_id"), {
+			method: "POST",
+		}).then(r => {
+			if (!response.ok) {
+				res.innerText = "Account Verification Failed";
+			} else {
+				res.innerText = "Account Verification Succeeded";
+			}
+		})
+	</script>
+</html>`))
+	})
+	mux.HandleFunc("POST /account/verify/basic", routes.BasicAuthenticationVerify(basicAuthenticator))
 
 	return middleware.StackMiddleware(
 		mux,
@@ -45,5 +72,5 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, m *keys.KeyManager) (http.Hand
 			"/account/create",
 			"/account/verify",
 		}),
-	)
+	), nil
 }

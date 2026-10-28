@@ -161,7 +161,7 @@ func (a *basicAuthenticator) CreateUser(ctx context.Context, q *queries.Queries,
 	fmt.Fprintf(b, `You are recieving this email because an account with TrackNote was registered using this email.
 If you did not register with us, please disregard the email.
 If you did register with us, please click the following link.
-<a href="https://tracknoteapp.com/account/create/basic/verify?verification_id=%s">https://tracknoteapp.com/account/create/basic/verify?verification_id=%s</a>`,
+<a href="https://tracknoteapp.com/account/create/basic/page?verification_id=%s">https://tracknoteapp.com/account/create/basic/page?verification_id=%s</a>`,
 	verString, verString
 );
 

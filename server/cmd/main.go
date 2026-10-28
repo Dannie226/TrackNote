@@ -1,22 +1,43 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"log"
 	"log/slog"
 	"net/http"
 	"os"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func main() {
+	cfg, err := LoadConfig("../.secrets/config.json")
+
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	pool, err := pgxpool.New(context.Background(), cfg.DBUrl)
+
+	if err != nil {
+		log.Fatal(err)
+	}
+
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
 		AddSource: true,
 	})))
 
-	handler := getServeMux()
+	handler := getServeMux(pool)
 
-	go func() {
+	cert, err := tls.LoadX509KeyPair("./server.crt", "./server.key")
+
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	go (func() {
 		redirectToHTTPS := func(w http.ResponseWriter, req *http.Request) {
 			http.Redirect(w, req, "https://localhost:8443/"+req.RequestURI, http.StatusMovedPermanently)
 		}
@@ -25,16 +46,11 @@ func main() {
 			ReadTimeout: 60 * time.Second, WriteTimeout: 60 * time.Second,
 			Addr: ":8080",
 		}
+
 		log.Fatal(srv.ListenAndServe())
-	}()
+	})()
 
-	cert, err := tls.LoadX509KeyPair("./server.crt", "./server.key")
-
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	go func() {
+	go (func() {
 		srvCfg := &tls.Config{
 			MinVersion: tls.VersionTLS13,
 			CurvePreferences: []tls.CurveID{
@@ -69,5 +85,5 @@ func main() {
 		}
 
 		log.Fatal(srv.Serve(srvList))
-	}()
+	})()
 }

@@ -1,0 +1,47 @@
+create table keys (
+    id bigserial primary key,
+    name text not null unique,
+    key_cipher bytea not null
+);
+
+create table users (
+    id bigserial primary key,
+    key_id bigint not null references keys(id) unique,
+    session_id bytea unique,
+    session_expiry timestamptz
+);
+
+create table user_basic_auth (
+    user_id bigint not null unique references users(id),
+
+    email_hash bytea not null unique,
+    email bytea not null,
+    username_hash bytea not null unique,
+    username bytea not null,
+    password_hash bytea not null,
+    password_salt bytea not null unique,
+    verify_string text unique,
+    verify_expiry timestamptz
+);
+
+create table oicd_auth_states (
+    issuer text not null,
+    state bytea not null unique
+);
+
+create table user_oicd_auth (
+    user_id bigint not null unique references users(id),
+
+    issuer text not null,
+    unique_id text not null,
+
+    unique (issuer, unique_id)
+);
+
+create table notes (
+    id bigserial primary key,
+    note_key bytea not null,
+    name_hash bytea not null unique,
+    name bytea not null unique,
+    object_id bytea not null unique
+);

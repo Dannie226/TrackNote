@@ -1,0 +1,76 @@
+package middleware
+
+import (
+	"encoding/base64"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+// Authenticates all routes not set in the whitelist
+// To add a route to the whitelist, you just set the value
+// at the string to true.
+// Must have the SQL middleware ahead of this one so that way
+// the middleware can authenticate the session id
+func AuthMiddleware(whitelist map[string]bool) Middleware {
+	logger := slog.Default().WithGroup("Authentication")
+
+	return func(h http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			path := r.URL.Path
+
+			if !strings.HasPrefix(path, "/") {
+				path = "/" + path
+			}
+
+			if whitelist[path] {
+				h.ServeHTTP(w, r)
+				return
+			}
+
+			idCookie, err := r.Cookie("TrackNoteSessionID")
+
+			if err != nil {
+				logger.Error("Failed to get session id cookie")
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+
+			sessionID, err := base64.URLEncoding.DecodeString(idCookie.Value)
+
+			if err != nil {
+				logger.Error("Failed to decode session id cookie", "error", err)
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+
+			queries, _ := GetQueries(r.Context())
+
+			id, err := queries.ValidateUserSession(r.Context(), sessionID)
+
+			if err != nil {
+				logger.Error("Given session id is invalid", "error", err, "session id", idCookie)
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+
+			err = queries.ResetSessionExpiry(r.Context(), pgtype.Timestamptz{
+				Time:  time.Now().Add(2 * time.Hour),
+				Valid: true,
+			}, id)
+
+			if err != nil {
+				logger.Error("Failed to reset session expiry", "error", err)
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+
+			r2 := r.WithContext(addUserID(r.Context(), id))
+
+			h.ServeHTTP(w, r2)
+		})
+	}
+}

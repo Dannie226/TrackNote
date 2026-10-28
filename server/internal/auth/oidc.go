@@ -38,7 +38,7 @@ func NewOIDCAuthenticator(
 	pool *pgxpool.Pool, m *keys.KeyManager,
 	issuer, clientID, clientSecret string,
 	verifyRedirectURL, createRedirectURL string,
-) (Authenticator, error) {
+) (*OIDCAuthenticator, error) {
 	provider, err := oidc.NewProvider(context.Background(), issuer)
 
 	if err != nil {

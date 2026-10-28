@@ -63,6 +63,12 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, m *keys.KeyManager) (http.Hand
 	})
 	mux.HandleFunc("POST /account/verify/basic", routes.BasicAuthenticationVerify(basicAuthenticator))
 
+	mux.HandleFunc("POST /account/create/google_oidc", googleOIDC.CreateRedirectHandler)
+	mux.HandleFunc("POST /account/create/google_oidc/redirect", routes.OIDCAuthenticationCreate(googleOIDC))
+
+	mux.HandleFunc("POST /account/verify/google_oidc", googleOIDC.CreateRedirectHandler)
+	mux.HandleFunc("POST /account/verify/google_oidc/redirect", routes.OIDCAuthenticationCreate(googleOIDC))
+
 	return middleware.StackMiddleware(
 		mux,
 		middleware.LoggingMiddleware,

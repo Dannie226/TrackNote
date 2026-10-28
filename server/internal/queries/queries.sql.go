@@ -22,6 +22,15 @@ func (q *Queries) AddKey(ctx context.Context, name string, keyCipher []byte) (in
 	return id, err
 }
 
+const AddNoteSharedWith = `-- name: AddNoteSharedWith :exec
+insert into note_shared_with(note_id, user_id, permission) values ($1, $2, $3)
+`
+
+func (q *Queries) AddNoteSharedWith(ctx context.Context, noteID int64, userID int64, permission PermissionLevel) error {
+	_, err := q.db.Exec(ctx, AddNoteSharedWith, noteID, userID, permission)
+	return err
+}
+
 const AddOICDAuthState = `-- name: AddOICDAuthState :exec
 insert into oicd_auth_states (issuer, state) values ($1, $2)
 `
@@ -34,21 +43,17 @@ func (q *Queries) AddOICDAuthState(ctx context.Context, issuer string, state []b
 const CreateBasicInfo = `-- name: CreateBasicInfo :exec
 insert into user_basic_auth (
     user_id,
-    email_hash,
-    email,
     username_hash,
     username,
     password_hash,
     password_salt,
     verify_string,
     verify_expiry
-) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+) values ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type CreateBasicInfoParams struct {
 	UserID       int64
-	EmailHash    []byte
-	Email        []byte
 	UsernameHash []byte
 	Username     []byte
 	PasswordHash []byte
@@ -60,8 +65,6 @@ type CreateBasicInfoParams struct {
 func (q *Queries) CreateBasicInfo(ctx context.Context, arg CreateBasicInfoParams) error {
 	_, err := q.db.Exec(ctx, CreateBasicInfo,
 		arg.UserID,
-		arg.EmailHash,
-		arg.Email,
 		arg.UsernameHash,
 		arg.Username,
 		arg.PasswordHash,
@@ -82,19 +85,19 @@ func (q *Queries) CreateOICDInfo(ctx context.Context, userID int64, issuer strin
 }
 
 const CreateUser = `-- name: CreateUser :one
-insert into users(key_id) values ($1) returning id
+insert into users(email_hash, email) values ($1, $2) returning id
 `
 
-func (q *Queries) CreateUser(ctx context.Context, keyID int64) (int64, error) {
-	row := q.db.QueryRow(ctx, CreateUser, keyID)
+func (q *Queries) CreateUser(ctx context.Context, emailHash []byte, email []byte) (int64, error) {
+	row := q.db.QueryRow(ctx, CreateUser, emailHash, email)
 	var id int64
 	err := row.Scan(&id)
 	return id, err
 }
 
 const DeleteIfExpired = `-- name: DeleteIfExpired :exec
-delete from keys using users,user_basic_auth
-where keys.id=users.key_id and users.id=user_basic_auth.user_id
+delete from users using user_basic_auth
+where users.id=user_basic_auth.user_id
 and users.id=$1 and user_basic_auth.verify_expiry is null
 `
 
@@ -104,11 +107,11 @@ func (q *Queries) DeleteIfExpired(ctx context.Context, id int64) error {
 }
 
 const DeleteKey = `-- name: DeleteKey :exec
-delete from keys where id=$1
+delete from keys where name=$1
 `
 
-func (q *Queries) DeleteKey(ctx context.Context, id int64) error {
-	_, err := q.db.Exec(ctx, DeleteKey, id)
+func (q *Queries) DeleteKey(ctx context.Context, name string) error {
+	_, err := q.db.Exec(ctx, DeleteKey, name)
 	return err
 }
 
@@ -134,7 +137,7 @@ func (q *Queries) DeleteUser(ctx context.Context, id int64) error {
 }
 
 const GetBasicEmailVerificationInfo = `-- name: GetBasicEmailVerificationInfo :one
-select user_id, verify_expiry, key_id from user_basic_auth
+select user_id, verify_expiry from user_basic_auth
 inner join users on user_basic_auth.user_id=users.id
 where user_basic_auth.verify_string=$1
 `
@@ -142,13 +145,12 @@ where user_basic_auth.verify_string=$1
 type GetBasicEmailVerificationInfoRow struct {
 	UserID       int64
 	VerifyExpiry pgtype.Timestamptz
-	KeyID        int64
 }
 
 func (q *Queries) GetBasicEmailVerificationInfo(ctx context.Context, verifyString pgtype.Text) (GetBasicEmailVerificationInfoRow, error) {
 	row := q.db.QueryRow(ctx, GetBasicEmailVerificationInfo, verifyString)
 	var i GetBasicEmailVerificationInfoRow
-	err := row.Scan(&i.UserID, &i.VerifyExpiry, &i.KeyID)
+	err := row.Scan(&i.UserID, &i.VerifyExpiry)
 	return i, err
 }
 
@@ -193,6 +195,17 @@ func (q *Queries) GetKey(ctx context.Context, name string) (GetKeyRow, error) {
 	return i, err
 }
 
+const GetNoteID = `-- name: GetNoteID :one
+select id from notes where owner=$1 and name_hash=$2
+`
+
+func (q *Queries) GetNoteID(ctx context.Context, owner int64, nameHash []byte) (int64, error) {
+	row := q.db.QueryRow(ctx, GetNoteID, owner, nameHash)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const GetSubjectUserID = `-- name: GetSubjectUserID :one
 select user_id from user_oicd_auth where unique_id=$1 and issuer=$2
 `
@@ -202,6 +215,17 @@ func (q *Queries) GetSubjectUserID(ctx context.Context, uniqueID string, issuer 
 	var user_id int64
 	err := row.Scan(&user_id)
 	return user_id, err
+}
+
+const GetUserIDByEmail = `-- name: GetUserIDByEmail :one
+select id from users where email_hash=$1
+`
+
+func (q *Queries) GetUserIDByEmail(ctx context.Context, emailHash []byte) (int64, error) {
+	row := q.db.QueryRow(ctx, GetUserIDByEmail, emailHash)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const HasBasicInfo = `-- name: HasBasicInfo :one
@@ -224,6 +248,15 @@ func (q *Queries) HasKey(ctx context.Context, name string) (bool, error) {
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const RemoveNoteSharedWith = `-- name: RemoveNoteSharedWith :exec
+delete from note_shared_with where note_id=$1 and user_id=$2
+`
+
+func (q *Queries) RemoveNoteSharedWith(ctx context.Context, noteID int64, userID int64) error {
+	_, err := q.db.Exec(ctx, RemoveNoteSharedWith, noteID, userID)
+	return err
 }
 
 const ResetSessionExpiry = `-- name: ResetSessionExpiry :exec

@@ -24,6 +24,7 @@ type OIDCAuthenticator struct {
 	pool     *pgxpool.Pool
 	issuer   string
 	m        *keys.KeyManager
+	s        *keys.SelectingEncryptor
 
 	verifyRedirectURL string
 	createRedirectURL string
@@ -35,7 +36,7 @@ type OIDCInfo struct {
 }
 
 func NewOIDCAuthenticator(
-	pool *pgxpool.Pool, m *keys.KeyManager,
+	pool *pgxpool.Pool, m *keys.KeyManager, s *keys.SelectingEncryptor,
 	issuer, clientID, clientSecret string,
 	verifyRedirectURL, createRedirectURL string,
 ) (*OIDCAuthenticator, error) {
@@ -49,7 +50,7 @@ func NewOIDCAuthenticator(
 		ClientID:     clientID,
 		ClientSecret: clientSecret,
 		Endpoint:     provider.Endpoint(),
-		Scopes:       []string{oidc.ScopeOpenID, "profile"},
+		Scopes:       []string{oidc.ScopeOpenID, "profile", "email"},
 	}
 
 	ver := provider.Verifier(&oidc.Config{
@@ -63,6 +64,7 @@ func NewOIDCAuthenticator(
 		pool:     pool,
 		issuer:   issuer,
 		m:        m,
+		s:        s,
 
 		verifyRedirectURL: verifyRedirectURL,
 		createRedirectURL: createRedirectURL,
@@ -119,51 +121,53 @@ func (a *OIDCAuthenticator) CreateRedirectHandler(w http.ResponseWriter, r *http
 	http.Redirect(w, r, cfg.AuthCodeURL(encState), http.StatusFound)
 }
 
-func (a *OIDCAuthenticator) getSubjectClaim(ctx context.Context, q *queries.Queries, info *OIDCInfo) (string, error) {
+type oidcClaims struct {
+	Subject string `json:"sub"`
+	Email   string `json:"email"`
+}
+
+func (a *OIDCAuthenticator) getSubjectClaim(ctx context.Context, q *queries.Queries, info *OIDCInfo) (oidcClaims, error) {
 	returnedState, err := base64.RawURLEncoding.DecodeString(info.State)
 
 	if err != nil {
-		return "", fmt.Errorf("Failed to decode returned state: %w", err)
+		return oidcClaims{}, fmt.Errorf("Failed to decode returned state: %w", err)
 	}
 
 	rows, err := q.DeleteOICDAuthState(ctx, returnedState, a.issuer)
 
 	if err != nil {
-		return "", fmt.Errorf("Failed to check if database has state: %w", err)
+		return oidcClaims{}, fmt.Errorf("Failed to check if database has state: %w", err)
 	}
 
 	if rows != 1 {
-		return "", fmt.Errorf("Database does not have returned state: %w", err)
+		return oidcClaims{}, fmt.Errorf("Database does not have returned state: %w", err)
 	}
 
 	oauth2Token, err := a.cfg.Exchange(ctx, info.OIDCCode)
 
 	if err != nil {
-		return "", fmt.Errorf("Failed to get oauth token: %w", err)
+		return oidcClaims{}, fmt.Errorf("Failed to get oauth token: %w", err)
 	}
 
 	rawIDToken, ok := oauth2Token.Extra("id_token").(string)
 
 	if !ok {
-		return "", fmt.Errorf("Failed to get OpenID Connect ID Token")
+		return oidcClaims{}, fmt.Errorf("Failed to get OpenID Connect ID Token")
 	}
 
 	idToken, err := a.verifier.Verify(ctx, rawIDToken)
 
 	if err != nil {
-		return "", fmt.Errorf("Verification of OpenID Connect token failed: %w", err)
+		return oidcClaims{}, fmt.Errorf("Verification of OpenID Connect token failed: %w", err)
 	}
 
-	var claims struct {
-		Subject string `json:"sub"`
-		Issuer  string `json:"iss"`
-	}
+	var claims oidcClaims
 
 	if err := idToken.Claims(&claims); err != nil {
-		return "", fmt.Errorf("Failed to unmarshal claims: %w", err)
+		return oidcClaims{}, fmt.Errorf("Failed to unmarshal claims: %w", err)
 	}
 
-	return claims.Subject, nil
+	return claims, nil
 }
 
 func (a *OIDCAuthenticator) AuthenticateUser(ctx context.Context, q *queries.Queries, info any) (int64, error) {
@@ -173,13 +177,13 @@ func (a *OIDCAuthenticator) AuthenticateUser(ctx context.Context, q *queries.Que
 		return 0, ErrIncorrectInfo
 	}
 
-	subject, err := a.getSubjectClaim(ctx, q, oidcInfo)
+	claims, err := a.getSubjectClaim(ctx, q, oidcInfo)
 
 	if err != nil {
 		return 0, err
 	}
 
-	id, err := q.GetSubjectUserID(ctx, subject, a.issuer)
+	id, err := q.GetSubjectUserID(ctx, claims.Subject, a.issuer)
 
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return 0, fmt.Errorf("Failed to check for user id in database: %w", err)
@@ -199,13 +203,13 @@ func (a *OIDCAuthenticator) CreateUser(ctx context.Context, q *queries.Queries, 
 		return 0, ErrIncorrectInfo
 	}
 
-	subject, err := a.getSubjectClaim(ctx, q, oidcInfo)
+	claims, err := a.getSubjectClaim(ctx, q, oidcInfo)
 
 	if err != nil {
 		return 0, err
 	}
 
-	_, err = q.GetSubjectUserID(ctx, subject, a.issuer)
+	_, err = q.GetSubjectUserID(ctx, claims.Subject, a.issuer)
 
 	if err == nil {
 		return 0, ErrAlreadyExists
@@ -215,21 +219,21 @@ func (a *OIDCAuthenticator) CreateUser(ctx context.Context, q *queries.Queries, 
 		return 0, fmt.Errorf("Failed to check for subject in database: %w", err)
 	}
 
-	keyName := a.issuer + "_" + subject + "_enc_key"
+	email, emailHash := a.s.EncryptData([]byte(claims.Email))
 
-	keyId, err := a.m.CreateKey(ctx, q, keyName, keys.Encryption)
-
-	if err != nil {
-		return 0, fmt.Errorf("Failed to create encryption key for user: %w", err)
-	}
-
-	userId, err := q.CreateUser(ctx, keyId)
+	userId, err := q.CreateUser(ctx, emailHash, email)
 
 	if err != nil {
 		return 0, fmt.Errorf("Failed to create new user: %w", err)
 	}
 
-	err = q.CreateOICDInfo(ctx, userId, a.issuer, subject)
+	_, err = a.m.GetSelectingEncryptor(ctx, fmt.Sprintf("user_%d", userId))
+
+	if err != nil {
+		return 0, fmt.Errorf("Failed to create selector for user: %w", err)
+	}
+
+	err = q.CreateOICDInfo(ctx, userId, a.issuer, claims.Subject)
 
 	if err != nil {
 		return 0, fmt.Errorf("Failed to create OICD authentication info: %w", err)

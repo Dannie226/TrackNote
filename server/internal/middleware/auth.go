@@ -2,11 +2,13 @@ package middleware
 
 import (
 	"encoding/base64"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/Dannie226/TrackNote/server/internal/keys"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -14,7 +16,7 @@ import (
 // The whitelist is a list of prefixes to whitelist.
 // Must have the SQL middleware ahead of this one so that way
 // the middleware can authenticate the session id
-func AuthMiddleware(whitelist []string) Middleware {
+func AuthMiddleware(whitelist []string, userSelector *keys.SelectingEncryptor, manager *keys.KeyManager) Middleware {
 	logger := slog.Default().WithGroup("Authentication")
 
 	return func(h http.Handler) http.Handler {
@@ -69,7 +71,15 @@ func AuthMiddleware(whitelist []string) Middleware {
 				return
 			}
 
-			r2 := r.WithContext(addUserID(r.Context(), id))
+			sel, err := manager.GetSelectingEncryptor(r.Context(), fmt.Sprintf("user_%d", id))
+
+			info := &authInfo{
+				userId:         id,
+				globalSelector: userSelector,
+				userSelector:   sel,
+			}
+
+			r2 := r.WithContext(addAuthInfo(r.Context(), info))
 
 			h.ServeHTTP(w, r2)
 		})

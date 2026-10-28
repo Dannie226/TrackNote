@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/Dannie226/TrackNote/server/internal/keys"
 	"github.com/Dannie226/TrackNote/server/internal/queries"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -13,12 +14,18 @@ type contextKey int
 
 var logKey contextKey = 0
 var sqlKey contextKey = 1
-var idKey contextKey = 2
+var authKey contextKey = 2
 
 type sqlInfo struct {
 	pool     *pgxpool.Pool
 	tx       pgx.Tx
 	readonly bool
+}
+
+type authInfo struct {
+	userId         int64
+	userSelector   *keys.SelectingEncryptor
+	globalSelector *keys.SelectingEncryptor
 }
 
 func addLogger(ctx context.Context, logger *slog.Logger) context.Context {
@@ -47,10 +54,18 @@ func GetPool(ctx context.Context) *pgxpool.Pool {
 	return ctx.Value(sqlKey).(*sqlInfo).pool
 }
 
-func addUserID(ctx context.Context, userID int64) context.Context {
-	return context.WithValue(ctx, idKey, userID)
+func addAuthInfo(ctx context.Context, authInfo *authInfo) context.Context {
+	return context.WithValue(ctx, authKey, authInfo)
 }
 
 func GetUserID(ctx context.Context) int64 {
-	return ctx.Value(idKey).(int64)
+	return ctx.Value(authKey).(*authInfo).userId
+}
+
+func GetUserSelector(ctx context.Context) *keys.SelectingEncryptor {
+	return ctx.Value(authKey).(*authInfo).userSelector
+}
+
+func GetGlobalSelector(ctx context.Context) *keys.SelectingEncryptor {
+	return ctx.Value(authKey).(*authInfo).globalSelector
 }

@@ -5,8 +5,53 @@
 package queries
 
 import (
+	"database/sql/driver"
+	"fmt"
+
 	"github.com/jackc/pgx/v5/pgtype"
 )
+
+type PermissionLevel string
+
+const (
+	PermissionLevelViewer PermissionLevel = "Viewer"
+	PermissionLevelEditor PermissionLevel = "Editor"
+)
+
+func (e *PermissionLevel) Scan(src interface{}) error {
+	switch s := src.(type) {
+	case []byte:
+		*e = PermissionLevel(s)
+	case string:
+		*e = PermissionLevel(s)
+	default:
+		return fmt.Errorf("unsupported scan type for PermissionLevel: %T", src)
+	}
+	return nil
+}
+
+type NullPermissionLevel struct {
+	PermissionLevel PermissionLevel
+	Valid           bool // Valid is true if PermissionLevel is not NULL
+}
+
+// Scan implements the Scanner interface.
+func (ns *NullPermissionLevel) Scan(value interface{}) error {
+	if value == nil {
+		ns.PermissionLevel, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return ns.PermissionLevel.Scan(value)
+}
+
+// Value implements the driver Valuer interface.
+func (ns NullPermissionLevel) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return string(ns.PermissionLevel), nil
+}
 
 type Key struct {
 	ID        int64
@@ -17,9 +62,16 @@ type Key struct {
 type Note struct {
 	ID       int64
 	NoteKey  []byte
+	Owner    int64
 	NameHash []byte
 	Name     []byte
 	ObjectID []byte
+}
+
+type NoteSharedWith struct {
+	NoteID     int64
+	UserID     int64
+	Permission PermissionLevel
 }
 
 type OicdAuthState struct {
@@ -29,15 +81,14 @@ type OicdAuthState struct {
 
 type User struct {
 	ID            int64
-	KeyID         int64
+	EmailHash     []byte
+	Email         []byte
 	SessionID     []byte
 	SessionExpiry pgtype.Timestamptz
 }
 
 type UserBasicAuth struct {
 	UserID       int64
-	EmailHash    []byte
-	Email        []byte
 	UsernameHash []byte
 	Username     []byte
 	PasswordHash []byte

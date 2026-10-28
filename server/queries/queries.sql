@@ -4,24 +4,25 @@ select user_id from user_oicd_auth where unique_id=$1 and issuer=$2;
 -- name: GetBasicInfoByUsername :one
 select user_id, username, password_salt, password_hash, verify_string from user_basic_auth where username_hash=$1;
 
+-- name: GetUserIDByEmail :one
+select id from users where email_hash=$1;
+
 -- name: HasBasicInfo :one
 select exists (select 1 from user_basic_auth where username_hash=$1);
 
 -- name: CreateBasicInfo :exec
 insert into user_basic_auth (
     user_id,
-    email_hash,
-    email,
     username_hash,
     username,
     password_hash,
     password_salt,
     verify_string,
     verify_expiry
-) values ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+) values ($1, $2, $3, $4, $5, $6, $7);
 
 -- name: GetBasicEmailVerificationInfo :one
-select user_id, verify_expiry, key_id from user_basic_auth
+select user_id, verify_expiry from user_basic_auth
 inner join users on user_basic_auth.user_id=users.id
 where user_basic_auth.verify_string=$1;
 
@@ -29,9 +30,9 @@ where user_basic_auth.verify_string=$1;
 update user_basic_auth set verify_string=NULL, verify_expiry=NULL where user_id=$1;
 
 -- name: DeleteIfExpired :exec
-delete from keys using users,user_basic_auth
-where keys.id=users.key_id and users.id=user_basic_auth.user_id
-and keys.id=$1 and user_basic_auth.verify_expiry is null;
+delete from users using user_basic_auth
+where users.id=user_basic_auth.user_id
+and users.id=$1 and user_basic_auth.verify_expiry is null;
 
 -- name: DeleteUser :exec
 delete from users where id=$1;
@@ -40,7 +41,7 @@ delete from users where id=$1;
 insert into user_oicd_auth (user_id, issuer, unique_id) values ($1, $2, $3);
 
 -- name: CreateUser :one
-insert into users(key_id) values ($1) returning id;
+insert into users(email_hash, email) values ($1, $2) returning id;
 
 -- name: AddOICDAuthState :exec
 insert into oicd_auth_states (issuer, state) values ($1, $2);
@@ -64,7 +65,16 @@ select id, key_cipher from keys where name=$1;
 insert into keys (name, key_cipher) values ($1, $2) returning id;
 
 -- name: DeleteKey :exec
-delete from keys where id=$1;
+delete from keys where name=$1;
 
 -- name: HasKey :one
 select exists (select 1 from keys where name=$1);
+
+-- name: GetNoteID :one
+select id from notes where owner=$1 and name_hash=$2;
+
+-- name: AddNoteSharedWith :exec
+insert into note_shared_with(note_id, user_id, permission) values ($1, $2, $3);
+
+-- name: RemoveNoteSharedWith :exec
+delete from note_shared_with where note_id=$1 and user_id=$2;

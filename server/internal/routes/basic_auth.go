@@ -10,7 +10,6 @@ import (
 
 	"github.com/Dannie226/TrackNote/server/internal/auth"
 	"github.com/Dannie226/TrackNote/server/internal/middleware"
-	"github.com/Dannie226/TrackNote/server/internal/queries"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -89,12 +88,6 @@ func BasicAuthenticationVerifyNew(a auth.Authenticator) http.HandlerFunc {
 		if verInfo.VerifyExpiry.Time.Before(now) {
 			logger.Error("Verification info expired", "verification id", verId)
 			http.Error(w, "Failed to verify new user", http.StatusInternalServerError)
-
-			err := queries.New(middleware.GetPool(r.Context())).DeleteKey(r.Context(), verInfo.KeyID)
-
-			if err != nil {
-				logger.Error("Failed to delete user key", "error", err)
-			}
 
 			return
 		}
@@ -189,4 +182,30 @@ func BasicAuthenticationVerify(a auth.Authenticator) http.HandlerFunc {
 		w.WriteHeader(http.StatusOK)
 
 	}
+}
+
+func GetBasicAuthVerifyPage(w http.ResponseWriter, r *http.Request) {
+	w.Write([]byte(`<!DOCTYPE html>
+<html>
+	<head>
+		<title>TrackNote Account Verification</title>
+	</head>
+	<body>
+		<p id="result">Please wait while your account gets verified</p>
+	<body>
+	<script>
+		const res = document.getElementById("result")
+		const params = new URLSearchParams(window.location.search);
+
+		fetch("account/create/basic/verify?verification_id=" + params.get("verification_id"), {
+			method: "POST",
+		}).then(r => {
+			if (!response.ok) {
+				res.innerText = "Account Verification Failed";
+			} else {
+				res.innerText = "Account Verification Succeeded";
+			}
+		})
+	</script>
+</html>`))
 }

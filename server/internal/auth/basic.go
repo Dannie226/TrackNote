@@ -42,7 +42,7 @@ func NewBasicAuthenticator(s *keys.SelectingEncryptor, m *keys.KeyManager, c *em
 	a := &basicAuthenticator{
 		s: s,
 		m: m,
-		c: c
+		c: c,
 	}
 
 	return a
@@ -107,21 +107,20 @@ func (a *basicAuthenticator) CreateUser(ctx context.Context, q *queries.Queries,
 		return 0, ErrAlreadyExists
 	}
 
-	keyName := base64.RawStdEncoding.EncodeToString(usernameHash) + "_enc_key"
+	email, emailHash := a.s.EncryptData([]byte(basicInfo.Email))
 
-	id, err := a.m.CreateKey(ctx, q, keyName, keys.Encryption)
-
-	if err != nil {
-		return 0, fmt.Errorf("Failed to create encryption key for user: %w", err)
-	}
-
-	userId, err := q.CreateUser(ctx, id)
+	userId, err := q.CreateUser(ctx, emailHash, email)
 
 	if err != nil {
 		return 0, fmt.Errorf("Failed to create new user: %w", err)
 	}
 
-	email, emailHash := a.s.EncryptData([]byte(basicInfo.Email))
+	_, err = a.m.GetSelectingEncryptor(ctx, fmt.Sprintf("user_%d", userId))
+
+	if err != nil {
+		return 0, fmt.Errorf("Failed to create selector for user: %w", err)
+	}
+
 	username, usernameHash := a.s.EncryptData([]byte(basicInfo.Username))
 	passSalt := [16]byte{}
 
@@ -136,8 +135,6 @@ func (a *basicAuthenticator) CreateUser(ctx context.Context, q *queries.Queries,
 
 	err = q.CreateBasicInfo(ctx, queries.CreateBasicInfoParams{
 		UserID:       userId,
-		EmailHash:    emailHash,
-		Email:        email,
 		UsernameHash: usernameHash,
 		Username:     username,
 		PasswordSalt: passSalt[:],
@@ -158,14 +155,14 @@ func (a *basicAuthenticator) CreateUser(ctx context.Context, q *queries.Queries,
 
 	b := strings.Builder{}
 
-	fmt.Fprintf(b, `You are recieving this email because an account with TrackNote was registered using this email.
+	fmt.Fprintf(&b, `You are recieving this email because an account with TrackNote was registered using this email.
 If you did not register with us, please disregard the email.
 If you did register with us, please click the following link.
 <a href="https://tracknoteapp.com/account/create/basic/page?verification_id=%s">https://tracknoteapp.com/account/create/basic/page?verification_id=%s</a>`,
-	verString, verString
-);
+		verString, verString,
+	)
 
-	err = a.c.SendEmail(b.String(), basicInfo.Email);
+	err = a.c.SendEmail(b.String(), basicInfo.Email)
 
 	if err != nil {
 		return 0, fmt.Errorf("Failed to send verification email: %w", err)
@@ -173,7 +170,7 @@ If you did register with us, please click the following link.
 
 	pool := middleware.GetPool(ctx)
 
-	time.AfterFunc(30*time.Minute, func() {
+	time.AfterFunc(35*time.Minute, func() {
 		queries.New(pool).DeleteIfExpired(context.Background(), userId)
 	})
 

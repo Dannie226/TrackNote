@@ -6,7 +6,8 @@ create table keys (
 
 create table users (
     id bigserial primary key,
-    key_id bigint not null unique references keys(id) on delete cascade,
+    email_hash bytea not null unique,
+    email bytea not null,
     session_id bytea unique,
     session_expiry timestamptz
 );
@@ -14,8 +15,6 @@ create table users (
 create table user_basic_auth (
     user_id bigint not null unique references users(id) on delete cascade,
 
-    email_hash bytea not null unique,
-    email bytea not null,
     username_hash bytea not null unique,
     username bytea not null,
     password_hash bytea not null,
@@ -41,7 +40,20 @@ create table user_oicd_auth (
 create table notes (
     id bigserial primary key,
     note_key bytea not null,
-    name_hash bytea not null unique,
-    name bytea not null unique,
-    object_id bytea not null unique
+    owner bigint not null references users(id) on delete cascade,
+    name_hash bytea not null,
+    name bytea not null,
+    object_id bytea not null unique,
+
+    unique(owner, name_hash)
+);
+
+create type permission_level as enum ('Viewer', 'Editor');
+
+create table note_shared_with (
+    note_id bigint not null references notes(id) on delete cascade,
+    user_id bigint not null references users(id) on delete cascade,
+    permission permission_level not null,
+
+    unique (note_id, user_id)
 );

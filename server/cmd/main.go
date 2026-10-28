@@ -36,7 +36,11 @@ func main() {
 		AddSource: true,
 	})))
 
-	handler := getServeMux(pool, cfg, keyManager)
+	handler, err := getServeMux(pool, cfg, keyManager)
+
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	cert, err := tls.LoadX509KeyPair("./server.crt", "./server.key")
 

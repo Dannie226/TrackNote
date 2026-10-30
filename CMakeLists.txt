@@ -251,6 +251,18 @@ add_library(tracknote_library STATIC
 target_include_directories(tracknote_library PUBLIC src)
 # The note file holds the undo tree
 target_link_libraries(tracknote_library PUBLIC tracknote_tools)
+
+# Plugin manifests (see PluginFormat.md). No Lua or UI code, so tests
+# can link it without a window
+add_library(tracknote_plugins STATIC
+    src/plugins/PluginManifest.cpp
+)
+
+target_include_directories(tracknote_plugins PUBLIC src)
+# nlohmann/json reads plugin.json. Only the .cpp files include it
+target_include_directories(tracknote_plugins PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/json/include
+)
 # 
 # add_executable(LibraryTests tests/LibraryTests.cpp)
 # target_link_libraries(LibraryTests PRIVATE tracknote_library)

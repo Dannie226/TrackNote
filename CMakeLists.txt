@@ -9,6 +9,12 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Oldest macOS to run on")
 # Raise for each release. The macOS installer is named after it
 project(TrackNote VERSION 0.1.0)
 
+# MinGW: put libstdc++ and libgcc inside the .exe, so it doesn't load
+# another toolchain's DLL (Git Bash's) or need them shipped next to it
+if(MINGW)
+    add_link_options(-static-libgcc -static-libstdc++)
+endif()
+
 add_subdirectory(libraries/glfw)
 add_subdirectory(libraries/imgui)
 add_subdirectory(libraries/glad)

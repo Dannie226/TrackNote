@@ -1,4 +1,5 @@
 #include "plugins/PluginManifest.hpp"
+#include "plugins/Version.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -15,6 +16,68 @@ const char* const kKnownFields[] = {
     "author", "description", "homepage", "dependencies"};
 
 std::string Quoted(const std::string& key) { return "\"" + key + "\""; }
+
+constexpr size_t kMaxNameLength = 64;
+constexpr size_t kMaxAuthorLength = 64;
+constexpr size_t kMaxDescriptionLength = 280;
+
+/*
+ * Characters in UTF-8 text, so "Café" is 4 and not 5.
+ * Counts every byte that doesn't continue a character
+ */
+size_t CharacterCount(const std::string& text) {
+    size_t count = 0;
+    for (unsigned char c : text) {
+        count += (c & 0xC0) != 0x80;
+    }
+    return count;
+}
+
+void CheckLength(const char* key, const std::string& value, size_t max,
+                 ManifestProblems& problems) {
+    if (CharacterCount(value) > max) {
+        problems.errors.push_back(Quoted(key) + " is over " +
+                                  std::to_string(max) + " characters");
+    }
+}
+
+/*
+ * Why main can't be used, or empty when it's fine. Only looks at the
+ * text: the loader still checks the real path, since a link inside the
+ * plugin's folder could point outside it
+ */
+std::string MainPathProblem(const std::string& main) {
+    if (main.size() < 5 || main.compare(main.size() - 4, 4, ".lua") != 0) {
+        return "must name a .lua file";
+    }
+    if (main.find('\\') != std::string::npos) {
+        return "must use / between folders, not \\";
+    }
+    if (main[0] == '/') {
+        return "must be relative to the plugin's folder, not start with /";
+    }
+    // A drive letter (C:) on Windows. ':' has no use in a plugin's paths
+    if (main.find(':') != std::string::npos) {
+        return "can't contain ':'";
+    }
+    size_t start = 0;
+    while (start <= main.size()) {
+        size_t end = main.find('/', start);
+        if (end == std::string::npos) {
+            end = main.size();
+        }
+        std::string part = main.substr(start, end - start);
+        if (part.empty()) {
+            return "can't contain an empty folder name (//)";
+        }
+        if (part == "..") {
+            return "can't contain .., it must stay inside the plugin's "
+                   "folder";
+        }
+        start = end + 1;
+    }
+    return "";
+}
 
 /*
  * Reads a string field into out. An empty required string counts as
@@ -132,6 +195,87 @@ bool ParseManifest(const std::string& text, PluginManifest& manifest,
         if (!known) {
             problems.warnings.push_back("Unknown field " +
                                         Quoted(field.key()) + " is ignored");
+        }
+    }
+
+    return problems.errors.size() == errorsBefore;
+}
+
+bool IsValidPluginId(const std::string& id) {
+    if (id.size() < 3 || id.size() > 64) {
+        return false;
+    }
+    if (id.front() < 'a' || id.front() > 'z' || id.back() == '-') {
+        return false;
+    }
+    for (char c : id) {
+        bool ok = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-';
+        if (!ok) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool ValidateManifest(const PluginManifest& manifest,
+                      ManifestProblems& problems) {
+    size_t errorsBefore = problems.errors.size();
+
+    if (!IsValidPluginId(manifest.id)) {
+        problems.errors.push_back(
+            "\"id\" " + Quoted(manifest.id) +
+            " must be 3 to 64 lowercase letters, digits and '-', starting "
+            "with a letter and not ending with '-'");
+    }
+    CheckLength("name", manifest.name, kMaxNameLength, problems);
+    CheckLength("author", manifest.author, kMaxAuthorLength, problems);
+    CheckLength("description", manifest.description, kMaxDescriptionLength,
+                problems);
+
+    Version version;
+    if (!ParseVersion(manifest.version, version)) {
+        problems.errors.push_back("\"version\" " + Quoted(manifest.version) +
+                                  " must be three whole numbers like 1.0.0");
+    }
+
+    if (manifest.apiVersion < 1) {
+        problems.errors.push_back("\"apiVersion\" must be 1 or more");
+    } else if (manifest.apiVersion > kPluginApiVersion) {
+        problems.errors.push_back(
+            "Needs plugin API " + std::to_string(manifest.apiVersion) +
+            ", but this TrackNote supports up to " +
+            std::to_string(kPluginApiVersion) + ". Update TrackNote to use it");
+    }
+
+    std::string mainProblem = MainPathProblem(manifest.main);
+    if (!mainProblem.empty()) {
+        problems.errors.push_back("\"main\" " + Quoted(manifest.main) + " " +
+                                  mainProblem);
+    }
+
+    // Opened from the plugin list, so only web links
+    const std::string& link = manifest.homepage;
+    if (!link.empty() && link.rfind("https://", 0) != 0 &&
+        link.rfind("http://", 0) != 0) {
+        problems.errors.push_back("\"homepage\" must start with https:// "
+                                  "or http://");
+    }
+
+    for (const auto& [id, rangeText] : manifest.dependencies) {
+        if (id == manifest.id) {
+            problems.errors.push_back("A plugin can't depend on itself");
+            continue;
+        }
+        if (!IsValidPluginId(id)) {
+            problems.errors.push_back("Dependency " + Quoted(id) +
+                                      " isn't a valid plugin id");
+        }
+        VersionRange range;
+        if (!ParseVersionRange(rangeText, range)) {
+            problems.errors.push_back(
+                "Dependency " + Quoted(id) + " has range " +
+                Quoted(rangeText) +
+                ", which must be *, 1.2.0, >=1.2.0 or ^1.2.0");
         }
     }
 

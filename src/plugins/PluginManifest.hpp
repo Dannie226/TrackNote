@@ -48,3 +48,23 @@ bool ReadManifestFile(const std::string& path, PluginManifest& manifest,
 
 // Far bigger than any real manifest, so a huge file isn't read in full
 constexpr unsigned kMaxManifestBytes = 64 * 1024;
+
+// The newest plugin API this build of TrackNote runs. Raise it when the
+// Lua API changes in a way older TrackNote builds can't support
+constexpr int kPluginApiVersion = 1;
+
+/*
+ * Checks a parsed manifest's values against the rules in PluginFormat.md:
+ * id characters, lengths, version and range syntax, the API version, and
+ * that main stays inside the plugin's folder. Like ParseManifest, reports
+ * every problem in problems.errors and returns false when there is one.
+ * Doesn't look at other plugins, that's ResolveLoadOrder's job
+ */
+bool ValidateManifest(const PluginManifest& manifest,
+                      ManifestProblems& problems);
+
+/*
+ * True for a valid plugin id: 3 to 64 of a-z, 0-9 and '-', starting
+ * with a letter and not ending with '-'
+ */
+bool IsValidPluginId(const std::string& id);

@@ -262,6 +262,8 @@ target_link_libraries(tracknote_library PUBLIC tracknote_tools)
 # can link it without a window
 add_library(tracknote_plugins STATIC
     src/plugins/PluginManifest.cpp
+    src/plugins/Version.cpp
+    src/plugins/DependencyResolver.cpp
 )
 
 target_include_directories(tracknote_plugins PUBLIC src)
@@ -269,6 +271,12 @@ target_include_directories(tracknote_plugins PUBLIC src)
 target_include_directories(tracknote_plugins PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/libraries/json/include
 )
+
+foreach(test PluginVersionTests PluginManifestTests DependencyResolverTests)
+    add_executable(${test} tests/${test}.cpp)
+    target_link_libraries(${test} PRIVATE tracknote_plugins)
+    add_test(NAME ${test} COMMAND ${test})
+endforeach()
 # 
 # add_executable(LibraryTests tests/LibraryTests.cpp)
 # target_link_libraries(LibraryTests PRIVATE tracknote_library)

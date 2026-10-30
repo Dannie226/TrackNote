@@ -76,8 +76,9 @@ A UTF-8 JSON file holding one object:
 - **`description`**: at most 280 characters.
 - **`author`**: at most 64 characters.
 - **`main`**: a path to a `.lua` file inside the plugin's folder, using `/`
-  between folders. It can't start with `/` or a drive letter, and can't
-  contain `..`.
+  between folders (not `\`). It can't start with `/`, and can't contain a
+  drive letter or any other `:`, `..`, or an empty folder name (`//`).
+- **`homepage`**: a web link starting with `https://` or `http://`.
 - **`apiVersion`**: TrackNote refuses a plugin whose `apiVersion` is newer
   than the app supports, and says to update TrackNote.
 
@@ -95,7 +96,8 @@ A version is three whole numbers separated by dots,
   (`1.4.2` to `1.5.0`)
 - Raise **PATCH** for fixes (`1.4.2` to `1.4.3`)
 
-Pre-release tags like `1.0.0-beta` aren't supported.
+Numbers don't have leading zeros (`1.2.0`, not `1.02.0`), and each is at
+most 9 digits. Pre-release tags like `1.0.0-beta` aren't supported.
 
 ## Dependencies
 

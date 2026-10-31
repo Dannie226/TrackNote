@@ -64,7 +64,7 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 	return middleware.StackMiddleware(
 		mux,
 		middleware.LoggingMiddleware,
-		middleware.MaxBytesMiddleware(4*1024, 8*1024*1024*1024, map[string]bool{
+		middleware.MaxBytesMiddleware(4*1024, 4*1024*1024*1024, map[string]bool{
 			"/notes/upload": true,
 		}),
 		middleware.SqlMiddleware(pool),

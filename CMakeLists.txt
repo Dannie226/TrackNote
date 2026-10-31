@@ -32,6 +32,8 @@ add_executable(TrackNote
     src/ui/Sidebar.cpp
     src/ui/MarketplaceScreen.cpp
     src/ui/PluginsScreen.cpp
+    src/ui/PluginCommandsWindow.cpp
+    src/ui/OpenFolder.cpp
     src/ui/EditorScreen.cpp
     src/ui/UndoHistory.cpp
     src/ui/ExportMenu.cpp
@@ -344,6 +346,9 @@ if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         )
         target_compile_definitions(TrackNote PRIVATE TRACK_LINUX)
         add_subdirectory(src/LinuxDrawing/poll)
+        # OpenFolder waits for xdg-open on a thread
+        find_package(Threads REQUIRED)
+        target_link_libraries(TrackNote PRIVATE Threads::Threads)
 
         install(TARGETS TrackNote linux_poll DESTINATION bin)
         install(CODE "execute_process (
@@ -367,6 +372,7 @@ elseif (CMAKE_SYSTEM_NAME STREQUAL Windows)
         target_link_libraries(TrackNote PRIVATE
                 hid
                 comctl32
+                shell32 # ShellExecuteW, for Open folder
         )
 elseif (CMAKE_SYSTEM_NAME STREQUAL Darwin)
     target_sources(TrackNote PRIVATE

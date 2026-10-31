@@ -125,7 +125,9 @@ Adds a command named `name` that calls `fn()`. Commands can only be
 registered while the main file runs. A plugin can have up to 50, and names
 are 1 to 64 characters, unique within the plugin.
 
-Everything one command changes on the canvas is a single undo step.
+Commands are listed in the editor's Plugin commands panel, opened with
+the **Plugins** button, grouped under each plugin's name. Everything one
+command changes on the canvas is a single undo step.
 
 ## `tracknote.canvas`
 

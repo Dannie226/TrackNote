@@ -1,6 +1,7 @@
 #include "./App.hpp"
 #include "./CanvasCue.hpp"
 #include "./Icons.hpp"
+#include "./PluginCommandsWindow.hpp"
 #include "./UndoHistory.hpp"
 #include "./Widgets.hpp"
 #include "./editor/Canvas.hpp"
@@ -1490,6 +1491,11 @@ void DrawEditorScreen(App& app) {
     }
     ImGui::SetItemTooltip("The draw key, and the keys for the drawing mode, "
                           "cue, pen, eraser and trackpad area");
+    ImGui::SameLine();
+    if (ImGui::Button("Plugins")) {
+        ui.showPluginCommands = !ui.showPluginCommands;
+    }
+    ImGui::SetItemTooltip("Commands from installed plugins");
     ImGui::EndGroup();
     ui.headerWidth = ImGui::GetItemRectSize().x;
 
@@ -1521,5 +1527,6 @@ void DrawEditorScreen(App& app) {
         DrawTrackpadAreaWindow(ui, app.input);
         DrawShortcutsWindow(ui.shortcuts, ui.drawKey, ui.showShortcuts);
         DrawUndoHistory(canvas, ui.showHistory);
+        DrawPluginCommandsWindow(app, canvas);
     }
 }

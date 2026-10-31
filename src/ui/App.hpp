@@ -80,6 +80,10 @@ struct EditorUi {
     char importPath[512] = "";
 
     bool showLayers = true;       // the Pages and layers window
+
+    bool showPluginCommands = false; // the Plugin commands window
+    char pluginFilter[64] = "";
+    std::string pluginError; // why the last plugin command failed
     double pageToastUntil = 0;    // show "Page N of M" until this time
     int stripPage = -1; // page the previews were scrolled to last frame
 
@@ -96,6 +100,7 @@ struct MarketplaceUi {
 // The installed plugins screen
 struct PluginsUi {
     bool attentionOnly = false; // only plugins with errors or problems
+    std::string folderError;    // why Open folder didn't work
 };
 
 /*

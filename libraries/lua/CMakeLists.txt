@@ -37,7 +37,12 @@ add_library(lua STATIC
     src/lzio.c
 )
 
-# Include <lua.hpp> from C++, which wraps the C headers in extern "C"
+# Built as C++, so a Lua error unwinds with an exception and the plugin
+# code's destructors run. As C it would longjmp past them. Include lua.h,
+# lauxlib.h and lualib.h directly, not lua.hpp, whose extern "C" would
+# look for C names that don't exist
+get_target_property(LUA_SOURCES lua SOURCES)
+set_source_files_properties(${LUA_SOURCES} PROPERTIES LANGUAGE CXX)
 target_include_directories(lua PUBLIC src)
 
 # mkstemp instead of tmpnam on macOS and Linux. Plugins can't load C

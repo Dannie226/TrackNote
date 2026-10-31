@@ -9,10 +9,12 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Oldest macOS to run on")
 # Raise for each release. The macOS installer is named after it
 project(TrackNote VERSION 0.1.0)
 
-# MinGW: put libstdc++ and libgcc inside the .exe, so it doesn't load
-# another toolchain's DLL (Git Bash's) or need them shipped next to it
+# MinGW: put libstdc++, libgcc and libwinpthread inside the .exe, so it
+# doesn't load another toolchain's DLL (Git Bash's) or need them shipped
+# next to it. -static covers all three. Windows' own DLLs and PDFium are
+# still loaded from their import libraries
 if(MINGW)
-    add_link_options(-static-libgcc -static-libstdc++)
+    add_link_options(-static)
 endif()
 
 add_subdirectory(libraries/glfw)
@@ -276,6 +278,30 @@ foreach(test PluginVersionTests PluginManifestTests DependencyResolverTests)
     add_executable(${test} tests/${test}.cpp)
     target_link_libraries(${test} PRIVATE tracknote_plugins)
     add_test(NAME ${test} COMMAND ${test})
+endforeach()
+
+# Runs plugins: a sandboxed Lua state each, and the tracknote API they
+# call (see PluginApi.md). Reaches the app only through PluginHost, so
+# tests run it without a window
+add_library(tracknote_plugin_runtime STATIC
+    src/plugins/LuaPlugin.cpp
+    src/plugins/PluginApi.cpp
+    src/plugins/PluginRuntime.cpp
+)
+
+target_link_libraries(tracknote_plugin_runtime PUBLIC
+    tracknote_plugins
+    tracknote_tools
+    lua
+)
+
+foreach(test PluginSandboxTests PluginRuntimeTests)
+    add_executable(${test} tests/${test}.cpp)
+    target_link_libraries(${test} PRIVATE tracknote_plugin_runtime)
+    add_test(NAME ${test} COMMAND ${test})
+    # These run plugins that never end on purpose. If the time limit
+    # breaks, fail instead of hanging
+    set_tests_properties(${test} PROPERTIES TIMEOUT 60)
 endforeach()
 # 
 # add_executable(LibraryTests tests/LibraryTests.cpp)

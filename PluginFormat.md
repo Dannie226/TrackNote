@@ -1,8 +1,8 @@
 # TrackNote Plugin Format
 
 This document is for anyone writing a TrackNote plugin. It covers how a
-plugin is laid out on disk and what goes in its `plugin.json`. The Lua API
-that plugins call is documented separately.
+plugin is laid out on disk and what goes in its `plugin.json`. The Lua
+functions plugins call are in [PluginApi.md](PluginApi.md).
 
 Plugins are written in Lua 5.4 and run in a sandbox: they can't read or
 write files, run programs, or load compiled code. A plugin that errors is

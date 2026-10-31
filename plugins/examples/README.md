@@ -1,6 +1,12 @@
 # Example plugins
 
-Two plugins that show the plugin API working together:
+Two working plugins that show the plugin API, and broken ones that show
+every way a plugin can fail.
+
+[PluginFormat.md](../../PluginFormat.md) explains the folder layout and
+`plugin.json`. [PluginApi.md](../../PluginApi.md) lists the Lua functions.
+
+## Working
 
 - **geometry-utils** shares point helpers (circles, spirals, outlines)
   with other plugins. It draws nothing itself.
@@ -8,20 +14,37 @@ Two plugins that show the plugin API working together:
   stamp shapes around the middle of the screen and outline the lasso
   selection, and loads its colors from `palette.lua` with `require`.
 
-[PluginFormat.md](../../PluginFormat.md) explains the folder layout and
-`plugin.json`. [PluginApi.md](../../PluginApi.md) lists the Lua functions.
+## Broken on purpose
+
+Each `broken-*` folder fails in one way, and the Installed Plugins screen
+says why. `tests/ExamplePluginsTests.cpp` checks each one fails for its
+own reason, so a new broken example needs adding there too.
+
+| Folder | What's wrong |
+|---|---|
+| `broken-no-manifest` | No `plugin.json` |
+| `broken-bad-json` | `plugin.json` isn't valid JSON (a trailing comma) |
+| `broken-missing-fields` | No `name`, and `version` is a number. Also warns about a misspelled field |
+| `broken-bad-values` | Right types, wrong values: the `id`, `version`, `main` and `homepage` |
+| `broken-api-too-new` | Asks for a plugin API newer than TrackNote has |
+| `broken-duplicate-a`, `-b` | Two plugins with one id, so neither loads |
+| `broken-missing-dependency` | Needs a plugin that isn't installed |
+| `broken-wrong-version` | Needs geometry-utils 2.0.0 or newer |
+| `broken-loop-a`, `-b` | Each needs the other |
+| `broken-needs-broken` | Needs `broken-lua-error`, which fails when its Lua runs |
+| `broken-lua-error` | `main.lua` raises an error |
+| `broken-missing-main` | `main` names a file that isn't there |
+| `broken-sandbox` | Tries to read a file with `io`, which plugins don't have |
+| `broken-load-timeout` | `main.lua` never finishes |
+| `broken-out-of-memory` | `main.lua` goes over the memory limit |
+| `broken-command` | Loads and runs. One command raises an error, which flags the plugin. The other runs forever, which turns it off |
+
+`broken-load-timeout` uses up its whole time limit, so TrackNote takes
+about a second longer to start with this folder loaded.
 
 ## Trying them
 
-Either copy both folders into your plugins folder:
-
-| OS | Plugins folder |
-|---|---|
-| Windows | `%APPDATA%\TrackNote\plugins` |
-| macOS | `~/Library/Application Support/TrackNote/plugins` |
-| Linux | `~/.local/share/TrackNote/plugins` |
-
-or point TrackNote at this folder while it starts:
+Point TrackNote at this folder while it starts:
 
 ```bash
 TRACKNOTE_PLUGINS="$PWD/plugins/examples" ./build/TrackNote
@@ -31,6 +54,16 @@ TRACKNOTE_PLUGINS="$PWD/plugins/examples" ./build/TrackNote
 $env:TRACKNOTE_PLUGINS = "$PWD\plugins\examples"; .\build\TrackNote.exe
 ```
 
-The app loads them when it starts, but doesn't show installed plugins or
-their commands yet. Until it does, `tests/ExamplePluginsTests.cpp` loads
-both plugins and runs every command against a real canvas.
+then open Installed Plugins from the sidebar.
+
+To try only the working plugins, copy `geometry-utils` and `shape-stamps`
+into your plugins folder instead:
+
+| OS | Plugins folder |
+|---|---|
+| Windows | `%APPDATA%\TrackNote\plugins` |
+| macOS | `~/Library/Application Support/TrackNote/plugins` |
+| Linux | `~/.local/share/TrackNote/plugins` |
+
+The app has no menu for running plugin commands yet. Until it does,
+`tests/ExamplePluginsTests.cpp` runs every command against a real canvas.

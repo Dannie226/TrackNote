@@ -1,0 +1,8 @@
+{
+  "id": "broken-loop-a",
+  "name": "Broken: dependency loop (A)",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Needs broken-loop-b, which needs this",
+  "dependencies": { "broken-loop-b": "*" }
+}

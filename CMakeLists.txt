@@ -15,6 +15,10 @@ add_subdirectory(libraries/glad)
 
 add_executable(TrackNote
     src/main.cpp
+    src/auth/Auth.cpp
+    src/auth/Http.cpp
+    src/auth/Session.cpp
+    src/auth/Wipe.cpp
     src/ui/App.cpp
     src/ui/LoginScreen.cpp
     src/ui/LibraryScreen.cpp

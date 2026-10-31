@@ -1,6 +1,7 @@
 #pragma once
 
 #include "abstrack/Launcher.hpp"
+#include "auth/Auth.hpp"
 #include "editor/Canvas.hpp"
 #include "files/export/ExportController.hpp"
 #include "files/import/ImportController.hpp"
@@ -13,14 +14,10 @@
 #include <cstdint>
 #include <map>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <string>
 
 enum class Screen : uint8_t { Login, Library, Editor, Marketplace };
-
-// different providers oa
-enum class OAuthProvider : uint8_t { Google, Microsoft, Apple, Count };
 
 struct LoginUi {
     char username[64] = "";
@@ -106,34 +103,6 @@ struct MarketplaceUi {
 };
 
 /*
- * The signed-in user's session token. Kept in memory only, wiped when
- * cleared. Safe to use from the autosave thread as well as the UI thread
- */
-class Session {
-public:
-    Session() = default;
-    ~Session();
-    Session(const Session&) = delete;
-    Session& operator=(const Session&) = delete;
-
-    bool Active() const;
-
-    // Takes the token (wiping any previous one). An empty token clears
-    void Set(std::string&& token);
-
-    // Wipes the token. The server still has to invalidate it on logout
-    void Clear();
-
-    // Appends "Authorization: Bearer <token>" to out. False if signed out.
-    // Builds the header here so the token never has to be copied around
-    bool AuthHeader(std::string& out) const;
-
-private:
-    mutable std::mutex mutex_;
-    std::string token_;
-};
-
-/*
  * State shared by every screen. Each screen is drawn by its own
  * function so screens stay independent of each other
  */
@@ -216,20 +185,6 @@ struct App {
      */
     void Frame();
 };
-
-struct HttpResponse {
-    long status = 0;
-    std::string body;
-    std::string error;
-};
-
-// GET and POST over https only. They return false, with out.error set, if
-// the request couldn't be completed. True means the server answered, so
-// check out.status. POST sends body as given and doesn't copy it
-// Pass a session to send its token as a bearer header
-bool HttpsGet(const std::string& url, HttpResponse& out, const Session* session = nullptr);
-bool HttpsPost(const std::string& url, const std::string& body, HttpResponse& out,
-               const Session* session = nullptr);
 
 void DrawLoginScreen(App& app);
 void DrawLibraryScreen(App& app);

@@ -38,8 +38,11 @@ func main() {
 		log.Fatal(err)
 	}
 
-	// Testing KEK just so I have something...
-	kek := LoadKEK(awsCfg)
+	kek, err := LoadKEK(awsCfg)
+
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	keyManager, err := keys.NewKeyManager(pool, kek[:])
 

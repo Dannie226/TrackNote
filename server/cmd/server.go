@@ -12,8 +12,6 @@ import (
 	"github.com/Dannie226/TrackNote/server/internal/routes"
 	"github.com/Dannie226/TrackNote/server/internal/storage"
 	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/config"
-	"github.com/aws/aws-sdk-go-v2/credentials/ec2rolecreds"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

@@ -308,3 +308,37 @@ The session handling is built into the client, with the response parsing left as
 - **`App::LogOut()`** clears the session and returns to the login screen. Nothing calls it yet, so you'll need to wire it to a button.
 
 Two things aren't done yet. Expired sessions aren't handled: on a 401 from an authenticated request, nothing signs the user out or tries a refresh. I held back because you'd call `LogOut()` or a refresh from wherever the request is made, and that depends on where autosave ends up. Also, `LogOut()` only clears the local token. The server still has to invalidate it, which needs a logout endpoint call once the server exists.
+
+## Commit 4c36879
+#### Prompt: move all the auth code in ui/App to auth
+`CurlReady` is used before it's defined, and the credential code in `Auth.cpp` needs it too. I'll declare it in `Http.hpp` and define it before first use.
+
+Now the account logic itself (`Auth.hpp`/`Auth.cpp`): register, log in, OAuth.
+
+Now I'll strip the moved code out of `App.hpp` and `App.cpp`, and keep thin `App::Register`/`LogIn`/`LogOut`/`LogInWith` wrappers so `LoginScreen.cpp` doesn't change.
+
+Now the CMake sources, then a compile check.
+
+The sandbox lacks the curl and GLFW headers. I'll try to install them so the check is real.
+
+GLFW headers are in. The curl package 404'd, so I'll try the other mirror for it.
+
+The four `auth/` files compile clean under `-Wall`. The UI files only fail on a missing system GL header, so I'll bypass that with `GLFW_INCLUDE_NONE`.
+
+Everything compiles; the only warnings are existing `-Wreorder` ones in `Action.hpp`. Packaging the updated project.
+
+I moved the auth code out of `ui/App` into `src/auth/`. The new files compile cleanly, and `App.cpp` and `LoginScreen.cpp` compile with only existing warnings. I haven't built or run the full app, so please do a full build on your side.
+
+The new files in `src/auth/`:
+- **`Wipe.hpp` / `Wipe.cpp`:** the secure memory-wipe helpers.
+- **`Session.hpp` / `Session.cpp`:** the `Session` token class.
+- **`Http.hpp` / `Http.cpp`:** `HttpResponse`, `HttpsGet`, `HttpsPost` and the libcurl setup.
+- **`Auth.hpp` / `Auth.cpp`:** `OAuthProvider` and the credential logic. `RegisterAccount()` holds the old `Register()` validation and POST. `Authenticate()` holds the old `LogIn()` request and token handling. `AuthenticateWithProvider()` is the OAuth stub.
+
+`App.hpp` and `App.cpp` lost the `Session` class, `HttpResponse`, the curl helpers and `Wipe`. I also removed the `<curl>`, `<regex>` and `<mutex>` includes they no longer need. `App::Register()`, `LogIn()`, `LogOut()` and `LogInWith()` remain as thin wrappers, because they set `screen` and `loginUi`, which are UI state. That means `LoginScreen.cpp` didn't need any changes. I also added the four new `.cpp` files to the `TrackNote` target in `CMakeLists.txt`.
+
+I kept the behaviour the same, including the existing quirk that empty username and password still go straight to the Library, and the placeholder empty server URLs.
+
+`src/auth/go.sum` was already in that folder and I left it alone.
+
+The files are in `TrackNote.tar`; it's a fresh archive of the whole project, so it replaces your upload.

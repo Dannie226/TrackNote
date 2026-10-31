@@ -18,7 +18,9 @@ Each plugin is one folder inside the TrackNote plugins folder:
 | macOS | `~/Library/Application Support/TrackNote/plugins` |
 | Linux | `$XDG_DATA_HOME/TrackNote/plugins`, or `~/.local/share/TrackNote/plugins` |
 
-TrackNote reads the plugins when it starts.
+TrackNote reads the plugins when it starts. While writing a plugin, the
+`TRACKNOTE_PLUGINS` environment variable can point TrackNote at another
+folder instead, like this repository's `plugins/examples`.
 
 ## Folder layout
 

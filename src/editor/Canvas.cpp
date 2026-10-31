@@ -190,7 +190,48 @@ void Canvas::EndStroke() {
 
     stroke.id = strokeId;
     where[strokeId] = {strokePage, strokeLayer};
-    tree.AddAction(Action(strokeId, std::move(d), 0, 0));
+    Record(Action(strokeId, std::move(d), 0, 0));
+}
+
+bool Canvas::AddStroke(Tool tool, Color color, float width,
+                       const std::vector<InputPoint>& points) {
+    Layer& layer = pages[curPage].layers[activeLayer()];
+    if (!layer.visible || points.empty() || drawing || shaping) {
+        return false;
+    }
+    strokePage = curPage;
+    strokeLayer = activeLayer();
+    layer.strokes.push_back({tool, color, width, points, {}});
+    Reshape(layer.strokes.back());
+    // EndStroke records whatever stroke is being drawn
+    drawing = true;
+    EndStroke();
+    return true;
+}
+
+void Canvas::Record(Action action) {
+    if (grouping) {
+        grouped.push_back(std::move(action));
+    } else {
+        tree.AddAction(std::move(action));
+    }
+}
+
+void Canvas::BeginGroup() {
+    EndErase();
+    grouping = true;
+}
+
+void Canvas::EndGroup() {
+    grouping = false;
+    if (grouped.size() == 1) {
+        tree.AddAction(std::move(grouped.front()));
+    } else if (grouped.size() > 1) {
+        GroupData group;
+        group.actions = std::move(grouped);
+        tree.AddAction(Action(0, std::move(group), 0, 0));
+    }
+    grouped.clear();
 }
 
 constexpr float kMinShapeSize = 3.0f;
@@ -213,16 +254,16 @@ void Canvas::RecordShape() {
     ShapeData data{*shape.shape};
     shape.id = shapeId;
     where[shapeId] = {strokePage, strokeLayer};
-    tree.AddAction(Action(shapeId, std::move(data), 0, 0));
+    Record(Action(shapeId, std::move(data), 0, 0));
 }
 
-void Canvas::AddShape(const ShapeParams& params) {
+bool Canvas::AddShape(const ShapeParams& params) {
 
     Layer& layer = pages[curPage].layers[activeLayer()];
 
     if (!layer.visible) {
 
-        return;
+        return false;
 
     }
 
@@ -230,6 +271,7 @@ void Canvas::AddShape(const ShapeParams& params) {
     strokeLayer = activeLayer();
     layer.strokes.push_back(MakeShapeStroke(params));
     RecordShape();
+    return true;
 
 }
 

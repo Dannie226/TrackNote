@@ -306,7 +306,8 @@ int PluginApi::AddStroke(lua_State* L) {
     LuaPlugin& self = LuaPlugin::From(L);
     if (!self.host.AddStroke(static_cast<Tool>(tool), color,
                              static_cast<float>(width), points)) {
-        return luaL_error(L, "%s: no note is open", function);
+        return luaL_error(L, "%s: no note is open, or its layer is hidden",
+                          function);
     }
     return 0;
 }
@@ -365,7 +366,8 @@ int PluginApi::AddShape(lua_State* L) {
     shape.fillColor = ColorField(L, 1, function, "fillColor", 0xBFDBFE);
 
     if (!LuaPlugin::From(L).host.AddShape(shape)) {
-        return luaL_error(L, "%s: no note is open", function);
+        return luaL_error(L, "%s: no note is open, or its layer is hidden",
+                          function);
     }
     return 0;
 }

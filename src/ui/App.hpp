@@ -6,6 +6,8 @@
 #include "files/import/ImportController.hpp"
 #include "input/InputManager.h"
 #include "library/Library.hpp"
+#include "plugins/CanvasPluginHost.hpp"
+#include "plugins/PluginRuntime.hpp"
 #include "tools/ColorOptions.hpp"
 #include "ui/Shortcuts.hpp"
 #include "ui/Theme.hpp"
@@ -83,11 +85,12 @@ struct EditorUi {
 
 };
 
-// Plugins are a backlog story, so installs only last until exit
 struct MarketplaceUi {
     char search[128] = "";
     int category = 0;
-    std::map<std::string, bool> installed; // by plugin id
+    // The catalog is still a mock with no server, so its installs only
+    // last until exit. Installed plugins are real, in App::plugins
+    std::map<std::string, bool> installed; // by catalog id
 };
 
 /*
@@ -118,6 +121,12 @@ struct App {
 
     int64_t now = 0; // unix seconds, refreshed every frame
 
+    // Installed plugins, loaded from pluginsFolder (PluginFormat.md).
+    // The host comes first so it outlives the runtime that uses it
+    std::string pluginsFolder;
+    CanvasPluginHost pluginHost;
+    PluginRuntime plugins;
+
     /*
      * The first open in a session reads the note from its source. After
      * that the canvas stays in memory, so undo reaches past saves until
@@ -143,6 +152,15 @@ struct App {
      */
     bool UseNotesFolder(const std::string& path);
     void UseSampleNotes();
+
+    /*
+     * Unloads the plugins and loads them again from the plugins folder,
+     * making the folder if it's missing
+     */
+    void LoadPlugins();
+
+    // The open note's canvas, or null when no note is open
+    Canvas* OpenCanvas();
 
     /*
      * Draws the whole window for this frame

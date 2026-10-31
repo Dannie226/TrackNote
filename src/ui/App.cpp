@@ -1,6 +1,7 @@
 #include "./App.hpp"
 
 #include "model/DiskNoteSource.hpp"
+#include "plugins/PluginPaths.hpp"
 
 #include "imgui.h"
 
@@ -9,10 +10,40 @@
 #include <filesystem>
 
 App::App(const std::string& notesFolder)
-    : fonts(LoadTheme()), now(std::time(nullptr)) {
+    : fonts(LoadTheme()), now(std::time(nullptr)),
+      pluginHost([this] { return OpenCanvas(); },
+                 [this]() -> const Camera* {
+                     // The camera only shows the note it was fitted to
+                     bool shown = OpenCanvas() &&
+                                  editorUi.cameraNoteId == openNoteId;
+                     return shown ? &editorUi.camera : nullptr;
+                 }),
+      plugins(pluginHost) {
     if (notesFolder.empty() || !UseNotesFolder(notesFolder)) {
         UseSampleNotes();
     }
+    LoadPlugins();
+}
+
+void App::LoadPlugins() {
+    pluginHost.ClearLog();
+    pluginsFolder = DefaultPluginsFolder();
+    if (pluginsFolder.empty()) {
+        plugins.Unload();
+        return;
+    }
+    std::error_code error;
+    std::filesystem::create_directories(
+        std::filesystem::u8path(pluginsFolder), error);
+    plugins.LoadFolder(pluginsFolder);
+}
+
+Canvas* App::OpenCanvas() {
+    if (openNoteId.empty()) {
+        return nullptr;
+    }
+    auto canvas = editorUi.canvases.find(openNoteId);
+    return canvas == editorUi.canvases.end() ? nullptr : &canvas->second;
 }
 
 bool App::UseNotesFolder(const std::string& path) {

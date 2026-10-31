@@ -68,6 +68,9 @@ add_executable(TrackNote
 
     src/files/import/FileImporter.cpp
     src/files/import/ImportController.cpp
+
+    # Lets plugins draw on the open note
+    src/plugins/CanvasPluginHost.cpp
 )
 # MT's DrawingController isn't built into the app. Its Stroke and Color
 # share names with the app's, and two types with one name crash at runtime
@@ -133,6 +136,7 @@ target_link_libraries(TrackNote PRIVATE
         glad
         tracknote_library
         tracknote_tools
+        tracknote_plugin_runtime
 )
 
 # Fonts are read from the source tree, so the app runs from any folder
@@ -266,6 +270,7 @@ add_library(tracknote_plugins STATIC
     src/plugins/PluginManifest.cpp
     src/plugins/Version.cpp
     src/plugins/DependencyResolver.cpp
+    src/plugins/PluginPaths.cpp
 )
 
 target_include_directories(tracknote_plugins PUBLIC src)
@@ -303,6 +308,25 @@ foreach(test PluginSandboxTests PluginRuntimeTests)
     # breaks, fail instead of hanging
     set_tests_properties(${test} PROPERTIES TIMEOUT 60)
 endforeach()
+
+# The example plugins in plugins/examples, against a real canvas through
+# the app's host. Canvas needs the camera and math code, which aren't in
+# a library
+add_executable(ExamplePluginsTests
+    tests/ExamplePluginsTests.cpp
+    src/plugins/CanvasPluginHost.cpp
+    src/Camera.cpp
+    src/math/Matrix2.cpp
+    src/math/Matrix3.cpp
+    src/math/Vector2.cpp
+    src/math/Vector3.cpp
+)
+target_link_libraries(ExamplePluginsTests PRIVATE tracknote_plugin_runtime)
+target_compile_definitions(ExamplePluginsTests PRIVATE
+    TRACKNOTE_EXAMPLE_PLUGINS="${CMAKE_CURRENT_SOURCE_DIR}/plugins/examples"
+)
+add_test(NAME ExamplePluginsTests COMMAND ExamplePluginsTests)
+set_tests_properties(ExamplePluginsTests PROPERTIES TIMEOUT 60)
 # 
 # add_executable(LibraryTests tests/LibraryTests.cpp)
 # target_link_libraries(LibraryTests PRIVATE tracknote_library)

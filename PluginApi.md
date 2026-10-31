@@ -129,8 +129,9 @@ Everything one command changes on the canvas is a single undo step.
 
 ## `tracknote.canvas`
 
-These work on the note that's open. Positions are canvas coordinates. Each
-function raises an error if no note is open.
+These work on the note that's open. Positions are canvas coordinates.
+`addStroke` and `addShape` draw on the current page's active layer, and
+raise an error if no note is open or that layer is hidden.
 
 Unknown fields cause an error, so a typo like `widht` is caught instead of
 ignored.

@@ -36,7 +36,8 @@ public:
     virtual void BeginEdit(const std::string& pluginId) {}
     virtual void EndEdit(const std::string& pluginId) {}
 
-    // These return false when no note is open
+    // These return false when no note is open, or nothing can be added
+    // to it right now, like when the active layer is hidden
     virtual bool AddStroke(Tool tool, Color color, float width,
                            const std::vector<InputPoint>& points) = 0;
     virtual bool AddShape(const ShapeParams& shape) = 0;

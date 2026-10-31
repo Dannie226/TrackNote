@@ -63,7 +63,17 @@ public:
     void EndStroke();
     bool IsDrawing() const { return drawing; }
 
-    void AddShape(const ShapeParams& params);
+    /*
+     * Adds a finished stroke to the active layer, with its points in
+     * canvas coordinates. For strokes that don't come from the mouse,
+     * like a plugin's. Returns false and adds nothing when the layer is
+     * hidden, there are no points, or a stroke or shape is being drawn
+     */
+    bool AddStroke(Tool tool, Color color, float width,
+                   const std::vector<InputPoint>& points);
+
+    // False when the active layer is hidden, so nothing was added
+    bool AddShape(const ShapeParams& params);
     void BeginShape(const ShapeParams& base, InputPoint start);
     void DragShape(InputPoint point);
     void EndShape();
@@ -155,7 +165,16 @@ public:
      */
     void EndErase();
 
+    /*
+     * Strokes and shapes added between these are one undo step, like
+     * everything one plugin command draws
+     */
+    void BeginGroup();
+    void EndGroup();
+
 private:
+    // Adds to the undo tree, or to the open group
+    void Record(Action action);
     // Adds the last placed shape to the undo tree
     void RecordShape();
     // Take an action off the canvas or put it back
@@ -187,6 +206,8 @@ private:
     UndoTree tree;
     SharedRef<UndoTree::Node> saved;
     std::vector<Action> erasing; // removed by the eraser since it went down
+    bool grouping = false;
+    std::vector<Action> grouped; // added since BeginGroup
     std::map<uint64_t, Stroke> erased; // by id, so undo can bring them back
 
     std::vector<InputPoint> lasso;

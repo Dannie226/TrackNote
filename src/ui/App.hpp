@@ -18,7 +18,7 @@
 #include <optional>
 #include <string>
 
-enum class Screen : uint8_t { Library, Editor, Marketplace };
+enum class Screen : uint8_t { Library, Editor, Marketplace, Plugins };
 
 struct LibraryUi {
     LibraryQuery query;
@@ -93,6 +93,11 @@ struct MarketplaceUi {
     std::map<std::string, bool> installed; // by catalog id
 };
 
+// The installed plugins screen
+struct PluginsUi {
+    bool attentionOnly = false; // only plugins with errors or problems
+};
+
 /*
  * State shared by every screen. Each screen is drawn by its own
  * function so screens stay independent of each other
@@ -112,6 +117,7 @@ struct App {
     LibraryUi libraryUi;
     EditorUi editorUi;
     MarketplaceUi marketplaceUi;
+    PluginsUi pluginsUi;
 
     // Mouse and trackpad strokes, from every backend main adds
     InputManager input;
@@ -171,4 +177,11 @@ struct App {
 void DrawLibraryScreen(App& app);
 void DrawEditorScreen(App& app);
 void DrawMarketplaceScreen(App& app);
+void DrawPluginsScreen(App& app);
+
+/*
+ * How many plugins need a look: running ones that have logged errors,
+ * and ones that aren't running. Shown on the sidebar
+ */
+int PluginsNeedingAttention(const App& app);
 void DrawSidebar(App& app, float width);

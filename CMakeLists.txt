@@ -31,6 +31,7 @@ add_executable(TrackNote
     src/ui/Widgets.cpp
     src/ui/Sidebar.cpp
     src/ui/MarketplaceScreen.cpp
+    src/ui/PluginsScreen.cpp
     src/ui/EditorScreen.cpp
     src/ui/UndoHistory.cpp
     src/ui/ExportMenu.cpp

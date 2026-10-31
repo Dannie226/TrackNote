@@ -4,6 +4,7 @@
 
 #include <deque>
 #include <functional>
+#include <map>
 #include <string>
 
 class Camera;
@@ -44,11 +45,27 @@ public:
 
     // Oldest first
     const std::deque<PluginLogEntry>& Entries() const { return entries; }
-    void ClearLog() { entries.clear(); }
+
+    /*
+     * Errors a plugin has logged, like failed commands, and the newest
+     * one's message. Kept apart from Entries, so old errors still count
+     * once they've scrolled out of the log
+     */
+    int ErrorCount(const std::string& pluginId) const;
+    std::string LastError(const std::string& pluginId) const;
+
+    // Forgets the log and the error counts, for when plugins reload
+    void ClearLog();
 
 private:
+    struct ErrorTally {
+        int count = 0;
+        std::string last;
+    };
+
     std::function<Canvas*()> canvas;
     std::function<const Camera*()> camera;
     Canvas* editing = nullptr; // the canvas grouping a command's changes
     std::deque<PluginLogEntry> entries;
+    std::map<std::string, ErrorTally> errors; // by plugin id
 };

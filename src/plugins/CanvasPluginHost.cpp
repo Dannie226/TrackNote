@@ -13,6 +13,26 @@ void CanvasPluginHost::Log(const std::string& pluginId, PluginLogLevel level,
     while (entries.size() > kMaxLogEntries) {
         entries.pop_front();
     }
+    if (level == PluginLogLevel::Error) {
+        ErrorTally& tally = errors[pluginId];
+        tally.count++;
+        tally.last = message;
+    }
+}
+
+int CanvasPluginHost::ErrorCount(const std::string& pluginId) const {
+    auto tally = errors.find(pluginId);
+    return tally == errors.end() ? 0 : tally->second.count;
+}
+
+std::string CanvasPluginHost::LastError(const std::string& pluginId) const {
+    auto tally = errors.find(pluginId);
+    return tally == errors.end() ? "" : tally->second.last;
+}
+
+void CanvasPluginHost::ClearLog() {
+    entries.clear();
+    errors.clear();
 }
 
 void CanvasPluginHost::BeginEdit(const std::string&) {

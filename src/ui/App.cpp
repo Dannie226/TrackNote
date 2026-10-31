@@ -177,6 +177,9 @@ void App::Frame() {
     case Screen::Marketplace:
         DrawMarketplaceScreen(*this);
         break;
+    case Screen::Plugins:
+        DrawPluginsScreen(*this);
+        break;
     }
 
     ImGui::End();

@@ -36,7 +36,7 @@ func setup(encOutput io.Writer, encInput io.Reader) (*storage.Encrypter, *storag
 		return nil, nil, err
 	}
 
-	dec, err := storage.NewDecrypter(encInput, key)
+	dec, err := storage.NewDecrypter(encInput, key, iv)
 
 	if err != nil {
 		return nil, nil, err

@@ -36,12 +36,6 @@ func NewEncrypter(w io.Writer, key [32]byte, iv [12]byte) (*Encrypter, error) {
 		return nil, err
 	}
 
-	_, err = w.Write(iv[:])
-
-	if err != nil {
-		return nil, err
-	}
-
 	return &Encrypter{
 		buf:      buf,
 		iv:       iv,

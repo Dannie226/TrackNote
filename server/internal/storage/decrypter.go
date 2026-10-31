@@ -26,17 +26,9 @@ type Decrypter struct {
 	readOffset int
 }
 
-func NewDecrypter(r io.Reader, key [32]byte) (*Decrypter, error) {
+func NewDecrypter(r io.Reader, key [32]byte, iv [12]byte) (*Decrypter, error) {
 
 	block, err := aes.NewCipher(key[:])
-
-	if err != nil {
-		return nil, err
-	}
-
-	iv := [12]byte{}
-
-	_, err = io.ReadFull(r, iv[:])
 
 	if err != nil {
 		return nil, err

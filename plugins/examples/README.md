@@ -54,16 +54,13 @@ TRACKNOTE_PLUGINS="$PWD/plugins/examples" ./build/TrackNote
 $env:TRACKNOTE_PLUGINS = "$PWD\plugins\examples"; .\build\TrackNote.exe
 ```
 
-then open Installed Plugins from the sidebar.
+then open Installed Plugins from the sidebar to see which loaded. To run
+the commands, open a note and press **Plugins** in the editor's header:
+shape-stamps' and broken-command's commands are listed there.
 
-To try only the working plugins, copy `geometry-utils` and `shape-stamps`
-into your plugins folder instead:
+To try only the working plugins, install them like any other plugin:
+open Installed Plugins, press **Open folder**, drag `geometry-utils` and
+`shape-stamps` into the folder that opens, and press **Reload**.
 
-| OS | Plugins folder |
-|---|---|
-| Windows | `%APPDATA%\TrackNote\plugins` |
-| macOS | `~/Library/Application Support/TrackNote/plugins` |
-| Linux | `~/.local/share/TrackNote/plugins` |
-
-The app has no menu for running plugin commands yet. Until it does,
-`tests/ExamplePluginsTests.cpp` runs every command against a real canvas.
+`tests/ExamplePluginsTests.cpp` also runs every command against a real
+canvas.

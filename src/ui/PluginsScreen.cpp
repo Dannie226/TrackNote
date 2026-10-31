@@ -1,4 +1,6 @@
 #include "./App.hpp"
+#include "./Icons.hpp"
+#include "./OpenFolder.hpp"
 #include "./Widgets.hpp"
 
 #include <cfloat>
@@ -217,17 +219,39 @@ void DrawPluginsScreen(App& app) {
     ui::DrawText(draw, app.fonts.heading,
                  ImVec2(origin.x + kPad, origin.y + 24), Palette::Text,
                  "Installed Plugins");
+    // Installing is dropping a plugin's folder into the plugins folder,
+    // so Open folder shows it in the file manager, then Reload loads it
+    float right = origin.x + width - kPad;
+    float reloadWidth = ui::Measure(app.fonts.medium, "Reload").x + 44;
+    float openWidth = ui::Measure(app.fonts.medium, "Open folder").x + 64;
+    float buttonsWidth = openWidth + 8 + reloadWidth;
+
     std::string folder = app.pluginsFolder.empty()
                              ? "There's no app data folder to load plugins from"
                              : "From " + app.pluginsFolder;
-    float right = origin.x + width - kPad;
-    float reloadWidth = ui::Measure(app.fonts.medium, "Reload").x + 44;
+    bool failed = !ui.folderError.empty();
     ui::DrawText(draw, app.fonts.body, ImVec2(origin.x + kPad, origin.y + 52),
-                 Palette::TextMuted,
-                 ui::Ellipsize(app.fonts.body, folder,
-                               width - kPad * 2 - reloadWidth - 16)
+                 failed ? Palette::Error : Palette::TextMuted,
+                 ui::Ellipsize(app.fonts.body, failed ? ui.folderError : folder,
+                               width - kPad * 2 - buttonsWidth - 16)
                      .c_str());
-    ImGui::SetCursorScreenPos(ImVec2(right - reloadWidth, origin.y + 25));
+
+    ImGui::SetCursorScreenPos(ImVec2(right - buttonsWidth, origin.y + 25));
+    ImGui::BeginDisabled(app.pluginsFolder.empty());
+    if (ui::Button("##open-plugins", app.fonts, Icon::Folder, "Open folder",
+                   true)) {
+        // The folder is made at startup, but may have been deleted since
+        std::error_code error;
+        std::filesystem::create_directories(
+            std::filesystem::u8path(app.pluginsFolder), error);
+        ui.folderError = OpenInFileManager(app.pluginsFolder)
+                             ? ""
+                             : "Couldn't open the file manager. The folder "
+                               "is " + app.pluginsFolder;
+    }
+    ImGui::EndDisabled();
+    ui::Tooltip("Put each plugin's folder in here, then press Reload");
+    ImGui::SameLine(0, 8);
     if (ui::Button("##reload-plugins", app.fonts, "", "Reload", false)) {
         app.LoadPlugins();
     }
@@ -284,9 +308,9 @@ void DrawPluginsScreen(App& app) {
     if (!shownAny) {
         const char* empty =
             plugins.empty()
-                ? "No plugins installed yet. Put a plugin's folder in the "
-                  "folder above, then press Reload. PluginFormat.md explains "
-                  "how to write one."
+                ? "No plugins installed yet. Press Open folder, drag each "
+                  "plugin's folder into it, then press Reload. "
+                  "PluginFormat.md explains how to write one."
                 : "Every plugin is running without errors.";
         float textWidth = inner - kRowPad * 2;
         float boxHeight = WrappedHeight(app.fonts.body, empty, textWidth) + 32;

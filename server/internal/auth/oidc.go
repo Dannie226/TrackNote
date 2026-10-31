@@ -24,7 +24,7 @@ type OIDCAuthenticator struct {
 	pool     *pgxpool.Pool
 	issuer   string
 	m        *keys.KeyManager
-	s        *keys.SelectingEncryptor
+	s        *keys.SelectingEncrypter
 
 	verifyRedirectURL string
 	createRedirectURL string
@@ -36,7 +36,7 @@ type OIDCInfo struct {
 }
 
 func NewOIDCAuthenticator(
-	pool *pgxpool.Pool, m *keys.KeyManager, s *keys.SelectingEncryptor,
+	pool *pgxpool.Pool, m *keys.KeyManager, s *keys.SelectingEncrypter,
 	issuer, clientID, clientSecret string,
 	verifyRedirectURL, createRedirectURL string,
 ) (*OIDCAuthenticator, error) {

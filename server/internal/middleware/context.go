@@ -24,8 +24,8 @@ type sqlInfo struct {
 
 type authInfo struct {
 	userId         int64
-	userSelector   *keys.SelectingEncryptor
-	globalSelector *keys.SelectingEncryptor
+	userSelector   *keys.SelectingEncrypter
+	globalSelector *keys.SelectingEncrypter
 }
 
 func addLogger(ctx context.Context, logger *slog.Logger) context.Context {
@@ -62,10 +62,10 @@ func GetUserID(ctx context.Context) int64 {
 	return ctx.Value(authKey).(*authInfo).userId
 }
 
-func GetUserSelector(ctx context.Context) *keys.SelectingEncryptor {
+func GetUserSelector(ctx context.Context) *keys.SelectingEncrypter {
 	return ctx.Value(authKey).(*authInfo).userSelector
 }
 
-func GetGlobalSelector(ctx context.Context) *keys.SelectingEncryptor {
+func GetGlobalSelector(ctx context.Context) *keys.SelectingEncrypter {
 	return ctx.Value(authKey).(*authInfo).globalSelector
 }

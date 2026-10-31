@@ -42,7 +42,7 @@ func LoggingMiddleware(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reqID := requestID.Add(1)
 
-		logger := slog.Default().With("request id", reqID)
+		logger := slog.Default().With("request id", reqID, "path", r.URL.Path)
 
 		r2 := r.WithContext(addLogger(r.Context(), logger))
 		w2 := statusResponseWriter{

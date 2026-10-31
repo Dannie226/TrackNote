@@ -275,7 +275,7 @@ func (m *KeyManager) GetKey(ctx context.Context, name string, t keyType) ([]byte
 	return decKey, key.ID, nil
 }
 
-func (m *KeyManager) GetSelectingEncryptor(ctx context.Context, name string) (*SelectingEncryptor, error) {
+func (m *KeyManager) GetSelectingEncryptor(ctx context.Context, name string) (*SelectingEncrypter, error) {
 	encKey, _, err := m.GetKey(ctx, name+"_enc_key", Encryption)
 
 	if err != nil {
@@ -288,7 +288,7 @@ func (m *KeyManager) GetSelectingEncryptor(ctx context.Context, name string) (*S
 		return nil, fmt.Errorf("Failed to get HMAC key")
 	}
 
-	s, err := NewSelectingEncryptor(encKey, hashKey)
+	s, err := NewSelectingEncrypter(encKey, hashKey)
 
 	if err != nil {
 		return nil, fmt.Errorf("Failed to create encryptor: %w", err)

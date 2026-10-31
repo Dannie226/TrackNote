@@ -16,7 +16,7 @@ import (
 // The whitelist is a list of prefixes to whitelist.
 // Must have the SQL middleware ahead of this one so that way
 // the middleware can authenticate the session id
-func AuthMiddleware(whitelist []string, userSelector *keys.SelectingEncryptor, manager *keys.KeyManager) Middleware {
+func AuthMiddleware(whitelist []string, userSelector *keys.SelectingEncrypter, manager *keys.KeyManager) Middleware {
 	logger := slog.Default().WithGroup("Authentication")
 
 	return func(h http.Handler) http.Handler {

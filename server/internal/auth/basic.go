@@ -18,7 +18,7 @@ import (
 )
 
 type basicAuthenticator struct {
-	s *keys.SelectingEncryptor
+	s *keys.SelectingEncrypter
 	m *keys.KeyManager
 	c *email.EmailClient
 }
@@ -38,7 +38,7 @@ type BasicAuthInfo struct {
 	Email string `json:"email"`
 }
 
-func NewBasicAuthenticator(s *keys.SelectingEncryptor, m *keys.KeyManager, c *email.EmailClient) Authenticator {
+func NewBasicAuthenticator(s *keys.SelectingEncrypter, m *keys.KeyManager, c *email.EmailClient) Authenticator {
 	a := &basicAuthenticator{
 		s: s,
 		m: m,

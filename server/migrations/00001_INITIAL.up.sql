@@ -40,12 +40,20 @@ create table user_oicd_auth (
 create table notes (
     id bigserial primary key,
     note_key bytea not null,
+    note_iv  bytea not null,
     owner bigint not null references users(id) on delete cascade,
     name_hash bytea not null,
     name bytea not null,
     object_id bytea not null unique,
 
     unique(owner, name_hash)
+);
+
+create table upload_tokens (
+    id bigserial primary key,
+    token bytea not null unique,
+    user_id bigint not null references users(id) on delete cascade,
+    expiry timestamptz not null
 );
 
 create type permission_level as enum ('Viewer', 'Editor');

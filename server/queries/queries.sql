@@ -78,3 +78,21 @@ insert into note_shared_with(note_id, user_id, permission) values ($1, $2, $3);
 
 -- name: RemoveNoteSharedWith :exec
 delete from note_shared_with where note_id=$1 and user_id=$2;
+
+-- name: CreateNoteInfo :exec
+insert into notes (note_key, note_iv, owner, name_hash, name, object_id) values ($1, $2, $3, $4, $5, $6);
+
+-- name: GetNoteInfo :one
+select id, object_id, note_key, note_iv from notes where owner=$1 and name_hash=$2;
+
+-- name: DeleteNote :execrows
+delete from notes where id=$1;
+
+-- name: CreateUploadToken :exec
+insert into upload_tokens(token, user_id, expiry) values ($1, $2, $3);
+
+-- name: GetUploadTokenId :one
+select id from upload_tokens where token=$1 and user_id=$2 and expiry<$3;
+
+-- name: DeleteUploadToken :exec
+delete from upload_tokens where id=$1;

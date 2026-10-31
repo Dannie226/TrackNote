@@ -7,6 +7,7 @@ package queries
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -75,12 +76,46 @@ func (q *Queries) CreateBasicInfo(ctx context.Context, arg CreateBasicInfoParams
 	return err
 }
 
+const CreateNoteInfo = `-- name: CreateNoteInfo :exec
+insert into notes (note_key, note_iv, owner, name_hash, name, object_id) values ($1, $2, $3, $4, $5, $6)
+`
+
+type CreateNoteInfoParams struct {
+	NoteKey  []byte
+	NoteIv   []byte
+	Owner    int64
+	NameHash []byte
+	Name     []byte
+	ObjectID []byte
+}
+
+func (q *Queries) CreateNoteInfo(ctx context.Context, arg CreateNoteInfoParams) error {
+	_, err := q.db.Exec(ctx, CreateNoteInfo,
+		arg.NoteKey,
+		arg.NoteIv,
+		arg.Owner,
+		arg.NameHash,
+		arg.Name,
+		arg.ObjectID,
+	)
+	return err
+}
+
 const CreateOICDInfo = `-- name: CreateOICDInfo :exec
 insert into user_oicd_auth (user_id, issuer, unique_id) values ($1, $2, $3)
 `
 
 func (q *Queries) CreateOICDInfo(ctx context.Context, userID int64, issuer string, uniqueID string) error {
 	_, err := q.db.Exec(ctx, CreateOICDInfo, userID, issuer, uniqueID)
+	return err
+}
+
+const CreateUploadToken = `-- name: CreateUploadToken :exec
+insert into upload_tokens(token, user_id, expiry) values ($1, $2, $3)
+`
+
+func (q *Queries) CreateUploadToken(ctx context.Context, token []byte, userID int64, expiry time.Time) error {
+	_, err := q.db.Exec(ctx, CreateUploadToken, token, userID, expiry)
 	return err
 }
 
@@ -115,6 +150,18 @@ func (q *Queries) DeleteKey(ctx context.Context, name string) error {
 	return err
 }
 
+const DeleteNote = `-- name: DeleteNote :execrows
+delete from notes where id=$1
+`
+
+func (q *Queries) DeleteNote(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.Exec(ctx, DeleteNote, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const DeleteOICDAuthState = `-- name: DeleteOICDAuthState :execrows
 delete from oicd_auth_states where state=$1 and issuer=$2
 `
@@ -125,6 +172,15 @@ func (q *Queries) DeleteOICDAuthState(ctx context.Context, state []byte, issuer 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const DeleteUploadToken = `-- name: DeleteUploadToken :exec
+delete from upload_tokens where id=$1
+`
+
+func (q *Queries) DeleteUploadToken(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, DeleteUploadToken, id)
+	return err
 }
 
 const DeleteUser = `-- name: DeleteUser :exec
@@ -206,6 +262,29 @@ func (q *Queries) GetNoteID(ctx context.Context, owner int64, nameHash []byte) (
 	return id, err
 }
 
+const GetNoteInfo = `-- name: GetNoteInfo :one
+select id, object_id, note_key, note_iv from notes where owner=$1 and name_hash=$2
+`
+
+type GetNoteInfoRow struct {
+	ID       int64
+	ObjectID []byte
+	NoteKey  []byte
+	NoteIv   []byte
+}
+
+func (q *Queries) GetNoteInfo(ctx context.Context, owner int64, nameHash []byte) (GetNoteInfoRow, error) {
+	row := q.db.QueryRow(ctx, GetNoteInfo, owner, nameHash)
+	var i GetNoteInfoRow
+	err := row.Scan(
+		&i.ID,
+		&i.ObjectID,
+		&i.NoteKey,
+		&i.NoteIv,
+	)
+	return i, err
+}
+
 const GetSubjectUserID = `-- name: GetSubjectUserID :one
 select user_id from user_oicd_auth where unique_id=$1 and issuer=$2
 `
@@ -215,6 +294,17 @@ func (q *Queries) GetSubjectUserID(ctx context.Context, uniqueID string, issuer 
 	var user_id int64
 	err := row.Scan(&user_id)
 	return user_id, err
+}
+
+const GetUploadTokenId = `-- name: GetUploadTokenId :one
+select id from upload_tokens where token=$1 and user_id=$2 and expiry<$3
+`
+
+func (q *Queries) GetUploadTokenId(ctx context.Context, token []byte, userID int64, expiry time.Time) (int64, error) {
+	row := q.db.QueryRow(ctx, GetUploadTokenId, token, userID, expiry)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const GetUserIDByEmail = `-- name: GetUserIDByEmail :one

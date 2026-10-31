@@ -39,7 +39,7 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, m *keys.KeyManager) (http.Hand
 
 	mux.HandleFunc("POST /account/create/basic/new", routes.BasicAuthenticationCreate(basicAuthenticator))
 	mux.HandleFunc("POST /account/create/basic/verify", routes.BasicAuthenticationVerifyNew(basicAuthenticator))
-	mux.HandleFunc("POST /account/create/basic/page", routes.GetBasicAuthVerifyPage)
+	mux.HandleFunc("GET /account/create/basic/page", routes.GetBasicAuthVerifyPage)
 
 	mux.HandleFunc("POST /account/verify/basic", routes.BasicAuthenticationVerify(basicAuthenticator))
 
@@ -52,10 +52,17 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, m *keys.KeyManager) (http.Hand
 	mux.HandleFunc("POST /notes/share", routes.ShareNote)
 	mux.HandleFunc("POST /notes/unshare", routes.UnshareNote)
 
+	mux.HandleFunc("POST /notes/upload_token", routes.CreateUploadToken)
+	mux.HandleFunc("POST /notes/upload", routes.UploadNoteFile(nil))
+	mux.HandleFunc("GET /notes/get_note/{filename}", routes.GetNoteFile(nil))
+	mux.HandleFunc("POST /notes/delete", routes.DeleteNoteFile(nil))
+
 	return middleware.StackMiddleware(
 		mux,
 		middleware.LoggingMiddleware,
-		middleware.MaxBytesMiddleware(4*1024),
+		middleware.MaxBytesMiddleware(4*1024, 8*1024*1024*1024, map[string]bool{
+			"/notes/upload": true,
+		}),
 		middleware.SqlMiddleware(pool),
 		middleware.AuthMiddleware([]string{
 			"/account/create",

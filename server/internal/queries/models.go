@@ -7,6 +7,7 @@ package queries
 import (
 	"database/sql/driver"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -62,6 +63,7 @@ type Key struct {
 type Note struct {
 	ID       int64
 	NoteKey  []byte
+	NoteIv   []byte
 	Owner    int64
 	NameHash []byte
 	Name     []byte
@@ -77,6 +79,13 @@ type NoteSharedWith struct {
 type OicdAuthState struct {
 	Issuer string
 	State  []byte
+}
+
+type UploadToken struct {
+	ID     int64
+	Token  []byte
+	UserID int64
+	Expiry time.Time
 }
 
 type User struct {

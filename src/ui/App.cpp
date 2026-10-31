@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 #include <ctime>
 #include <filesystem>
 #include <curl/curl.h>
@@ -61,7 +62,111 @@ bool AppendEscapedAndWipe(CURL* curl, const char* s, std::string& out) {
     return true;
 }
 
+bool CurlReady() {
+    // We do it here as a static to make it thread safe
+    // so curl is only initialized once
+    static const bool ok = (curl_global_init(CURL_GLOBAL_DEFAULT) == CURLE_OK);
+    return ok;
+}
+
+void SetHttpsOptions(CURL* curl, const std::string& url, std::string* response) {
+    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteCb);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, response);
+ 
+#if LIBCURL_VERSION_NUM >= 0x075500
+    curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "https");
+#else
+    curl_easy_setopt(curl, CURLOPT_PROTOCOLS, static_cast<long>(CURLPROTO_HTTPS));
+#endif
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
+    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
+    curl_easy_setopt(curl, CURLOPT_SSLVERSION, static_cast<long>(CURL_SSLVERSION_TLSv1_2));
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 15L);
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 7L);
+    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(curl, CURLOPT_USERAGENT, "TrackNote");
+}
+
+bool HttpsRequest(const std::string& url, const std::string* postBody, HttpResponse& out) {
+    out = {};
+    if (!CurlReady()) {
+        out.error = "Could not initialize networking";
+        return false;
+    }
+    CurlPtr curl(curl_easy_init());
+    if (!curl) {
+        out.error = "Could not initialize networking";
+        return false;
+    }
+
+    SetHttpsOptions(curl.get(), url, &out.body);
+    if (postBody) {
+        curl_easy_setopt(curl.get(), CURLOPT_POST, 1L);
+        curl_easy_setopt(curl.get(), CURLOPT_POSTFIELDS, postBody->c_str());
+        curl_easy_setopt(curl.get(), CURLOPT_POSTFIELDSIZE, static_cast<long>(postBody->size()));
+    } else {
+        curl_easy_setopt(curl.get(), CURLOPT_HTTPGET, 1L);
+    }
+
+    CURLcode rc = curl_easy_perform(curl.get());
+    if (rc != CURLE_OK) {
+        Wipe(out.body);
+        out.error = (rc == CURLE_OPERATION_TIMEDOUT)
+            ? "Connection timed out"
+            : "Could not connect to the server";
+        return false;
+    }
+    curl_easy_getinfo(curl.get(), CURLINFO_RESPONSE_CODE, &out.status);
+    return true;
+}
+
+bool PostCredentials(const std::string& url, const char* username, char* password, size_t passwordSize, HttpResponse& out, std::string& error) {
+    out = {};
+
+    CurlPtr curl(CurlReady() ? curl_easy_init() : nullptr);
+    if (!curl) {
+        Wipe(password, passwordSize);
+        error = "Could not initialize networking";
+        return false;
+    }
+
+    // Build the body, then wipe the UI password right away. The body is
+    // reserved up front (63 chars * 3 for each escaped field plus labels fits
+    // well under 512) so it never reallocates and leaves stale copies behind
+    std::string body;
+    body.reserve(512);
+    body += "username=";
+    bool ok = AppendEscapedAndWipe(curl.get(), username, body);
+    body += "&password=";
+    ok = AppendEscapedAndWipe(curl.get(), password, body) && ok;
+    Wipe(password, passwordSize);
+
+    if (!ok) {
+        Wipe(body);
+        error = "Could not encode the request";
+        return false;
+    }
+
+    bool sent = HttpsRequest(url, &body, out);
+    Wipe(body);
+    if (!sent) {
+        error = out.error;
+        return false;
+    }
+    return true;
+}
+
 }  // namespace
+
+bool HttpsGet(const std::string& url, HttpResponse& out) {
+    return HttpsRequest(url, nullptr, out);
+}
+
+bool HttpsPost(const std::string& url, const std::string& body, HttpResponse& out) {
+    return HttpsRequest(url, &body, out);
+}
 
 App::App(const std::string& notesFolder)
     : fonts(LoadTheme()), now(std::time(nullptr)) {
@@ -147,8 +252,27 @@ bool App::Register() {
         return false;
     }
 
-    // TODO: Move network code from LogIn here
+    HttpResponse response;
+    std::string url = "";
+    if (!PostCredentials(url, loginUi.username, loginUi.password, sizeof(loginUi.password), response, loginUi.error)) {
+        return false;
+    }
+
+    // TODO: Parse response.body, possibly session token when an account is made
+    Wipe(response.body);
+
+    long status = response.status;
+    if (status == 400 || status == 409 || status == 422) {
+        loginUi.error = "Couldn't create account. Check account details.";
+        return false;
+    }
+    if (status != 200 && status != 201) {
+        loginUi.error = "Registration failed. Server error (" + std::to_string(status) + ")";
+        return false;
+    }
+
     loginUi.error.clear();
+    loginUi.error = "Sent confirmation email if an account doesn't exist";
     return true;
 }
 
@@ -161,76 +285,26 @@ bool App::LogIn() {
         return true;
     }
 
-    CurlPtr curl(curl_easy_init());
-    if (!curl) {
-        Wipe(loginUi.password, sizeof(loginUi.password));
-        loginUi.error = "Could not initialize networking";
-        return false;
-    }
-
-    // Build the body, then wipe the UI password right away. The body is
-    // reserved up front (63 chars * 3 for each escaped field plus labels fits
-    // well under 512) so it never reallocates and leaves stale copies behind
-    std::string body;
-    body.reserve(512);
-    body += "username=";
-    bool ok = AppendEscapedAndWipe(curl.get(), loginUi.username, body);
-    body += "&password=";
-    ok = AppendEscapedAndWipe(curl.get(), loginUi.password, body) && ok;
-    Wipe(loginUi.password, sizeof(loginUi.password));
-
-    if (!ok) {
-        Wipe(body);
-        loginUi.error = "Could not encode the login request";
-        return false;
-    }
-
     const std::string url = "";  // Must be https
-    std::string response;
-
-    curl_easy_setopt(curl.get(), CURLOPT_URL, url.c_str());
-    curl_easy_setopt(curl.get(), CURLOPT_POST, 1L);
-    // POSTFIELDS (not COPYPOSTFIELDS): libcurl uses our buffer, so we can wipe it
-    curl_easy_setopt(curl.get(), CURLOPT_POSTFIELDS, body.c_str());
-    curl_easy_setopt(curl.get(), CURLOPT_POSTFIELDSIZE, static_cast<long>(body.size()));
-
-    curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, WriteCb);
-    curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &response);
-
-    // Keep TLS
-    curl_easy_setopt(curl.get(), CURLOPT_PROTOCOLS_STR, "https");
-    curl_easy_setopt(curl.get(), CURLOPT_FOLLOWLOCATION, 0L);
-    curl_easy_setopt(curl.get(), CURLOPT_SSL_VERIFYPEER, 1L);
-    curl_easy_setopt(curl.get(), CURLOPT_SSL_VERIFYHOST, 2L);
-    curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT, 15L);
-    curl_easy_setopt(curl.get(), CURLOPT_CONNECTTIMEOUT, 7L);
-    curl_easy_setopt(curl.get(), CURLOPT_NOSIGNAL, 1L);
-
-    CURLcode rc = curl_easy_perform(curl.get());
-
-    Wipe(body);
-
-    if (rc != CURLE_OK) {
-        loginUi.error = (rc == CURLE_OPERATION_TIMEDOUT)
-            ? "Connection timed out"
-            : "Could not connect to the server";
+    HttpResponse response;
+    if (!PostCredentials(url, loginUi.username, loginUi.password, sizeof(loginUi.password), response, loginUi.error)) {
         return false;
     }
 
-    long status = 0;
-    curl_easy_getinfo(curl.get(), CURLINFO_RESPONSE_CODE, &status);
-
-    if (status == 401 || status == 403) {
+    if (response.status == 401 || response.status == 403) {
+        Wipe(response.body);
         loginUi.error = "Incorrect username or password";
         return false;
     }
-    if (status != 200) {
-        loginUi.error = "Login failed (server error " + std::to_string(status) + ")";
+    if (response.status != 200) {
+        Wipe(response.body);
+        loginUi.error = "Login failed (server error " + std::to_string(response.status) + ")";
         return false;
     }
 
     // TODO: parse `response` (e.g. session token) and store it securely.
     // Server must validate arbitrary input
+    Wipe(response.body);
 
     loginUi.error.clear();
     screen = Screen::Library;

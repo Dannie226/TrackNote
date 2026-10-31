@@ -182,6 +182,15 @@ struct App {
     void Frame();
 };
 
+struct HttpResponse {
+    long status = 0;
+    std::string body;
+    std::string error;
+};
+
+bool HttpsGet(const std::string& url, HttpResponse& out);
+bool HttpsPost(const std::string& url, const std::string& body, HttpResponse& out);
+
 void DrawLoginScreen(App& app);
 void DrawLibraryScreen(App& app);
 void DrawEditorScreen(App& app);

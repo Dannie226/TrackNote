@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"compress/gzip"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -51,6 +52,10 @@ func (s *S3FileStore) StoreFile(
 		return fmt.Errorf("Failed to create data encrypter: %w", err)
 	}
 
+	// Error can be ignored because best compression is a
+	// valid level
+	w, _ := gzip.NewWriterLevel(enc, gzip.BestCompression)
+
 	// Just making sure it is nice and unique
 	objectId := [256]byte{}
 	rand.Read(objectId[:])
@@ -74,7 +79,7 @@ func (s *S3FileStore) StoreFile(
 	go (func() {
 		defer close(errCh)
 
-		_, err := io.Copy(enc, file)
+		_, err := io.Copy(w, file)
 
 		if err != nil {
 			err = fmt.Errorf("Failed to read file: %w", err)
@@ -148,7 +153,13 @@ func (s *S3FileStore) GetNote(
 		return false, fmt.Errorf("Failed to create object decrypter: %w", err)
 	}
 
-	_, err = io.Copy(file, dec)
+	r, err := gzip.NewReader(dec)
+
+	if err != nil {
+		return false, fmt.Errorf("Failed to create new GZIP reader: %w", err)
+	}
+
+	_, err = io.Copy(file, r)
 	cerr := out.Body.Close()
 
 	if err != nil {

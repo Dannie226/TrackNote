@@ -89,7 +89,8 @@ void SetHttpsOptions(CURL* curl, const std::string& url, std::string* response) 
     curl_easy_setopt(curl, CURLOPT_USERAGENT, "TrackNote");
 }
 
-bool HttpsRequest(const std::string& url, const std::string* postBody, HttpResponse& out) {
+bool HttpsRequest(const std::string& url, const std::string* postBody, const Session* session,
+                  HttpResponse& out) {
     out = {};
     if (!CurlReady()) {
         out.error = "Could not initialize networking";
@@ -110,7 +111,25 @@ bool HttpsRequest(const std::string& url, const std::string* postBody, HttpRespo
         curl_easy_setopt(curl.get(), CURLOPT_HTTPGET, 1L);
     }
 
+    // The header list isn't copied by libcurl, so it has to outlive the
+    // request. Each node holds a copy of the token that gets wiped after
+    curl_slist* headers = nullptr;
+    if (session) {
+        std::string header;
+        if (session->AuthHeader(header)) {
+            headers = curl_slist_append(headers, header.c_str());
+        }
+        Wipe(header);
+        if (headers) curl_easy_setopt(curl.get(), CURLOPT_HTTPHEADER, headers);
+    }
+
     CURLcode rc = curl_easy_perform(curl.get());
+
+    for (curl_slist* node = headers; node; node = node->next) {
+        Wipe(node->data, std::strlen(node->data));
+    }
+    curl_slist_free_all(headers);
+
     if (rc != CURLE_OK) {
         Wipe(out.body);
         out.error = (rc == CURLE_OPERATION_TIMEDOUT)
@@ -119,6 +138,19 @@ bool HttpsRequest(const std::string& url, const std::string* postBody, HttpRespo
         return false;
     }
     curl_easy_getinfo(curl.get(), CURLINFO_RESPONSE_CODE, &out.status);
+    return true;
+}
+
+// Pulls the session token out of a successful login response.
+// TODO: the server's response format isn't decided yet. Fill this in to
+// read the token (JSON field, header, whatever it ends up being) into
+// `token`. Return false if the response has no usable token, and LogIn
+// will fail instead of signing in without a session. Until then it
+// accepts the response and leaves `token` empty, so the session stays
+// signed out
+bool ParseLoginResponse(const std::string& body, std::string& token) {
+    (void)body;
+    token.clear();
     return true;
 }
 
@@ -149,7 +181,7 @@ bool PostCredentials(const std::string& url, const char* username, char* passwor
         return false;
     }
 
-    bool sent = HttpsRequest(url, &body, out);
+    bool sent = HttpsRequest(url, &body, nullptr, out);
     Wipe(body);
     if (!sent) {
         error = out.error;
@@ -160,12 +192,39 @@ bool PostCredentials(const std::string& url, const char* username, char* passwor
 
 }  // namespace
 
-bool HttpsGet(const std::string& url, HttpResponse& out) {
-    return HttpsRequest(url, nullptr, out);
+bool HttpsGet(const std::string& url, HttpResponse& out, const Session* session) {
+    return HttpsRequest(url, nullptr, session, out);
 }
 
-bool HttpsPost(const std::string& url, const std::string& body, HttpResponse& out) {
-    return HttpsRequest(url, &body, out);
+bool HttpsPost(const std::string& url, const std::string& body, HttpResponse& out,
+               const Session* session) {
+    return HttpsRequest(url, &body, session, out);
+}
+
+Session::~Session() { Clear(); }
+
+bool Session::Active() const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return !token_.empty();
+}
+
+void Session::Set(std::string&& token) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    Wipe(token_);
+    token_ = std::move(token);
+}
+
+void Session::Clear() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    Wipe(token_);
+}
+
+bool Session::AuthHeader(std::string& out) const {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (token_.empty()) return false;
+    out = "Authorization: Bearer ";
+    out += token_;
+    return true;
 }
 
 App::App(const std::string& notesFolder)
@@ -302,14 +361,27 @@ bool App::LogIn() {
         return false;
     }
 
-    // TODO: parse `response` (e.g. session token) and store it securely.
     // Server must validate arbitrary input
+    std::string token;
+    bool parsed = ParseLoginResponse(response.body, token);
     Wipe(response.body);
+    if (!parsed) {
+        Wipe(token);
+        loginUi.error = "Login failed (unexpected server response)";
+        return false;
+    }
+    session.Set(std::move(token));
 
     loginUi.error.clear();
     screen = Screen::Library;
     return true;
 }
+void App::LogOut() {
+    session.Clear();
+    loginUi.error.clear();
+    screen = Screen::Login;
+}
+
 // TODO: OAuth login method
 void App::LogInWith(OAuthProvider provider) {
     (void)provider;

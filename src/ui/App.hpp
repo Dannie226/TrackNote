@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 
@@ -105,6 +106,34 @@ struct MarketplaceUi {
 };
 
 /*
+ * The signed-in user's session token. Kept in memory only, wiped when
+ * cleared. Safe to use from the autosave thread as well as the UI thread
+ */
+class Session {
+public:
+    Session() = default;
+    ~Session();
+    Session(const Session&) = delete;
+    Session& operator=(const Session&) = delete;
+
+    bool Active() const;
+
+    // Takes the token (wiping any previous one). An empty token clears
+    void Set(std::string&& token);
+
+    // Wipes the token. The server still has to invalidate it on logout
+    void Clear();
+
+    // Appends "Authorization: Bearer <token>" to out. False if signed out.
+    // Builds the header here so the token never has to be copied around
+    bool AuthHeader(std::string& out) const;
+
+private:
+    mutable std::mutex mutex_;
+    std::string token_;
+};
+
+/*
  * State shared by every screen. Each screen is drawn by its own
  * function so screens stay independent of each other
  */
@@ -121,6 +150,7 @@ struct App {
     Screen screen = Screen::Login;
     std::string openNoteId;
     LoginUi loginUi;
+    Session session;
     LibraryUi libraryUi;
     EditorUi editorUi;
     MarketplaceUi marketplaceUi;
@@ -171,6 +201,11 @@ struct App {
     bool LogIn();
 
     /*
+     * Wipes the session and returns to the login screen
+     */
+    void LogOut();
+
+    /*
      * Starts signing in with a providers account. Not implemented 
      * buttons do nothing rn
      */
@@ -188,8 +223,13 @@ struct HttpResponse {
     std::string error;
 };
 
-bool HttpsGet(const std::string& url, HttpResponse& out);
-bool HttpsPost(const std::string& url, const std::string& body, HttpResponse& out);
+// GET and POST over https only. They return false, with out.error set, if
+// the request couldn't be completed. True means the server answered, so
+// check out.status. POST sends body as given and doesn't copy it
+// Pass a session to send its token as a bearer header
+bool HttpsGet(const std::string& url, HttpResponse& out, const Session* session = nullptr);
+bool HttpsPost(const std::string& url, const std::string& body, HttpResponse& out,
+               const Session* session = nullptr);
 
 void DrawLoginScreen(App& app);
 void DrawLibraryScreen(App& app);

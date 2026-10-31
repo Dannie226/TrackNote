@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
 	"crypto/tls"
 	"log"
 	"log/slog"
@@ -11,11 +10,23 @@ import (
 	"time"
 
 	"github.com/Dannie226/TrackNote/server/internal/keys"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials/ec2rolecreds"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func main() {
 	cfg, err := LoadConfig("../.secrets/config.json")
+
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	awsCfg, err := config.LoadDefaultConfig(
+		context.Background(),
+		config.WithCredentialsProvider(aws.NewCredentialsCache(ec2rolecreds.New())),
+	)
 
 	if err != nil {
 		log.Fatal(err)
@@ -28,15 +39,19 @@ func main() {
 	}
 
 	// Testing KEK just so I have something...
-	kek := sha256.Sum256([]byte("Hello"))
+	kek := LoadKEK(awsCfg)
 
 	keyManager, err := keys.NewKeyManager(pool, kek[:])
+
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
 		AddSource: true,
 	})))
 
-	handler, err := getServeMux(pool, cfg, keyManager)
+	handler, err := getServeMux(pool, cfg, awsCfg, keyManager)
 
 	if err != nil {
 		log.Fatal(err)

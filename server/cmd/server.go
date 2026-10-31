@@ -10,10 +10,14 @@ import (
 	"github.com/Dannie226/TrackNote/server/internal/keys"
 	"github.com/Dannie226/TrackNote/server/internal/middleware"
 	"github.com/Dannie226/TrackNote/server/internal/routes"
+	"github.com/Dannie226/TrackNote/server/internal/storage"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials/ec2rolecreds"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func getServeMux(pool *pgxpool.Pool, cfg *Config, m *keys.KeyManager) (http.Handler, error) {
+func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.KeyManager) (http.Handler, error) {
 	mux := http.NewServeMux()
 
 	userSelector, err := m.GetSelectingEncryptor(context.Background(), "user_selector")
@@ -37,6 +41,8 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, m *keys.KeyManager) (http.Hand
 		return nil, fmt.Errorf("Failed to create google OIDC authenticator: %w", err)
 	}
 
+	storage := storage.NewFileStore(awsCfg, "tracknote-bucket")
+
 	mux.HandleFunc("POST /account/create/basic/new", routes.BasicAuthenticationCreate(basicAuthenticator))
 	mux.HandleFunc("POST /account/create/basic/verify", routes.BasicAuthenticationVerifyNew(basicAuthenticator))
 	mux.HandleFunc("GET /account/create/basic/page", routes.GetBasicAuthVerifyPage)
@@ -53,9 +59,9 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, m *keys.KeyManager) (http.Hand
 	mux.HandleFunc("POST /notes/unshare", routes.UnshareNote)
 
 	mux.HandleFunc("POST /notes/upload_token", routes.CreateUploadToken)
-	mux.HandleFunc("POST /notes/upload", routes.UploadNoteFile(nil))
-	mux.HandleFunc("GET /notes/get_note/{filename}", routes.GetNoteFile(nil))
-	mux.HandleFunc("POST /notes/delete", routes.DeleteNoteFile(nil))
+	mux.HandleFunc("POST /notes/upload", routes.UploadNoteFile(storage))
+	mux.HandleFunc("GET /notes/get_note/{filename}", routes.GetNoteFile(storage))
+	mux.HandleFunc("POST /notes/delete", routes.DeleteNoteFile(storage))
 
 	return middleware.StackMiddleware(
 		mux,

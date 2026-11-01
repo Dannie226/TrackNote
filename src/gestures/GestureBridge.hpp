@@ -117,6 +117,11 @@ public:
 
     void Reset();
 
+    /* Temporary lockout when drawing */
+    void Lockout(double time) {
+        lockoutUntil = time + 0.1;
+    }
+
 private:
     ViewDelta Process(double time, float canvasWidth, float canvasHeight);
     // Three fingers: sets delta.pageSwipe once per swipe

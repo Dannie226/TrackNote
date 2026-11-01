@@ -85,6 +85,8 @@ void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
     if (ctx.touchpadDraws) {
         gestures.Reset();
         view_delta = ViewDelta();
+        gestures.Lockout(glfwGetTime());
+        
     } else {
         float aspect = padHeight / padWidth;
         view_delta = gestures.update(glfwGetTime(), padContacts, aspect,

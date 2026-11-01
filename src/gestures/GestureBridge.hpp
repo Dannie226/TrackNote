@@ -4,6 +4,7 @@
 #pragma once
 
 #include "GestureMatcher.hpp"
+#include <algorithm>
 #include <vector>
 
 
@@ -86,6 +87,8 @@ public:
         // than up or down, so a vertical three finger gesture doesn't turn
         // the page
         double swipeDominance = 1.5;
+        // Seconds gestures stay ignored after drawing
+        double drawLockout = 0.1;
     };
 
     GestureBridge();
@@ -117,9 +120,11 @@ public:
 
     void Reset();
 
-    /* Temporary lockout when drawing */
+    /* 
+     * Temporary lockout when drawing. Call every frame when drawing
+     */
     void Lockout(double time) {
-        lockoutUntil = time + 0.1;
+        lockoutUntil = std::max(lockoutUntil, time + config.drawLockout);
     }
 
 private:

@@ -95,6 +95,8 @@ struct EditorUi {
     double pageToastUntil = 0;    // show "Page N of M" until this time
     int stripPage = -1; // page the previews were scrolled to last frame
     bool quickView = false; // every page at once
+    char jumpTo[8] = "";    // a page number typed in quick view
+    std::string jumpError;
 
 };
 

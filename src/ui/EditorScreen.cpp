@@ -5,6 +5,7 @@
 #include "./UndoHistory.hpp"
 #include "./Widgets.hpp"
 #include "./editor/Canvas.hpp"
+#include "./editor/PageJump.hpp"
 
 #include "ui/ExportMenu.hpp"
 #include "ui/ImageTexture.hpp"
@@ -1599,10 +1600,12 @@ static void GoToPageFromQuickView(EditorUi& ui, Canvas& canvas, int page) {
 }
 
 // Every page of the note in order, with its images, ink and text boxes.
-// Clicking one goes there and closes quick view
+// Clicking one, or typing its number, goes there and closes quick view
 static void DrawQuickView(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
                           const std::string& noteId) {
     if (ui.quickView && !ImGui::IsPopupOpen("Quick view")) {
+        ui.jumpTo[0] = '\0';
+        ui.jumpError.clear();
         ImGui::OpenPopup("Quick view");
     }
     const ImGuiViewport* view = ImGui::GetMainViewport();
@@ -1623,8 +1626,34 @@ static void DrawQuickView(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
     }
     bool appearing = ImGui::IsWindowAppearing();
 
-    ImGui::TextDisabled("%d pages, on page %d", canvas.pageCount(),
-                        canvas.curPageIndex() + 1);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Go to page");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(60);
+    if (appearing) {
+        ImGui::SetKeyboardFocusHere();
+    }
+    bool go = ImGui::InputText("##jump", ui.jumpTo, sizeof(ui.jumpTo),
+                               ImGuiInputTextFlags_CharsDecimal |
+                                   ImGuiInputTextFlags_EnterReturnsTrue);
+    ImGui::SameLine();
+    go |= ImGui::Button("Go");
+    if (go) {
+        int page = ParsePageNumber(ui.jumpTo, canvas.pageCount(), ui.jumpError);
+        if (page >= 0) {
+            GoToPageFromQuickView(ui, canvas, page);
+            ImGui::EndPopup();
+            return;
+        }
+    }
+    ImGui::SameLine();
+    if (!ui.jumpError.empty()) {
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error), "%s",
+                           ui.jumpError.c_str());
+    } else {
+        ImGui::TextDisabled("%d pages, on page %d", canvas.pageCount(),
+                            canvas.curPageIndex() + 1);
+    }
 
     constexpr float kThumbWidth = 240.0f;
     constexpr float kGap = 16.0f;

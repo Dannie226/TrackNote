@@ -73,11 +73,32 @@ select exists (select 1 from keys where name=$1);
 -- name: GetNoteID :one
 select id from notes where owner=$1 and name_hash=$2;
 
+-- Sharing again with another level changes it
 -- name: AddNoteSharedWith :exec
-insert into note_shared_with(note_id, user_id, permission) values ($1, $2, $3);
+insert into note_shared_with(note_id, user_id, permission) values ($1, $2, $3)
+on conflict (note_id, user_id) do update set permission=excluded.permission;
 
 -- name: RemoveNoteSharedWith :exec
 delete from note_shared_with where note_id=$1 and user_id=$2;
+
+-- name: IsNoteOwner :one
+select exists (select 1 from notes where id=sqlc.arg(note_id) and owner=sqlc.arg(user_id));
+
+-- No row means the user has no access, unless they own the note
+-- name: GetNotePermission :one
+select permission from note_shared_with where note_id=$1 and user_id=$2;
+
+-- name: ListNoteShares :many
+select users.email, note_shared_with.permission from note_shared_with
+inner join users on note_shared_with.user_id=users.id
+where note_shared_with.note_id=$1;
+
+-- name: ListNotesSharedWithUser :many
+select notes.id, notes.name, owners.email as owner_email, note_shared_with.permission
+from note_shared_with
+inner join notes on note_shared_with.note_id=notes.id
+inner join users owners on notes.owner=owners.id
+where note_shared_with.user_id=$1;
 
 -- name: CreateNoteInfo :exec
 insert into notes (note_key, note_iv, owner, name_hash, name, object_id) values ($1, $2, $3, $4, $5, $6);

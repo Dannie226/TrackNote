@@ -25,8 +25,10 @@ func (q *Queries) AddKey(ctx context.Context, name string, keyCipher []byte) (in
 
 const AddNoteSharedWith = `-- name: AddNoteSharedWith :exec
 insert into note_shared_with(note_id, user_id, permission) values ($1, $2, $3)
+on conflict (note_id, user_id) do update set permission=excluded.permission
 `
 
+// Sharing again with another level changes it
 func (q *Queries) AddNoteSharedWith(ctx context.Context, noteID int64, userID int64, permission PermissionLevel) error {
 	_, err := q.db.Exec(ctx, AddNoteSharedWith, noteID, userID, permission)
 	return err
@@ -285,6 +287,18 @@ func (q *Queries) GetNoteInfo(ctx context.Context, owner int64, nameHash []byte)
 	return i, err
 }
 
+const GetNotePermission = `-- name: GetNotePermission :one
+select permission from note_shared_with where note_id=$1 and user_id=$2
+`
+
+// No row means the user has no access, unless they own the note
+func (q *Queries) GetNotePermission(ctx context.Context, noteID int64, userID int64) (PermissionLevel, error) {
+	row := q.db.QueryRow(ctx, GetNotePermission, noteID, userID)
+	var permission PermissionLevel
+	err := row.Scan(&permission)
+	return permission, err
+}
+
 const GetSubjectUserID = `-- name: GetSubjectUserID :one
 select user_id from user_oicd_auth where unique_id=$1 and issuer=$2
 `
@@ -338,6 +352,88 @@ func (q *Queries) HasKey(ctx context.Context, name string) (bool, error) {
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const IsNoteOwner = `-- name: IsNoteOwner :one
+select exists (select 1 from notes where id=$1 and owner=$2)
+`
+
+func (q *Queries) IsNoteOwner(ctx context.Context, noteID int64, userID int64) (bool, error) {
+	row := q.db.QueryRow(ctx, IsNoteOwner, noteID, userID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const ListNoteShares = `-- name: ListNoteShares :many
+select users.email, note_shared_with.permission from note_shared_with
+inner join users on note_shared_with.user_id=users.id
+where note_shared_with.note_id=$1
+`
+
+type ListNoteSharesRow struct {
+	Email      []byte
+	Permission PermissionLevel
+}
+
+func (q *Queries) ListNoteShares(ctx context.Context, noteID int64) ([]ListNoteSharesRow, error) {
+	rows, err := q.db.Query(ctx, ListNoteShares, noteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNoteSharesRow
+	for rows.Next() {
+		var i ListNoteSharesRow
+		if err := rows.Scan(&i.Email, &i.Permission); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ListNotesSharedWithUser = `-- name: ListNotesSharedWithUser :many
+select notes.id, notes.name, owners.email as owner_email, note_shared_with.permission
+from note_shared_with
+inner join notes on note_shared_with.note_id=notes.id
+inner join users owners on notes.owner=owners.id
+where note_shared_with.user_id=$1
+`
+
+type ListNotesSharedWithUserRow struct {
+	ID         int64
+	Name       []byte
+	OwnerEmail []byte
+	Permission PermissionLevel
+}
+
+func (q *Queries) ListNotesSharedWithUser(ctx context.Context, userID int64) ([]ListNotesSharedWithUserRow, error) {
+	rows, err := q.db.Query(ctx, ListNotesSharedWithUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNotesSharedWithUserRow
+	for rows.Next() {
+		var i ListNotesSharedWithUserRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.OwnerEmail,
+			&i.Permission,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const RemoveNoteSharedWith = `-- name: RemoveNoteSharedWith :exec

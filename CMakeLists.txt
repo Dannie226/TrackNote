@@ -12,6 +12,7 @@ project(TrackNote VERSION 0.1.0)
 add_subdirectory(libraries/glfw)
 add_subdirectory(libraries/imgui)
 add_subdirectory(libraries/glad)
+add_subdirectory(libraries/openssl/build)
 
 add_executable(TrackNote
     src/main.cpp

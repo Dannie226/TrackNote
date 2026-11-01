@@ -23,3 +23,6 @@ imgui.ini
 /.secrets
 /server/server.crt
 /server/server.key
+
+# OpenSSL build
+/libraries/openssl/build

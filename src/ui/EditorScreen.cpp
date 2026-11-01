@@ -861,8 +861,9 @@ static int TextHandleAt(const Fonts& fonts, const std::vector<TextBox>& boxes,
     return 0;
 }
 
-// With the text tool, a click on a box edits it. A click anywhere else
-// finishes the box being typed in, or starts a new one there if none is
+// With the text tool, a press on a box picks it, to edit on release or
+// move if it's dragged. A click anywhere else finishes the box being
+// typed in, or starts a new one there if none is
 static void HandleTextClick(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
                             const std::string& noteId, InputPoint at,
                             ImVec2 mouse,
@@ -872,13 +873,12 @@ static void HandleTextClick(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
     constexpr float kSize = 18.0f;
     int page = canvas.curPageIndex();
     std::vector<TextBox>& boxes = canvas.TextBoxes(page);
-    int hit = TextBoxAt(fonts, boxes, mouse, project, k);
-    if (hit >= 0) {
-        StartEditingText(ui, noteId, page, hit, boxes[hit].text);
-        return;
-    }
-    if (ui.textEdit.index >= 0) {
-        StopEditingText(ui);
+    // Finished first, since an empty box is removed and the others move
+    bool wasEditing = ui.textEdit.index >= 0;
+    StopEditingText(ui);
+    ui.textEdit.pressed = TextBoxAt(fonts, boxes, mouse, project, k);
+    ui.textEdit.dragged = false;
+    if (ui.textEdit.pressed >= 0 || wasEditing) {
         return;
     }
     // The text's first line is centered on the click
@@ -989,6 +989,15 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
         edit.selected = -1;
     }
 
+    // The pointer's move this frame in the note, which isn't the
+    // pointer's if the view is zoomed or turned
+    auto dragInNote = [&]() {
+        ImVec2 delta = ImGui::GetIO().MouseDelta;
+        Vector2 before =
+            toWorld(mouse.x - min.x - delta.x, mouse.y - min.y - delta.y);
+        return Vector2(mouseWorld.x - before.x, mouseWorld.y - before.y);
+    };
+
     if (ui.selectTool) {
         // Click picks the text box or image under the pointer, drag moves
         // it. Text boxes are drawn on top, so they're hit first
@@ -1028,19 +1037,13 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
             box.fixedWidth = true;
             ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
         } else if (ImGui::IsItemActive()) {
-            // The drag in the note, which isn't the pointer's if the view
-            // is zoomed or turned
-            ImVec2 delta = ImGui::GetIO().MouseDelta;
-            Vector2 before = toWorld(mouse.x - min.x - delta.x,
-                                     mouse.y - min.y - delta.y);
-            double dx = mouseWorld.x - before.x;
-            double dy = mouseWorld.y - before.y;
+            Vector2 drag = dragInNote();
             if (edit.selected >= 0) {
-                boxes[edit.selected].x += static_cast<float>(dx);
-                boxes[edit.selected].y += static_cast<float>(dy);
+                boxes[edit.selected].x += static_cast<float>(drag.x);
+                boxes[edit.selected].y += static_cast<float>(drag.y);
             } else {
-                ui.importer.MoveSelected(noteId, canvas.curPageIndex(), dx,
-                                         dy);
+                ui.importer.MoveSelected(noteId, canvas.curPageIndex(), drag.x,
+                                         drag.y);
             }
             ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
         } else if (ImGui::IsItemHovered() && handle != 0) {
@@ -1059,7 +1062,23 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
             HandleTextClick(ui, fonts, canvas, noteId, at, mouse, toScreen,
                             zoom);
         }
-        if (ImGui::IsItemHovered()) {
+        std::vector<TextBox>& boxes = canvas.TextBoxes(canvas.curPageIndex());
+        if (edit.pressed >= 0 && ImGui::IsItemActive() &&
+            ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+            Vector2 drag = dragInNote();
+            boxes[edit.pressed].x += static_cast<float>(drag.x);
+            boxes[edit.pressed].y += static_cast<float>(drag.y);
+            edit.dragged = true;
+        } else if (edit.pressed >= 0 && ImGui::IsItemDeactivated()) {
+            if (!edit.dragged) {
+                StartEditingText(ui, noteId, canvas.curPageIndex(),
+                                 edit.pressed, boxes[edit.pressed].text);
+            }
+            edit.pressed = -1;
+        }
+        if (edit.dragged && edit.pressed >= 0) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+        } else if (ImGui::IsItemHovered()) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_TextInput);
         }
     }

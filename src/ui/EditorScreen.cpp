@@ -118,9 +118,14 @@ static void DrawToolButtons(EditorUi& ui, bool idle) {
 
     }
 
-    if (ToolButton("Text", !ui.shapeTool && !ui.selectTool &&
-                               ui.tool == Tool::Text,
-                   "Text: click to add a text box, or click one to edit it")) {
+    std::string textTip = "Text (" + ShortcutName(ui.shortcuts, kShortcutText) +
+                          "): click to add a text box, click one to edit "
+                          "it, or drag one to move it";
+    bool textKey = idle && abstrack::HotkeyPressed(ui.shortcuts, kShortcutText);
+    if (ToolButton("Text",
+                   !ui.shapeTool && !ui.selectTool && ui.tool == Tool::Text,
+                   textTip.c_str()) ||
+        textKey) {
         SelectTool(ui, Tool::Text);
     }
 

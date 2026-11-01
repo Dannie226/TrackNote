@@ -30,6 +30,28 @@ block(SCOPE_FOR VARIABLES)
     add_subdirectory(libraries/nghttp2)
 endblock()
 
+block(SCOPE_FOR VARIABLES)
+    set(BUILD_CURL_EXE OFF)
+    set(BUILD_EXAMPLES OFF)
+    set(BUILD_LIBCURL_DOCS OFF)
+    set(BUILD_MISC_DOCS OFF)
+    set(BUILD_SHARED_LIBS OFF)
+    set(BUILD_STATIC_LIBS ON)
+    set(CURL_DEFAULT_SSL_BACKEND openssl)
+    set(CURL_BROTLI OFF)
+    set(CURL_ZLIB OFF)
+    set(CURL_ZSTD OFF)
+    set(OPENSSL_USE_STATIC_LIBS ON)
+    set(CURL_USE_LIBSSH2 OFF)
+    set(CURL_USE_LIBPSL OFF)
+    set(USE_LIBIDN2 OFF)
+    set(CURL_DISABLE_LDAP ON)
+    set(USE_NGHTTP2 ON)
+    set(NGHTTP2_USE_STATIC_LIBS ON)
+
+    add_subdirectory(libraries/curl)
+endblock()
+
 add_executable(TrackNote
     src/main.cpp
     src/ui/App.cpp

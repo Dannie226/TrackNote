@@ -107,6 +107,14 @@ target_include_directories(TrackNote PRIVATE
     $<TARGET_PROPERTY:glfw,INTERFACE_INCLUDE_DIRECTORIES>
     $<TARGET_PROPERTY:glad,INTERFACE_INCLUDE_DIRECTORIES>
     $<TARGET_PROPERTY:imgui,INTERFACE_INCLUDE_DIRECTORIES>
+    $<TARGET_PROPERTY:OpenSSL,INTERFACE_INCLUDE_DIRECTORIES>
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/curl/include
+)
+
+target_link_directories(TrackNote PRIVATE
+    $<TARGET_PROPERTY:OpenSSL,INTERFACE_LINK_DIRECTORIES>
+    ${CMAKE_CURRENT_BINARY_DIR}/libraries/nghttp2/lib
+    ${CMAKE_CURRENT_BINARY_DIR}/libraries/curl/lib
 )
 
 target_include_directories(TrackNote PRIVATE
@@ -161,6 +169,10 @@ target_link_libraries(TrackNote PRIVATE
         glfw
         imgui
         glad
+        curl-d
+        ssl
+        crypto
+        nghttp2
         tracknote_library
         tracknote_tools
 )

@@ -15,13 +15,16 @@
 #include "ui/App.hpp"
 #include "ui/ScreenCapture.hpp"
 
+#include <curl/curl.h>
+
 // Files dropped on the window are placed in the open note on the next frame
 static void OnDrop(GLFWwindow* window, int count, const char** paths) {
     App* app = static_cast<App*>(glfwGetWindowUserPointer(window));
     if (app == nullptr || app->screen != Screen::Editor) {
         return;
     }
-    app->editorUi.importer.QueueDrop(std::vector<std::string>(paths, paths + count));
+    app->editorUi.importer.QueueDrop(
+        std::vector<std::string>(paths, paths + count));
 }
 
 #include <memory>
@@ -70,6 +73,11 @@ int main(int argc, char** argv) {
     const char* glslVersion = "#version 130";
 #endif
 
+    CURL* test = curl_easy_init();
+
+    curl_easy_cleanup(test);
+    test = NULL;
+
     GLFWwindow* window = glfwCreateWindow(1280, 800, "TrackNote", NULL, NULL);
     if (window == nullptr) {
         glfwTerminate();
@@ -105,8 +113,7 @@ int main(int argc, char** argv) {
 #endif
 
 #ifdef TRACK_MACOS
-    app.input.addBackend(
-        std::make_unique<MacTouchpadBackend>());
+    app.input.addBackend(std::make_unique<MacTouchpadBackend>());
 #endif
 
 #ifdef TRACK_LINUX

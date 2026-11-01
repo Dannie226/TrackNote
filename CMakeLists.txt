@@ -277,6 +277,18 @@ add_executable(MarkdownTests tests/MarkdownTests.cpp)
 target_link_libraries(MarkdownTests PRIVATE tracknote_markdown)
 add_test(NAME MarkdownTests COMMAND MarkdownTests)
 
+# Plugin market listings. No UI code
+add_library(tracknote_market STATIC
+    src/market/PluginListing.cpp
+)
+
+target_include_directories(tracknote_market PUBLIC src)
+target_link_libraries(TrackNote PRIVATE tracknote_market)
+
+add_executable(MarketTests tests/MarketTests.cpp)
+target_link_libraries(MarketTests PRIVATE tracknote_market)
+add_test(NAME MarketTests COMMAND MarketTests)
+
 # Account checks done before anything goes to the server
 add_library(tracknote_account STATIC
     src/account/Account.cpp

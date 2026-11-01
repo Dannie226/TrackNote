@@ -94,6 +94,7 @@ struct EditorUi {
     bool showLayers = true;       // the Pages and layers window
     double pageToastUntil = 0;    // show "Page N of M" until this time
     int stripPage = -1; // page the previews were scrolled to last frame
+    bool quickView = false; // every page at once
 
 };
 

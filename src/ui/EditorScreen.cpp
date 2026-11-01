@@ -123,6 +123,11 @@ static void DrawToolButtons(EditorUi& ui, bool idle) {
         SelectTool(ui, Tool::Text);
     }
 
+    if (ImGui::Button("Quick view")) {
+        ui.quickView = true;
+    }
+    ImGui::SetItemTooltip("Every page at once. Click one to go to it");
+    ImGui::SameLine();
     if (ImGui::Button("Pages / Layers")) {
 
         ui.showLayers = !ui.showLayers;bool showLayers = true;       // the Pages and layers window
@@ -1423,10 +1428,20 @@ static Rect PageFrame(const Page& page, Vector2 canvasSize) {
     return frame;
 }
 
-// A page's visible strokes as thin lines, fitted into min..max. Grain,
-// taper and highlighter blending don't show at this size
-static void DrawPagePreview(ImDrawList* draw, ImVec2 min, ImVec2 max,
-                            const Page& page, Vector2 canvasSize) {
+// Where a preview puts the world: the page's frame fitted into a box
+struct PreviewFit {
+    Rect frame;
+    float scale;
+    ImVec2 offset;
+
+    ImVec2 At(float x, float y) const {
+        return ImVec2(offset.x + (x - frame.x0) * scale,
+                      offset.y + (y - frame.y0) * scale);
+    }
+};
+
+static PreviewFit FitPreview(const Page& page, Vector2 canvasSize, ImVec2 min,
+                             ImVec2 max) {
     Rect frame = PageFrame(page, canvasSize);
     float frameW = std::max(frame.x1 - frame.x0, 1.0f);
     float frameH = std::max(frame.y1 - frame.y0, 1.0f);
@@ -1434,12 +1449,15 @@ static void DrawPagePreview(ImDrawList* draw, ImVec2 min, ImVec2 max,
     // Centered, so a frame of another shape leaves even margins
     ImVec2 offset(min.x + ((max.x - min.x) - frameW * scale) / 2,
                   min.y + ((max.y - min.y) - frameH * scale) / 2);
-    auto at = [&](const InkPoint& p) {
-        return ImVec2(offset.x + (p.x - frame.x0) * scale,
-                      offset.y + (p.y - frame.y0) * scale);
-    };
+    return {frame, scale, offset};
+}
 
-    draw->PushClipRect(min, max, true);
+// A page's visible strokes as thin lines. Grain, taper and highlighter
+// blending don't show at this size
+static void DrawPreviewStrokes(ImDrawList* draw, const PreviewFit& fit,
+                               const Page& page) {
+    float scale = fit.scale;
+    auto at = [&](const InkPoint& p) { return fit.At(p.x, p.y); };
     std::vector<ImVec2> points;
     for (const Layer& layer : page.layers) {
         if (!layer.visible) {
@@ -1466,6 +1484,12 @@ static void DrawPagePreview(ImDrawList* draw, ImVec2 min, ImVec2 max,
                               width);
         }
     }
+}
+
+static void DrawPagePreview(ImDrawList* draw, ImVec2 min, ImVec2 max,
+                            const Page& page, Vector2 canvasSize) {
+    draw->PushClipRect(min, max, true);
+    DrawPreviewStrokes(draw, FitPreview(page, canvasSize, min, max), page);
     draw->PopClipRect();
 }
 
@@ -1561,6 +1585,111 @@ static void DrawPageStrip(EditorUi& ui, Canvas& canvas) {
     }
     ui.stripPage = canvas.curPageIndex();
     ImGui::EndChild();
+}
+
+static void CloseQuickView(EditorUi& ui) {
+    ui.quickView = false;
+    ImGui::CloseCurrentPopup();
+}
+
+static void GoToPageFromQuickView(EditorUi& ui, Canvas& canvas, int page) {
+    canvas.goToPage(page);
+    ui.pageToastUntil = ImGui::GetTime() + 1.2;
+    CloseQuickView(ui);
+}
+
+// Every page of the note in order, with its images, ink and text boxes.
+// Clicking one goes there and closes quick view
+static void DrawQuickView(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
+                          const std::string& noteId) {
+    if (ui.quickView && !ImGui::IsPopupOpen("Quick view")) {
+        ImGui::OpenPopup("Quick view");
+    }
+    const ImGuiViewport* view = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(view->GetCenter(), ImGuiCond_Always,
+                            ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(view->Size.x * 0.85f, view->Size.y * 0.85f),
+                             ImGuiCond_Always);
+    if (!ImGui::BeginPopupModal("Quick view", &ui.quickView,
+                                ImGuiWindowFlags_NoResize |
+                                    ImGuiWindowFlags_NoMove |
+                                    ImGuiWindowFlags_NoSavedSettings)) {
+        return;
+    }
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+        CloseQuickView(ui);
+        ImGui::EndPopup();
+        return;
+    }
+    bool appearing = ImGui::IsWindowAppearing();
+
+    ImGui::TextDisabled("%d pages, on page %d", canvas.pageCount(),
+                        canvas.curPageIndex() + 1);
+
+    constexpr float kThumbWidth = 240.0f;
+    constexpr float kGap = 16.0f;
+    float aspect = ui.cameraCanvas.x > 0
+                       ? static_cast<float>(ui.cameraCanvas.y /
+                                            ui.cameraCanvas.x)
+                       : 3.0f / 4.0f;
+    ImVec2 thumb(kThumbWidth, kThumbWidth * aspect);
+
+    ImGui::BeginChild("##quickPages");
+    float avail = ImGui::GetContentRegionAvail().x;
+    int columns =
+        std::max(1, static_cast<int>((avail + kGap) / (thumb.x + kGap)));
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    std::vector<PlacedImage>& images = ui.importer.Images(noteId);
+    int clicked = -1;
+    for (int i = 0; i < canvas.pageCount(); i++) {
+        if (i % columns != 0) {
+            ImGui::SameLine(0, kGap);
+        }
+        bool current = i == canvas.curPageIndex();
+        ImGui::PushID(i);
+        ImGui::BeginGroup();
+        ImVec2 min = ImGui::GetCursorScreenPos();
+        ImVec2 max(min.x + thumb.x, min.y + thumb.y);
+        if (ImGui::InvisibleButton("##page", thumb)) {
+            clicked = i;
+        }
+        bool hovered = ImGui::IsItemHovered();
+        draw->AddRectFilled(min, max, IM_COL32_WHITE, 4.0f);
+        // Only pages scrolled into view are drawn, so a long PDF isn't
+        // rendered all at once
+        if (ImGui::IsItemVisible()) {
+            ui.importer.RenderPage(noteId, i);
+            const Page& page = canvas.page(i);
+            PreviewFit fit = FitPreview(page, ui.cameraCanvas, min, max);
+            auto project = [&](float x, float y) { return fit.At(x, y); };
+            draw->PushClipRect(min, max, true);
+            DrawImages(draw, project, images, i, -1, false);
+            DrawPreviewStrokes(draw, fit, page);
+            DrawTextBoxes(draw, fonts, project, fit.scale, page.textBoxes, -1,
+                          -1, false);
+            draw->PopClipRect();
+        }
+        draw->AddRect(min, max,
+                      current   ? Palette::Accent
+                      : hovered ? Palette::TextFaint
+                                : Palette::CardBorder,
+                      4.0f, 0, current ? 2.0f : 1.0f);
+        if (current) {
+            ImGui::Text("Page %d", i + 1);
+        } else {
+            ImGui::TextDisabled("Page %d", i + 1);
+        }
+        ImGui::EndGroup();
+        if (appearing && current) {
+            ImGui::SetScrollHereY(0.5f);
+        }
+        ImGui::PopID();
+    }
+    ImGui::EndChild();
+    if (clicked >= 0) {
+        GoToPageFromQuickView(ui, canvas, clicked);
+    }
+    ImGui::EndPopup();
 }
 
 static void DrawPagesWindow(EditorUi& ui, Canvas& canvas,
@@ -1745,6 +1874,7 @@ void DrawEditorScreen(App& app) {
     if (!ui.exporter.IsCapturing()) {
         DrawShapeWindow(ui);
         DrawPagesWindow(ui, canvas, note->id);
+        DrawQuickView(ui, app.fonts, canvas, note->id);
         DrawTrackpadAreaWindow(ui, app.input);
         DrawShortcutsWindow(ui.shortcuts, ui.drawKey, ui.showShortcuts);
         DrawUndoHistory(canvas, ui.showHistory);

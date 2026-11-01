@@ -1,8 +1,13 @@
-body {
+html, body {
     margin: 0px;
+    overflow: hidden;
+    overscroll-behavior: none;
 }
 
 #viewer {
+    display: block;
     width: 100%;
     height: 100%;
+    /* Pan, zoom and rotate are handled in script.ts, not by the browser */
+    touch-action: none;
 }

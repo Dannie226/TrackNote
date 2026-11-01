@@ -89,6 +89,57 @@ class Camera {
         this.size = new Vector2(1);
     }
 
+    /*
+     * Local space is the camera's view in window coordinates: -1 on x is left, 1 on x is 
+     * right, -1 on y is the top and 1 on y is the bottom.
+     */
+    public localToWorld(local: Vector2, out: Vector2 = new Vector2()): Vector2 {
+        const lx = local.x * this.size.x / 2;
+        const ly = local.y * this.size.y / 2;
+
+        out.x = lx + this.position.x;
+        out.y = ly + this.position.y;
+
+        return out;
+    }
+
+    public worldToLocal(world: Vector2, out: Vector2 = new Vector2()): Vector2 {
+        const wx = world.x - this.position.x;
+        const wy = world.y - this.position.y;
+
+        out.x = wx / (this.size.x / 2);
+        out.y = wy / (this.size.y / 2);
+
+        return out;
+    }
+
+    public panLocal(local: Vector2) {
+        const lx = local.x * this.size.x / 2;
+        const ly = local.y * this.size.y / 2;
+
+
+        this.position.x -= lx;
+        this.position.y += ly;
+    }
+
+    // factor above 1 magnifies, the visible part of the world gets smaller
+    public zoomAbout(local: Vector2, factor: number, exponent: number = 5) {
+        // (factor)^n affects how much a scroll zooms
+        factor = Math.pow(factor, exponent);
+        if (!(factor > 0)) {
+            return;
+        }
+
+        const before = this.localToWorld(local);
+
+        this.size.scale(1 / factor);
+
+        const after = this.localToWorld(local);
+
+        this.position.add(before);
+        this.position.sub(after);
+    }
+
     public setViewProjMatrix(gl: WebGL2RenderingContext, loc: WebGLUniformLocation) {
         const mat = new Float32Array(9);
 
@@ -495,8 +546,218 @@ const drawer = new StrokeBuffer(gl);
 drawer.addStroke(0, 100, [0, 128, 0], [new Vector2(100, 100), new Vector2(150, 150), new Vector2(200, 300)]);
 drawer.addStroke(0, 100, [255, 255, 0], [new Vector2(-100, -100), new Vector2(-150, -150), new Vector2(-200, -300)]);
 
-gl.clearColor(1.0, 1.0, 1.0, 1.0);
+function render() {
+    gl.viewport(0, 0, viewer.width, viewer.height);
+    gl.clearColor(1.0, 1.0, 1.0, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
 
-gl.clear(gl.COLOR_BUFFER_BIT);
+    drawer.drawStrokes(camera);
+}
 
-drawer.drawStrokes(camera);
+let drawQueued = false;
+
+function requestDraw() {
+    if (drawQueued) {
+        return;
+    }
+
+    drawQueued = true;
+
+    requestAnimationFrame(() => {
+        drawQueued = false;
+        render();
+    });
+}
+
+/*
+ *  - One finger: drag to pan
+ *  - Two fingers: drag to pan, pinch to zoom 
+ *  - Wheel / trackpad scroll: pan
+ *  - Ctrl + wheel / trackpad pinch: zoom about the cursor
+ */
+
+// Zoom per pixel of ctrl + wheel movement (e^(-delta * rate))
+const WHEEL_ZOOM_RATE = 0.0025;
+
+const WHEEL_LINE_PIXELS = 16;
+
+const pivot = new Vector2();
+const panDelta = new Vector2();
+
+// Turns a position in canvas pixels into the camera's -1 to 1 space
+function setPivot(px: number, py: number) {
+    const hx = viewer.width / 2;
+    const hy = viewer.height / 2;
+
+    pivot.set(px / hx - 1, py / hy - 1);
+}
+
+function panByPixels(dx: number, dy: number) {
+    if (dx == 0 && dy == 0) {
+        return;
+    }
+
+    panDelta.set(dx / (viewer.width / 2), dy / (viewer.height / 2));
+    camera.panLocal(panDelta);
+
+    requestDraw();
+}
+
+// Pixels-per-world-unit limits, so zooming can't run away or hit float precision issues
+const MIN_SCALE = 0.02;
+const MAX_SCALE = 100;
+
+// Matches the exponent zoomAbout applies by default; used for wheel zoom only
+const WHEEL_ZOOM_EXPONENT = 5;
+
+/*
+ * Zooms about a canvas pixel position. The factor is raised to `exponent` first, so
+ * wheel zoom keeps its old feel (5) while pinch uses 1 to track the fingers exactly.
+ */
+function zoomByFactor(px: number, py: number, factor: number, exponent: number = 1) {
+    if (!(factor > 0) || factor == 1 || !isFinite(factor)) {
+        return;
+    }
+
+    const effective = Math.pow(factor, exponent);
+    const scale = viewer.width / camera.size.x;
+    const target = Math.min(Math.max(scale * effective, MIN_SCALE), MAX_SCALE);
+    const clamped = target / scale;
+
+    if (clamped == 1) {
+        return;
+    }
+
+    setPivot(px, py);
+    // exponent is already applied above
+    camera.zoomAbout(pivot, clamped, 1);
+
+    requestDraw();
+}
+
+function resetView() {
+    camera.position.set(0);
+    camera.size.set(viewer.width, viewer.height);
+
+    requestDraw();
+}
+
+// Converts window coordinates into canvas pixels (handles CSS size != buffer size)
+function toCanvas(clientX: number, clientY: number, out: Vector2 = new Vector2()): Vector2 {
+    const rect = viewer.getBoundingClientRect();
+
+    out.x = (clientX - rect.left) * viewer.width / (rect.width || 1);
+    out.y = (clientY - rect.top) * viewer.height / (rect.height || 1);
+
+    return out;
+}
+
+// Active pointers (fingers / mouse / pen) in canvas pixels, in the order they went down
+const pointers = new Map<number, Vector2>();
+
+// Center and spread of the first two pointers
+function getGesture() {
+    const it = pointers.values();
+    const a = it.next().value!;
+    const b = it.next().value!;
+
+    return {
+        cx: (a.x + b.x) / 2,
+        cy: (a.y + b.y) / 2,
+        dist: Math.hypot(a.x - b.x, a.y - b.y)
+    };
+}
+
+viewer.addEventListener("pointerdown", (e) => {
+    if (e.pointerType == "mouse" && e.button != 0 && e.button != 1) {
+        return;
+    }
+
+    e.preventDefault();
+    viewer.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, toCanvas(e.clientX, e.clientY));
+});
+
+viewer.addEventListener("pointermove", (e) => {
+    const last = pointers.get(e.pointerId);
+
+    if (!last) {
+        return;
+    }
+
+    const next = toCanvas(e.clientX, e.clientY);
+
+    if (pointers.size == 1) {
+        // Content follows the finger, so the camera moves the opposite way
+        panByPixels(last.x - next.x, last.y - next.y);
+        last.copy(next);
+        return;
+    }
+
+    // Two or more: pan with the midpoint and zoom with the spread (extra fingers are ignored)
+    const before = getGesture();
+    last.copy(next);
+    const after = getGesture();
+
+    // Pan first so the world point under the old midpoint ends up under the new one,
+    // then zoom about the new midpoint so it stays put
+    panByPixels(before.cx - after.cx, before.cy - after.cy);
+
+    if (before.dist > 0 && after.dist > 0) {
+        zoomByFactor(after.cx, after.cy, after.dist / before.dist);
+    }
+});
+
+function endPointer(e: PointerEvent) {
+    pointers.delete(e.pointerId);
+}
+
+viewer.addEventListener("pointerup", endPointer);
+viewer.addEventListener("pointercancel", endPointer);
+
+viewer.addEventListener("wheel", (e) => {
+    // Stops the page / browser from zooming or navigating
+    e.preventDefault();
+
+    let unit = 1;
+
+    if (e.deltaMode == WheelEvent.DOM_DELTA_LINE) {
+        unit = WHEEL_LINE_PIXELS;
+    } else if (e.deltaMode == WheelEvent.DOM_DELTA_PAGE) {
+        unit = viewer.height;
+    }
+
+    const dx = e.deltaX * unit;
+    const dy = e.deltaY * unit;
+
+    if (e.ctrlKey) {
+        // Trackpad pinch is reported as ctrl + wheel
+        const p = toCanvas(e.clientX, e.clientY);
+
+        zoomByFactor(p.x, p.y, Math.exp(-dy * WHEEL_ZOOM_RATE), WHEEL_ZOOM_EXPONENT);
+    } else {
+        panByPixels(dx, dy);
+    }
+}, { passive: false });
+
+window.addEventListener("resize", () => {
+    const oldW = viewer.width || 1;
+    const oldH = viewer.height || 1;
+
+    viewer.width = window.innerWidth;
+    viewer.height = window.innerHeight;
+
+    // Keep the zoom level (world units per pixel) the same instead of stretching the view
+    camera.size.x *= viewer.width / oldW;
+    camera.size.y *= viewer.height / oldH;
+
+    requestDraw();
+});
+
+window.addEventListener("keydown", (e) => {
+    if (e.key == "0" || e.key == "Home") {
+        resetView();
+    }
+});
+
+requestDraw();

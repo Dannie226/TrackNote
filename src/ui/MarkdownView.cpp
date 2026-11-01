@@ -33,6 +33,7 @@ struct Pen {
     float y;
     float size;
     ImU32 color;
+    float widest; // the right end of the widest line so far
 };
 
 static float LineHeight(const Pen& pen) { return pen.size * kLineSpacing; }
@@ -76,36 +77,40 @@ static void PutSpan(Pen& pen, const Fonts& fonts, const Span& span,
                                   pen.color, std::max(1.0f, pen.size / 14));
             }
         }
+        pen.widest = std::max(pen.widest, pen.x + word);
         pen.x += advance;
         start = end;
     }
 }
 
 // Fenced code keeps its lines as written, on a tinted background
-static float DrawCodeBlock(ImDrawList* draw, const Fonts& fonts, ImVec2 pos,
-                           float width, float size, const std::string& code) {
+static ImVec2 DrawCodeBlock(ImDrawList* draw, const Fonts& fonts, ImVec2 pos,
+                            float width, float size, const std::string& code) {
     float pad = size * 0.3f;
-    int lines = static_cast<int>(std::count(code.begin(), code.end(), '\n')) + 1;
+    int lines =
+        static_cast<int>(std::count(code.begin(), code.end(), '\n')) + 1;
     float height = lines * size * kLineSpacing + pad * 2;
+    float longest = fonts.body->CalcTextSizeA(size, FLT_MAX, 0, code.c_str()).x;
     if (draw) {
         draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + height),
                             Palette::ChipBg, 4);
         size_t start = 0;
         for (int i = 0; i < lines; i++) {
             size_t end = std::min(code.find('\n', start), code.size());
-            draw->AddText(fonts.body, size,
-                          ImVec2(pos.x + pad, pos.y + pad + i * size * kLineSpacing),
+            float y = pos.y + pad + i * size * kLineSpacing;
+            draw->AddText(fonts.body, size, ImVec2(pos.x + pad, y),
                           Palette::Text, code.c_str() + start,
                           code.c_str() + end);
             start = end + 1;
         }
     }
-    return height;
+    return ImVec2(longest + pad * 2, height);
 }
 
-float DrawMarkdown(ImDrawList* draw, const Fonts& fonts, ImVec2 pos,
-                   float width, float size, const std::string& text) {
+ImVec2 DrawMarkdown(ImDrawList* draw, const Fonts& fonts, ImVec2 pos,
+                    float width, float size, const std::string& text) {
     float y = pos.y;
+    float widest = 0;
     std::vector<Block> blocks = ParseMarkdown(text);
     for (size_t i = 0; i < blocks.size(); i++) {
         const Block& block = blocks[i];
@@ -123,7 +128,10 @@ float DrawMarkdown(ImDrawList* draw, const Fonts& fonts, ImVec2 pos,
         }
         if (block.kind == BlockKind::Code) {
             std::string code = block.spans.empty() ? "" : block.spans[0].text;
-            y += DrawCodeBlock(draw, fonts, ImVec2(pos.x, y), width, size, code);
+            ImVec2 block =
+                DrawCodeBlock(draw, fonts, ImVec2(pos.x, y), width, size, code);
+            widest = std::max(widest, block.x);
+            y += block.y;
             continue;
         }
 
@@ -151,10 +159,11 @@ float DrawMarkdown(ImDrawList* draw, const Fonts& fonts, ImVec2 pos,
         }
 
         Pen pen{draw, pos.x + indent, pos.x + width, pos.x + indent, y, s,
-                quote ? Palette::TextMuted : Palette::Text};
+                quote ? Palette::TextMuted : Palette::Text, pos.x};
         for (const Span& span : block.spans) {
             PutSpan(pen, fonts, span, heading);
         }
+        widest = std::max(widest, pen.widest - pos.x);
         float bottom = pen.y + LineHeight(pen);
         if (quote && draw) {
             draw->AddRectFilled(ImVec2(pos.x, y),
@@ -164,5 +173,5 @@ float DrawMarkdown(ImDrawList* draw, const Fonts& fonts, ImVec2 pos,
         y = bottom;
     }
     // An empty box still takes a line, so it can be clicked
-    return std::max(y - pos.y, size);
+    return ImVec2(widest, std::max(y - pos.y, size));
 }

@@ -38,6 +38,7 @@ struct TextBox {
     float width;
     float size; // font size
     std::string text;
+    bool fixedWidth = false; // resized, until then it fits its text
 };
 
 struct Page {

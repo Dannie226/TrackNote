@@ -6,8 +6,8 @@
 
 /*
  * Draws Markdown wrapped at width with its top left at pos, at a body
- * font size of size, and returns the height it takes. With a null draw
- * list it only measures
+ * font size of size, and returns its size, as wide as its widest line.
+ * With a null draw list it only measures
  */
-float DrawMarkdown(ImDrawList* draw, const Fonts& fonts, ImVec2 pos,
+ImVec2 DrawMarkdown(ImDrawList* draw, const Fonts& fonts, ImVec2 pos,
                    float width, float size, const std::string& text);

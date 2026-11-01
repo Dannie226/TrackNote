@@ -24,6 +24,7 @@ add_executable(TrackNote
     src/ui/MarketplaceScreen.cpp
     src/ui/SettingsScreen.cpp
     src/ui/ShareDialog.cpp
+    src/ui/MarkdownView.cpp
     src/ui/EditorScreen.cpp
     src/ui/UndoHistory.cpp
     src/ui/ExportMenu.cpp
@@ -268,6 +269,8 @@ add_library(tracknote_markdown STATIC
 )
 
 target_include_directories(tracknote_markdown PUBLIC src)
+
+target_link_libraries(TrackNote PRIVATE tracknote_markdown)
 
 add_executable(MarkdownTests tests/MarkdownTests.cpp)
 target_link_libraries(MarkdownTests PRIVATE tracknote_markdown)

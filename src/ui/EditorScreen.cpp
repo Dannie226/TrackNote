@@ -1,6 +1,7 @@
 #include "./App.hpp"
 #include "./CanvasCue.hpp"
 #include "./Icons.hpp"
+#include "./MarkdownView.hpp"
 #include "./UndoHistory.hpp"
 #include "./Widgets.hpp"
 #include "./editor/Canvas.hpp"
@@ -682,16 +683,17 @@ static void StartEditingText(EditorUi& ui, const std::string& noteId,
     edit.focus = true;
 }
 
-// A text box's top left on screen and its size there. Text is scaled
-// with the zoom but isn't turned with the view
-static ImVec2 TextBoxSize(const TextBox& box, float k) {
-    float size = box.size * k;
-    ImVec2 text = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, box.width * k,
-                                                  box.text.c_str());
-    return ImVec2(box.width * k, std::max(text.y, size));
+// A text box's size on screen with its Markdown rendered. Text is
+// scaled with the zoom but isn't turned with the view
+static ImVec2 TextBoxSize(const Fonts& fonts, const TextBox& box, float k) {
+    return ImVec2(box.width * k, DrawMarkdown(nullptr, fonts, ImVec2(0, 0),
+                                              box.width * k, box.size * k,
+                                              box.text));
 }
 
-static void DrawTextBoxes(ImDrawList* draw,
+// The box being typed in shows its Markdown as written, the others
+// show it rendered
+static void DrawTextBoxes(ImDrawList* draw, const Fonts& fonts,
                           const std::function<ImVec2(float, float)>& project,
                           float k, const std::vector<TextBox>& boxes,
                           int editing, int selected, bool outlines) {
@@ -699,14 +701,12 @@ static void DrawTextBoxes(ImDrawList* draw,
         if (i == editing) {
             continue;
         }
-        // TODO: render the Markdown
         const TextBox& box = boxes[i];
         ImVec2 pos = project(box.x, box.y);
-        draw->AddText(ImGui::GetFont(), box.size * k, pos, Palette::Text,
-                      box.text.c_str(), nullptr, box.width * k);
+        ImVec2 size(box.width * k, DrawMarkdown(draw, fonts, pos, box.width * k,
+                                                box.size * k, box.text));
         if (outlines || i == selected) {
             // Selected like an image is, in blue
-            ImVec2 size = TextBoxSize(box, k);
             bool picked = i == selected;
             draw->AddRect(ImVec2(pos.x - 4, pos.y - 4),
                           ImVec2(pos.x + size.x + 4, pos.y + size.y + 4),
@@ -718,8 +718,9 @@ static void DrawTextBoxes(ImDrawList* draw,
 }
 
 // A borderless field over the box, in its own window so it takes clicks
-// before the canvas. Escape finishes. It's checked before the field,
-// which would otherwise undo the typing on Escape
+// before the canvas. Escape and Enter finish, Shift+Enter starts a new
+// line. Escape is checked before the field, which would otherwise undo
+// the typing on it
 static void DrawTextEditor(EditorUi& ui, TextBox& box, ImVec2 pos, float k) {
     TextEdit& edit = ui.textEdit;
     if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
@@ -746,14 +747,23 @@ static void DrawTextEditor(EditorUi& ui, TextBox& box, ImVec2 pos, float k) {
     // A new id for each edit, since ImGui keeps an active field's text
     // and would carry it into the next box. The field keeps room for a
     // scrollbar, so it's widened by that to wrap where the box does
-    ImVec2 field = TextBoxSize(box, k);
+    ImVec2 field(box.width * k,
+                 std::max(ImGui::GetFont()
+                              ->CalcTextSizeA(size, FLT_MAX, box.width * k,
+                                              box.text.c_str())
+                              .y,
+                          size));
     ImGui::PushID(edit.serial);
-    ImGui::InputTextMultiline("##text", edit.buffer, sizeof(edit.buffer),
-                              ImVec2(field.x + ImGui::GetStyle().ScrollbarSize,
-                                     field.y + size),
-                              ImGuiInputTextFlags_WordWrap);
+    bool done = ImGui::InputTextMultiline(
+        "##text", edit.buffer, sizeof(edit.buffer),
+        ImVec2(field.x + ImGui::GetStyle().ScrollbarSize, field.y + size),
+        ImGuiInputTextFlags_WordWrap | ImGuiInputTextFlags_EnterReturnsTrue |
+            ImGuiInputTextFlags_CtrlEnterForNewLine);
     ImGui::PopID();
     box.text = edit.buffer;
+    if (done) {
+        StopEditingText(ui);
+    }
     ImGui::PopFont();
     ImGui::End();
     ImGui::PopStyleColor(2);
@@ -761,12 +771,13 @@ static void DrawTextEditor(EditorUi& ui, TextBox& box, ImVec2 pos, float k) {
 }
 
 // The topmost text box under a point on screen, or -1
-static int TextBoxAt(const std::vector<TextBox>& boxes, ImVec2 mouse,
+static int TextBoxAt(const Fonts& fonts, const std::vector<TextBox>& boxes,
+                     ImVec2 mouse,
                      const std::function<ImVec2(float, float)>& project,
                      float k) {
     for (int i = static_cast<int>(boxes.size()) - 1; i >= 0; i--) {
         ImVec2 pos = project(boxes[i].x, boxes[i].y);
-        ImVec2 size = TextBoxSize(boxes[i], k);
+        ImVec2 size = TextBoxSize(fonts, boxes[i], k);
         if (mouse.x >= pos.x - 4 && mouse.x <= pos.x + size.x + 4 &&
             mouse.y >= pos.y - 4 && mouse.y <= pos.y + size.y + 4) {
             return i;
@@ -775,9 +786,9 @@ static int TextBoxAt(const std::vector<TextBox>& boxes, ImVec2 mouse,
     return -1;
 }
 
-// With the text tool, a click on a box edits it and a click anywhere
-// else starts a new one there
-static void HandleTextClick(EditorUi& ui, Canvas& canvas,
+// With the text tool, a click on a box edits it. A click anywhere else
+// finishes the box being typed in, or starts a new one there if none is
+static void HandleTextClick(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
                             const std::string& noteId, InputPoint at,
                             ImVec2 mouse,
                             const std::function<ImVec2(float, float)>& project,
@@ -786,20 +797,23 @@ static void HandleTextClick(EditorUi& ui, Canvas& canvas,
     constexpr float kSize = 18.0f;
     int page = canvas.curPageIndex();
     std::vector<TextBox>& boxes = canvas.TextBoxes(page);
-    int hit = TextBoxAt(boxes, mouse, project, k);
+    int hit = TextBoxAt(fonts, boxes, mouse, project, k);
     if (hit >= 0) {
         StartEditingText(ui, noteId, page, hit, boxes[hit].text);
         return;
     }
-    StopEditingText(ui);
+    if (ui.textEdit.index >= 0) {
+        StopEditingText(ui);
+        return;
+    }
     // The text's first line is centered on the click
     boxes.push_back({at.x, at.y - kSize / 2 / k, kWidth / k, kSize / k, ""});
     StartEditingText(ui, noteId, page, static_cast<int>(boxes.size()) - 1,
                      "");
 }
 
-static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
-                       InputManager& input) {
+static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
+                       const std::string& noteId, InputManager& input) {
     ImVec2 min = ImGui::GetCursorScreenPos();
     ImVec2 size = ImGui::GetContentRegionAvail();
     ImVec2 max(min.x + size.x, min.y + size.y);
@@ -909,7 +923,7 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
         if (ImGui::IsItemActivated()) {
             edit.noteId = noteId;
             edit.page = canvas.curPageIndex();
-            edit.selected = TextBoxAt(boxes, mouse, toScreen, zoom);
+            edit.selected = TextBoxAt(fonts, boxes, mouse, toScreen, zoom);
             if (edit.selected >= 0) {
                 ui.importer.ClearSelection(noteId);
             } else {
@@ -932,7 +946,7 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
             }
             ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
         } else if (ImGui::IsItemHovered() &&
-                   (TextBoxAt(boxes, mouse, toScreen, zoom) >= 0 ||
+                   (TextBoxAt(fonts, boxes, mouse, toScreen, zoom) >= 0 ||
                     ui.importer.HitTest(noteId, canvas.curPageIndex(), x, y) >=
                         0)) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
@@ -942,7 +956,8 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
         if (ImGui::IsItemActivated()) {
             InputPoint at = {static_cast<float>(mouseWorld.x),
                              static_cast<float>(mouseWorld.y)};
-            HandleTextClick(ui, canvas, noteId, at, mouse, toScreen, zoom);
+            HandleTextClick(ui, fonts, canvas, noteId, at, mouse, toScreen,
+                            zoom);
         }
         if (ImGui::IsItemHovered()) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_TextInput);
@@ -981,7 +996,7 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
             min, max, IM_COL32(kCueColor.r, kCueColor.g, kCueColor.b, 16));
     }
     DrawStrokes(draw, min, ui, dSize, canvas);
-    DrawTextBoxes(draw, toScreen, zoom,
+    DrawTextBoxes(draw, fonts, toScreen, zoom,
                   canvas.TextBoxes(canvas.curPageIndex()), edit.index,
                   capturing ? -1 : edit.selected, TextToolOn(ui) && !capturing);
     if (!capturing) {
@@ -1726,7 +1741,7 @@ void DrawEditorScreen(App& app) {
             ui.importer.RemoveSelected(note->id, canvas.curPageIndex());
         }
     }
-    DrawCanvas(ui, canvas, note->id, app.input);
+    DrawCanvas(ui, app.fonts, canvas, note->id, app.input);
     if (!ui.exporter.IsCapturing()) {
         DrawShapeWindow(ui);
         DrawPagesWindow(ui, canvas, note->id);

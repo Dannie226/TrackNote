@@ -14,6 +14,22 @@ add_subdirectory(libraries/imgui)
 add_subdirectory(libraries/glad)
 add_subdirectory(libraries/openssl/build)
 
+block(SCOPE_FOR VARIABLES)
+
+    set(ENABLE_LIB_ONLY ON)
+    set(BUILD_SHARED_LIBS OFF)
+    set(BUILD_STATIC_LIBS ON)
+    set(ENABLE_DOC OFF)
+    set(WITH_LIBXML2 OFF)
+    set(WITH_JEMALLOC OFF)
+    set(WITH_MRUBY OFF)
+    set(WITH_NEVERBLEED OFF)
+    set(WITH_LIBBPF OFF)
+    set(WITH_WOLFSSL OFF)
+
+    add_subdirectory(libraries/nghttp2)
+endblock()
+
 add_executable(TrackNote
     src/main.cpp
     src/ui/App.cpp

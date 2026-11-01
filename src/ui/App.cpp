@@ -30,12 +30,52 @@ void App::LoadPlugins() {
     pluginsFolder = DefaultPluginsFolder();
     if (pluginsFolder.empty()) {
         plugins.Unload();
+        installedPluginIds.clear();
         return;
     }
     std::error_code error;
     std::filesystem::create_directories(
         std::filesystem::u8path(pluginsFolder), error);
     plugins.LoadFolder(pluginsFolder);
+    // Kept so the marketplace can ask every frame without reading the disk
+    installedPluginIds.clear();
+    for (const PluginInfo& info : plugins.Plugins()) {
+        if (!info.manifest.id.empty()) {
+            installedPluginIds.insert(info.manifest.id);
+        }
+    }
+}
+
+bool App::HasPlugin(const std::string& id) const {
+    return installedPluginIds.count(id) > 0;
+}
+
+bool App::ImportPlugin(const DownloadedPlugin& download) {
+    marketplaceUi.installError.clear();
+    marketplaceUi.installWarning.clear();
+
+    std::string folder =
+        pluginsFolder.empty() ? DefaultPluginsFolder() : pluginsFolder;
+    ImportResult result = ::ImportDownloadedPlugin(download, folder);
+    if (!result.ok) {
+        marketplaceUi.installError = result.error;
+        return false;
+    }
+
+    // Loading again is what makes it work without the user pressing
+    // Reload. It also picks up the plugins that need this one
+    LoadPlugins();
+    for (const PluginInfo& info : plugins.Plugins()) {
+        if (info.manifest.id != result.manifest.id || info.running) {
+            continue;
+        }
+        marketplaceUi.installWarning =
+            "\"" + result.manifest.name + "\" is installed but isn't running";
+        if (!info.problems.empty()) {
+            marketplaceUi.installWarning += ": " + info.problems.front();
+        }
+    }
+    return true;
 }
 
 Canvas* App::OpenCanvas() {

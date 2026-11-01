@@ -274,6 +274,10 @@ add_library(tracknote_plugins STATIC
     src/plugins/Version.cpp
     src/plugins/DependencyResolver.cpp
     src/plugins/PluginPaths.cpp
+    # Checks a downloaded plugin and installs it (marketplace)
+    src/plugins/Sha256.cpp
+    src/plugins/PluginIntegrity.cpp
+    src/plugins/PluginImporter.cpp
 )
 
 target_include_directories(tracknote_plugins PUBLIC src)
@@ -282,7 +286,8 @@ target_include_directories(tracknote_plugins PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/libraries/json/include
 )
 
-foreach(test PluginVersionTests PluginManifestTests DependencyResolverTests)
+foreach(test PluginVersionTests PluginManifestTests DependencyResolverTests
+             PluginIntegrityTests)
     add_executable(${test} tests/${test}.cpp)
     target_link_libraries(${test} PRIVATE tracknote_plugins)
     add_test(NAME ${test} COMMAND ${test})
@@ -303,7 +308,8 @@ target_link_libraries(tracknote_plugin_runtime PUBLIC
     lua
 )
 
-foreach(test PluginSandboxTests PluginRuntimeTests)
+# PluginImporterTests also loads what it installs, so it needs the runtime
+foreach(test PluginSandboxTests PluginRuntimeTests PluginImporterTests)
     add_executable(${test} tests/${test}.cpp)
     target_link_libraries(${test} PRIVATE tracknote_plugin_runtime)
     add_test(NAME ${test} COMMAND ${test})

@@ -7,15 +7,18 @@
 #include "input/InputManager.h"
 #include "library/Library.hpp"
 #include "plugins/CanvasPluginHost.hpp"
+#include "plugins/PluginImporter.hpp"
 #include "plugins/PluginRuntime.hpp"
 #include "tools/ColorOptions.hpp"
 #include "ui/Shortcuts.hpp"
 #include "ui/Theme.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 
 enum class Screen : uint8_t { Library, Editor, Marketplace, Plugins };
@@ -95,6 +98,26 @@ struct MarketplaceUi {
     // The catalog is still a mock with no server, so its installs only
     // last until exit. Installed plugins are real, in App::plugins
     std::map<std::string, bool> installed; // by catalog id
+
+    /*
+     * Where the download step plugs in. Given a plugin's id from the
+     * listing, it downloads the plugin and fills in download (the bytes
+     * and the listing's id, version and SHA-256, see DownloadedPlugin),
+     * or returns false with why it failed. It keeps nothing on failure,
+     * so a failed or partial download is simply dropped. The app then
+     * checks the download, installs it and loads it (App::ImportPlugin).
+     * Empty until the server is connected, and Get only marks the mock
+     * plugin installed
+     */
+    std::function<bool(const std::string& id, DownloadedPlugin& download,
+                       std::string& error)>
+        fetchPlugin;
+
+    // Why the last install failed, shown on the marketplace screen.
+    // Nothing was installed. Empty when there's nothing to show
+    std::string installError;
+    // The plugin installed, but it isn't running, and why
+    std::string installWarning;
 };
 
 // The installed plugins screen
@@ -137,6 +160,7 @@ struct App {
     std::string pluginsFolder;
     CanvasPluginHost pluginHost;
     PluginRuntime plugins;
+    std::set<std::string> installedPluginIds; // of the plugins in the folder
 
     /*
      * The first open in a session reads the note from its source. After
@@ -169,6 +193,23 @@ struct App {
      * making the folder if it's missing
      */
     void LoadPlugins();
+
+    /*
+     * Installs a plugin the marketplace downloaded, and loads it, so it
+     * works straight away without Reload. The download is checked first
+     * (PluginIntegrity.hpp): a corrupted, tampered or invalid one is
+     * discarded and nothing is installed. Returns false, with
+     * marketplaceUi.installError set, when that happens or the plugin is
+     * already installed. Returns true once it's installed, even if it
+     * then can't run, say because a plugin it needs isn't installed:
+     * marketplaceUi.installWarning says why, and the Installed Plugins
+     * screen shows it too
+     */
+    bool ImportPlugin(const DownloadedPlugin& download);
+
+    // True when a plugin with this id is in the plugins folder, running
+    // or not. Updated by LoadPlugins
+    bool HasPlugin(const std::string& id) const;
 
     // The open note's canvas, or null when no note is open
     Canvas* OpenCanvas();

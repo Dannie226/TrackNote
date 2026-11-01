@@ -58,6 +58,37 @@ static const Plugin kPlugins[] = {
      4.6f, "110K", Automation, false},
 };
 
+/*
+ * Gets a plugin from the server and installs it. A download that fails,
+ * is corrupted or isn't valid is dropped and the reason shown, with
+ * nothing installed. Without a server yet (fetchPlugin is empty) it only
+ * marks the mock plugin installed
+ */
+static void InstallPlugin(App& app, const std::string& id) {
+    MarketplaceUi& ui = app.marketplaceUi;
+    ui.installError.clear();
+    ui.installWarning.clear();
+    if (!ui.fetchPlugin) {
+        ui.installed[id] = true;
+        return;
+    }
+    DownloadedPlugin download;
+    std::string error;
+    if (!ui.fetchPlugin(id, download, error)) {
+        ui.installError = error.empty() ? "The download failed" : error;
+        return;
+    }
+    app.ImportPlugin(download);
+}
+
+// A message as one line, since the plugin checks can give several
+static std::string OneLine(std::string text) {
+    for (size_t at = 0; (at = text.find('\n', at)) != std::string::npos;) {
+        text.replace(at, 1, "  \xC2\xB7  "); // a dot between the reasons
+    }
+    return text;
+}
+
 static bool ContainsText(const std::string& text, const std::string& part) {
     auto lower = [](std::string s) {
         std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
@@ -152,14 +183,17 @@ static void DrawPluginCard(App& app, ImVec2 pos, ImVec2 size,
     ui::DrawText(draw, app.fonts.small, ImVec2(pos.x + 64, footerY + 16),
                  Palette::TextFaint, downloads.c_str());
 
-    bool& installed = app.marketplaceUi.installed[plugin.id];
+    // Installed for real, or in the mock. A plugin that's installed can't
+    // be downloaded again
+    bool installed = app.marketplaceUi.installed[plugin.id] ||
+                     app.HasPlugin(plugin.id);
     bool update = plugin.hasUpdate && installed;
     const char* label = update ? "Update" : (installed ? "Installed" : "Get");
     float buttonWidth = ui::Measure(app.fonts.medium, label).x + 44;
     ImGui::SetCursorScreenPos(ImVec2(end.x - 16 - buttonWidth, footerY + 7));
     ImGui::PushID(plugin.id);
-    if (ui::Button("##get", app.fonts, "", label, update, 32)) {
-        installed = true;
+    if (ui::Button("##get", app.fonts, "", label, update, 32) && !installed) {
+        InstallPlugin(app, plugin.id);
     }
     ImGui::PopID();
 }
@@ -204,7 +238,29 @@ void DrawMarketplaceScreen(App& app) {
     float inner = width - kPad * 2;
     DrawHero(app, ImVec2(start.x + kPad, start.y + 24), inner);
 
-    ImGui::SetCursorScreenPos(ImVec2(start.x + kPad, start.y + 298));
+    // Why an install failed, or didn't run. Pushes the rest of the page
+    // down while it's there
+    const bool failed = !ui.installError.empty();
+    const std::string& notice = failed ? ui.installError : ui.installWarning;
+    float noticeHeight = 0;
+    if (!notice.empty()) {
+        noticeHeight = 30;
+        ImVec2 at(start.x + kPad, start.y + 24 + 250 + 12);
+        ImVec2 noticeEnd(start.x + kPad + inner, at.y + 24);
+        std::string text = OneLine(notice);
+        ImGui::SetCursorScreenPos(at);
+        ImGui::InvisibleButton("##install-notice",
+                               ImVec2(inner, noticeEnd.y - at.y));
+        ui::DrawText(ImGui::GetWindowDrawList(), app.fonts.body, at,
+                     failed ? Palette::Error : Palette::Warning,
+                     ui::Ellipsize(app.fonts.body, text, inner).c_str());
+        if (ImGui::IsItemHovered()) {
+            ui::Tooltip(text.c_str()); // the whole message
+        }
+    }
+
+    ImGui::SetCursorScreenPos(
+        ImVec2(start.x + kPad, start.y + 298 + noticeHeight));
     for (int i = 0; i < IM_ARRAYSIZE(kCategories); i++) {
         ImGui::PushID(i);
         if (ui::Chip("##category", app.fonts.body, kCategories[i],
@@ -231,7 +287,7 @@ void DrawMarketplaceScreen(App& app) {
     constexpr float kCardHeight = 220.0f;
     int columns = std::max(1, static_cast<int>((inner + kGap) / (300 + kGap)));
     float cardWidth = (inner - kGap * (columns - 1)) / columns;
-    float gridY = start.y + 346;
+    float gridY = start.y + 346 + noticeHeight;
     for (size_t i = 0; i < shown.size(); i++) {
         int column = static_cast<int>(i) % columns;
         int row = static_cast<int>(i) / columns;

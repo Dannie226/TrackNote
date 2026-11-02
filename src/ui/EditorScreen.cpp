@@ -230,7 +230,7 @@ static void EditColor(const char* label, Color& color) {
     }
 }
 
-static void DrawColorButtons(EditorUi& ui) {
+static void DrawColorButtons(EditorUi& ui, Canvas& canvas) {
     static const Color kPalette[] = {Color(0x1F2937), Color(0x2563EB),
                                      Color(0xDC2626), Color(0x16A34A),
                                      Color(0xFACC15), Color(0x9333EA)};
@@ -256,7 +256,7 @@ static void DrawColorButtons(EditorUi& ui) {
         ImGui::OpenPopup("color");
     }
     DrawColorPopup(ui);
-    DrawCueToggle(ui);
+    DrawCueToggle(ui, canvas);
 }
 
 static void DrawStroke(ImDrawList* draw, ImVec2 origin, EditorUi& ui,
@@ -1998,7 +1998,7 @@ void DrawEditorScreen(App& app) {
 
     DrawUndoButtons(ui, canvas);
     DrawToolButtons(ui, !canvas.IsDrawing() && !canvas.IsShaping());
-    DrawColorButtons(ui);
+    DrawColorButtons(ui, canvas);
     ImGui::Separator();
 
     // TODO: load and render strokes through StrokeDrawer and save them

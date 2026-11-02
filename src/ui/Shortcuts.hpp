@@ -15,6 +15,8 @@ enum ShortcutId {
     kShortcutEraser,
     kShortcutTrackpadArea,
     kShortcutText,
+    kShortcutPreviousPage,
+    kShortcutNextPage,
 };
 
 // How the draw key works in relative mode, where the absolute tracking

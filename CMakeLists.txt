@@ -64,7 +64,10 @@ add_executable(TrackNote
     src/files/import/FileImporter.cpp
     src/files/import/ImportController.cpp
 
+        src/ml/GlyphImage.cpp
+
         ../packaging/AppPaths.cpp
+
 )
 # MT's DrawingController isn't built into the app. Its Stroke and Color
 # share names with the app's, and two types with one name crash at runtime
@@ -180,7 +183,8 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_executable(abstrack_linux_poll
         src/abstrack/tracking/linux_poll/poll.c
         src/abstrack/tracking/linux_poll/device.c
-        src/abstrack/tracking/linux_poll/write.c)
+        src/abstrack/tracking/linux_poll/write.c
+    )
     set_target_properties(abstrack_linux_poll PROPERTIES
         OUTPUT_NAME linux_poll
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/abstrack")

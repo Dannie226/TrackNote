@@ -18,6 +18,93 @@
 #include <optional>
 #include <limits.h>
 
+#include "ml/GlyphImage.hpp"
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <cctype>
+#include <chrono>
+#include <filesystem>
+#include <iterator>
+#include <sstream>
+
+// Draws the lassoed strokes into a 28 by 28 picture. False if nothing is lassoed
+static bool BuildGlyph(Canvas& canvas, std::vector<unsigned char>& img) {
+    std::vector<Polyline> strokes;
+    const std::vector<Stroke>& all = canvas.GetStrokes();
+    for (int i : canvas.selection()) {
+        if (i < 0 || i >= static_cast<int>(all.size())) continue;
+        Polyline line;
+        for (const InputPoint& p : all[i].input) line.push_back({p.x, p.y});
+        strokes.push_back(line);
+    }
+    if (strokes.empty()) return false;
+    img = RenderGlyph(strokes);
+    return true;
+}
+
+// Keeps the picture and its label. This is the training data for later
+static void SaveSample(const std::vector<unsigned char>& img, char label) {
+    std::filesystem::create_directories("ml/data/samples");
+    auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
+    std::string name = std::string("ml/data/samples/") +
+                       static_cast<char>(std::tolower(static_cast<unsigned char>(label))) +
+                       "_" + std::to_string(stamp) + ".raw";
+    std::ofstream(name, std::ios::binary)
+        .write(reinterpret_cast<const char*>(img.data()), img.size());
+}
+
+static void TestRecognize(Canvas& canvas, const char* expected, std::string& result) {
+    std::vector<unsigned char> img;
+    if (!BuildGlyph(canvas, img)) {
+        result = "Lasso a letter first";
+        return;
+    }
+    if (expected[0]) SaveSample(img, expected[0]);
+
+    std::ofstream("glyph.raw", std::ios::binary)
+        .write(reinterpret_cast<const char*>(img.data()), img.size());
+
+    int code = std::system(
+    ".venv\\Scripts\\python.exe src\\ml\\recognition.py assets\\models\\letters.tflite glyph.raw > result.txt 2> error.txt");
+
+    std::ifstream in("result.txt");
+    std::string text((std::istreambuf_iterator<char>(in)),
+                     std::istreambuf_iterator<char>());
+
+    std::istringstream parse(text);
+    std::string letter;
+    float confidence = 0;
+    if (code != 0 || !(parse >> letter >> confidence)) {
+        std::ifstream err("error.txt");
+        std::string errText((std::istreambuf_iterator<char>(err)),
+                            std::istreambuf_iterator<char>());
+        std::string shown = errText.empty() ? text : errText;
+        if (shown.size() > 300) shown = shown.substr(shown.size() - 300);
+        result = "Failed (code " + std::to_string(code) + "): " + shown;
+        return;
+    }
+
+    result = letter + "  (" + std::to_string(int(confidence * 100)) + "%)";
+    if (expected[0]) {
+        std::ofstream("results.csv", std::ios::app)
+            << static_cast<char>(std::tolower(static_cast<unsigned char>(expected[0])))
+            << "," << letter << "," << confidence << "\n";
+    }
+}
+
+static void DrawRecognitionTest(Canvas& canvas) {
+    static char expected[2] = "";
+    static std::string result;
+    ImGui::Begin("Recognition test");
+    ImGui::TextUnformatted("Lasso one letter, type what it is, then press the button");
+    ImGui::SetNextItemWidth(60);
+    ImGui::InputText("Expected letter", expected, sizeof(expected));
+    if (ImGui::Button("Test recognize")) TestRecognize(canvas, expected, result);
+    ImGui::TextWrapped("Model says: %s", result.c_str());
+    ImGui::End();
+}
+
 static ImU32 ToImColor(Color color, uint8_t alpha) {
     return IM_COL32(color.r, color.g, color.b, alpha);
 }
@@ -1518,6 +1605,7 @@ void DrawEditorScreen(App& app) {
     if (!ui.exporter.IsCapturing()) {
         DrawShapeWindow(ui);
         DrawPagesWindow(ui, canvas, note->id);
+        DrawRecognitionTest(canvas);
         DrawTrackpadAreaWindow(ui, app.input);
         DrawShortcutsWindow(ui.shortcuts, ui.drawKey, ui.showShortcuts);
         DrawUndoHistory(canvas, ui.showHistory);

@@ -100,6 +100,7 @@ struct EditorUi {
     int stripPage = -1; // page the previews were scrolled to last frame
     bool quickView = false; // every page at once
     char jumpTo[8] = "";    // a page number typed in quick view
+    bool readMode = false;  // the pad only reads: one finger drags the view
     std::string jumpError;
 
 };

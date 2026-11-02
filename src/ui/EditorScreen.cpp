@@ -931,14 +931,15 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
     float fingerX = 0, fingerY = 0;
     bool fingerOnPad =
         !input.trackpad().found || input.padFinger(fingerX, fingerY);
-    bool keyDraws = !ui.trackpad && ImGui::IsItemHovered() && fingerOnPad &&
+    bool keyDraws = !ui.readMode && !ui.trackpad && ImGui::IsItemHovered() &&
+                    fingerOnPad &&
                     (ui.drawKey == DrawKeyMode::Toggle
                          ? ui.drawKeyOn
                          : ui.drawKey == DrawKeyMode::Hold &&
                                abstrack::HotkeyHeld(ui.shortcuts,
                                                     kShortcutDraw));
     input.update({size.x, size.y, ui.trackpad, keyDraws, ui.trackpadArea,
-                  ui.trackpadRotation},
+                  ui.trackpadRotation, ui.readMode},
                  !ImGui::IsItemHovered());
 
     static int n = 0;
@@ -1772,6 +1773,12 @@ static void DrawQuickView(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
         ImGui::TextDisabled("%d pages, on page %d", canvas.pageCount(),
                             canvas.curPageIndex() + 1);
     }
+    ImGui::SameLine();
+    if (ImGui::Button(ui.readMode ? "Read mode: on" : "Read mode: off")) {
+        ui.readMode = !ui.readMode;
+    }
+    ImGui::SetItemTooltip("Nothing draws. Click and drag with one finger to "
+                          "pan the view");
 
     constexpr float kThumbWidth = 240.0f;
     constexpr float kGap = 16.0f;

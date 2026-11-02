@@ -81,6 +81,9 @@ struct InputContext {
     // pad, turned by trackpadRotation degrees
     Area trackpadArea = {0.5f, 0.5f, 1.0f, 1.0f};
     float trackpadRotation = 0.0f;
+    // Read mode: nothing draws, and clicking and dragging with one finger
+    // counts as a two finger drag so it pans the view
+    bool readMode = false;
 
 };
 

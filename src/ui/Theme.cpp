@@ -6,7 +6,6 @@
 #include "MacBundle/BundlePaths.hpp"
 #endif
 
-
 #include <filesystem>
 #include <string>
 

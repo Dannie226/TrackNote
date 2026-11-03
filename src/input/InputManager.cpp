@@ -157,4 +157,20 @@ void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
         event_vec.push_back({primary->source, primary->id, BrushPhase::Drawing,
                              primary->x, primary->y});
     }
+
+    // Two finger gestures only in relative mode, where the pad doesn't
+    // draw. Fed every frame, even with no fingers, so a lift is noticed.
+    // The aspect ratio is pad height over width, 1 if the size is unknown
+    // When drawing there will be a 0.1 second lockout each frame if one doesn't
+    // exist already
+    const bool drawingActive = hasPrimary || lockout || ctx.mouseDraws;
+    if (ctx.touchpadDraws || drawingActive) {
+        gestures.Reset();
+        view_delta = ViewDelta();
+        gestures.Lockout(glfwGetTime());
+    } else {
+        float aspect = padHeight / padWidth;
+        view_delta = gestures.update(glfwGetTime(), padContacts, aspect,
+                                     ctx.canvasWidth, ctx.canvasHeight);
+    }
 }

@@ -1,4 +1,4 @@
-  #include "./StrokeDrawer.hpp"
+#include "./StrokeDrawer.hpp"
 #include <cmath>
 #include <stdexcept>
 #include <vector>

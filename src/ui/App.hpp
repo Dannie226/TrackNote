@@ -7,6 +7,7 @@
 #include "input/InputManager.h"
 #include "library/Library.hpp"
 #include "tools/ColorOptions.hpp"
+#include "ui/CommentsUi.hpp"
 #include "ui/Shortcuts.hpp"
 #include "ui/Theme.hpp"
 
@@ -76,6 +77,8 @@ struct EditorUi {
     char exportPath[512] = "";
     ImportController importer;
     char importPath[512] = "";
+
+    CommentUi comments; // placing, reading and listing comments
 
     bool showLayers = true;       // the Pages and layers window
     double pageToastUntil = 0;    // show "Page N of M" until this time

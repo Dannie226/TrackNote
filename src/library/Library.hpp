@@ -93,11 +93,12 @@ public:
     void RemoveTag(const std::string& id, const std::string& tag);
 
     /*
-     * The note's strokes and history, see NoteSource
+     * The note's strokes, history and comments, see NoteSource
      */
-    bool LoadContent(const std::string& id, UndoTree& tree);
+    bool LoadContent(const std::string& id, UndoTree& tree,
+                     std::vector<Comment>& comments);
     bool SaveContent(const std::string& id, const UndoTree& tree,
-                     int64_t now);
+                     const std::vector<Comment>& comments, int64_t now);
 
 private:
     bool InView(const NoteSummary& note, const LibraryQuery& query) const;

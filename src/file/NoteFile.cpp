@@ -3,11 +3,14 @@
 #include "./FileWriter.hpp"
 
 #include <sstream>
+#include <stdexcept>
 
 // The format leaves metadata to the app, so ours starts with its own
 // magic ("TNMD") and version
 static constexpr uint32_t kMetadataMagic = 0x544E4D44;
-static constexpr uint32_t kMetadataVersion = 1;
+// Version 2 adds the comments after the owner. Version 1 notes still load
+static constexpr uint32_t kMetadataVersion = 2;
+static constexpr uint32_t kMetadataVersionNoComments = 1;
 static constexpr uint8_t kTagIndex = 0;
 
 static void WriteString(std::ostream& out, const std::string& s) {
@@ -23,14 +26,134 @@ static std::string ReadString(std::istream& in) {
     return s;
 }
 
+static void WritePerson(std::ostream& out, const Person& person) {
+    WriteString(out, person.id);
+    WriteString(out, person.name);
+}
+
+static void WriteComments(std::ostream& out,
+                          const std::vector<Comment>& comments) {
+    write_u64(out, comments.size());
+    for (const Comment& comment : comments) {
+        write_u64(out, comment.id);
+        write_u32(out, static_cast<uint32_t>(comment.page));
+        write_f64(out, comment.x);
+        write_f64(out, comment.y);
+        WritePerson(out, comment.author);
+        write_u64(out, static_cast<uint64_t>(comment.createdAt));
+        write_u64(out, static_cast<uint64_t>(comment.editedAt));
+        WriteString(out, comment.text);
+        write_u8(out, comment.resolved ? 1 : 0);
+        write_u64(out, static_cast<uint64_t>(comment.resolvedAt));
+        WritePerson(out, comment.resolvedBy);
+        write_u64(out, comment.replies.size());
+        for (const CommentReply& reply : comment.replies) {
+            write_u64(out, reply.id);
+            WritePerson(out, reply.author);
+            write_u64(out, static_cast<uint64_t>(reply.createdAt));
+            write_u64(out, static_cast<uint64_t>(reply.editedAt));
+            WriteString(out, reply.text);
+        }
+    }
+}
+
+// Reading from a buffer already in memory, so a length can be checked
+// against what is left instead of trusting it. A damaged file then
+// fails with an exception rather than asking for a huge allocation
+struct CommentReader {
+    std::istream& in;
+    uint64_t size;
+
+    uint64_t Remaining() {
+        auto at = in.tellg();
+        return at < 0 ? 0 : size - static_cast<uint64_t>(at);
+    }
+
+    // Every item takes at least this many bytes, which bounds a count
+    uint64_t Count(uint64_t minimumBytes) {
+        uint64_t count = 0;
+        read_u64(in, count);
+        if (count > Remaining() / minimumBytes) {
+            throw std::runtime_error("Comment count is larger than the data");
+        }
+        return count;
+    }
+
+    std::string String() {
+        uint64_t length = 0;
+        read_u64(in, length);
+        if (length > Remaining()) {
+            throw std::runtime_error("Comment text is longer than the data");
+        }
+        std::string s(length, '\0');
+        read_buffer(in, s.data(), length);
+        return s;
+    }
+
+    Person ReadPerson() {
+        Person person;
+        person.id = String();
+        person.name = String();
+        return person;
+    }
+
+    int64_t I64() {
+        uint64_t v = 0;
+        read_u64(in, v);
+        return static_cast<int64_t>(v);
+    }
+};
+
+static std::vector<Comment> ReadComments(std::istream& in, uint64_t size) {
+    CommentReader reader{in, size};
+    std::vector<Comment> comments;
+    uint64_t count = reader.Count(8);
+    comments.reserve(count);
+    for (uint64_t i = 0; i < count; i++) {
+        Comment comment;
+        read_u64(in, comment.id);
+        uint32_t page = 0;
+        read_u32(in, page);
+        comment.page = static_cast<int>(page);
+        double x = 0, y = 0;
+        read_f64(in, x);
+        read_f64(in, y);
+        comment.x = static_cast<float>(x);
+        comment.y = static_cast<float>(y);
+        comment.author = reader.ReadPerson();
+        comment.createdAt = reader.I64();
+        comment.editedAt = reader.I64();
+        comment.text = reader.String();
+        uint8_t resolved = 0;
+        read_u8(in, resolved);
+        comment.resolved = resolved != 0;
+        comment.resolvedAt = reader.I64();
+        comment.resolvedBy = reader.ReadPerson();
+        uint64_t replies = reader.Count(8);
+        for (uint64_t r = 0; r < replies; r++) {
+            CommentReply reply;
+            read_u64(in, reply.id);
+            reply.author = reader.ReadPerson();
+            reply.createdAt = reader.I64();
+            reply.editedAt = reader.I64();
+            reply.text = reader.String();
+            comment.replies.push_back(std::move(reply));
+        }
+        comments.push_back(std::move(comment));
+    }
+    return comments;
+}
+
 bool WriteNoteFile(const std::string& path, const NoteSummary& note,
-                   const UndoTree& tree) {
+                   const UndoTree& tree,
+                   const std::vector<Comment>& comments) {
     std::ostringstream metadata;
     write_u32(metadata, kMetadataMagic);
     write_u32(metadata, kMetadataVersion);
     write_u64(metadata, static_cast<uint64_t>(note.createdAt));
     WriteString(metadata, note.owner.id);
     WriteString(metadata, note.owner.name);
+    WriteComments(metadata, comments);
     std::string bytes = metadata.str();
 
     IndexingSegment index;
@@ -51,7 +174,7 @@ bool WriteNoteFile(const std::string& path, const NoteSummary& note,
 }
 
 bool ReadNoteFile(const std::string& path, NoteSummary& note,
-                  UndoTree* tree) {
+                  UndoTree* tree, std::vector<Comment>* comments) {
     try {
         FileParser parser(path);
 
@@ -63,12 +186,22 @@ bool ReadNoteFile(const std::string& path, NoteSummary& note,
             read_u32(in, magic);
             read_u32(in, version);
             // Another app's metadata, or a newer layout, is left alone
-            if (magic == kMetadataMagic && version == kMetadataVersion) {
+            if (magic == kMetadataMagic &&
+                (version == kMetadataVersion ||
+                 version == kMetadataVersionNoComments)) {
                 uint64_t created = 0;
                 read_u64(in, created);
                 note.createdAt = static_cast<int64_t>(created);
                 note.owner.id = ReadString(in);
                 note.owner.name = ReadString(in);
+                if (comments && version == kMetadataVersion) {
+                    // The strokes are worth loading even if this fails
+                    try {
+                        *comments = ReadComments(in, bytes.size());
+                    } catch (const std::exception&) {
+                        comments->clear();
+                    }
+                }
             }
         }
 

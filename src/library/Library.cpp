@@ -261,15 +261,16 @@ void Library::RemoveTag(const std::string& id, const std::string& tag) {
     }
 }
 
-bool Library::LoadContent(const std::string& id, UndoTree& tree) {
+bool Library::LoadContent(const std::string& id, UndoTree& tree,
+                          std::vector<Comment>& comments) {
     NoteSummary* note = FindNote(id);
-    return note && source->LoadContent(*note, tree);
+    return note && source->LoadContent(*note, tree, comments);
 }
 
 bool Library::SaveContent(const std::string& id, const UndoTree& tree,
-                          int64_t now) {
+                          const std::vector<Comment>& comments, int64_t now) {
     NoteSummary* note = FindNote(id);
-    if (!note || !source->SaveContent(*note, tree)) {
+    if (!note || !source->SaveContent(*note, tree, comments)) {
         return false;
     }
     note->editedAt = now;

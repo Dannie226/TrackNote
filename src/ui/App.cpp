@@ -47,13 +47,17 @@ void App::UseSampleNotes() {
 void App::OpenNote(const std::string& id) {
     library.MarkOpened(id, now);
     openNoteId = id;
+    // Open threads and drafts belong to the note that was open before
+    editorUi.comments.Reset();
     screen = Screen::Editor;
 
     auto [it, added] = editorUi.canvases.try_emplace(id);
     if (added) {
         Canvas& canvas = it->second;
-        if (library.LoadContent(id, canvas.GetTree())) {
+        std::vector<Comment> comments;
+        if (library.LoadContent(id, canvas.GetTree(), comments)) {
             canvas.Replay();
+            canvas.Comments().Load(std::move(comments));
         }
         canvas.MarkSaved();
     }
@@ -65,7 +69,8 @@ bool App::SaveOpenNote() {
         return false;
     }
     canvas->second.EndErase();
-    if (!library.SaveContent(openNoteId, canvas->second.GetTree(), now)) {
+    if (!library.SaveContent(openNoteId, canvas->second.GetTree(),
+                             canvas->second.Comments().All(), now)) {
         editorUi.saveError = libraryUi.notesFolder[0] == '\0'
                                  ? "Sample notes can't be saved. Choose a "
                                    "notes folder in the library"

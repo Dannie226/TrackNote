@@ -1,8 +1,6 @@
 package routes
 
 import (
-	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -107,6 +105,8 @@ func BasicAuthenticationVerifyNew(a auth.Authenticator) http.HandlerFunc {
 			http.Error(w, "Failed to verify new user", http.StatusInternalServerError)
 			return
 		}
+
+		w.WriteHeader(http.StatusOK)
 	}
 }
 
@@ -134,28 +134,10 @@ func BasicAuthenticationVerify(a auth.Authenticator) http.HandlerFunc {
 
 		q, tx := middleware.GetQueries(r.Context())
 
-		id, err := a.AuthenticateUser(r.Context(), q, &i)
+		s, err := a.AuthenticateUser(r.Context(), q, &i)
 
 		if err != nil {
 			logger.Error("Failed to verify user", "error", err)
-			http.Error(w, "Failed to verify user", http.StatusInternalServerError)
-			return
-		}
-
-		sessionID := [24]byte{}
-
-		rand.Read(sessionID[:])
-
-		sessionStr := base64.RawURLEncoding.EncodeToString(sessionID[:])
-		exp := time.Now().Add(2 * time.Hour)
-
-		err = q.SetUserSession(r.Context(), sessionID[:], pgtype.Timestamptz{
-			Time:  exp,
-			Valid: true,
-		}, id)
-
-		if err != nil {
-			logger.Error("Failed to set user session id", "error", err)
 			http.Error(w, "Failed to verify user", http.StatusInternalServerError)
 			return
 		}
@@ -168,19 +150,8 @@ func BasicAuthenticationVerify(a auth.Authenticator) http.HandlerFunc {
 			return
 		}
 
-		c := http.Cookie{
-			Name:     "TrackNote_SessionID",
-			Value:    sessionStr,
-			Path:     "/",
-			Expires:  exp,
-			Secure:   true,
-			HttpOnly: true,
-			SameSite: http.SameSiteStrictMode,
-		}
-
-		http.SetCookie(w, &c)
+		setSessionCookie(w, s)
 		w.WriteHeader(http.StatusOK)
-
 	}
 }
 

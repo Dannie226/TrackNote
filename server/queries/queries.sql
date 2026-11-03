@@ -44,10 +44,10 @@ insert into user_oicd_auth (user_id, issuer, unique_id) values ($1, $2, $3);
 insert into users(email_hash, email) values ($1, $2) returning id;
 
 -- name: AddOICDAuthState :exec
-insert into oicd_auth_states (issuer, state) values ($1, $2);
+insert into oicd_auth_states (issuer, state, client_nonce) values ($1, $2, $3);
 
--- name: DeleteOICDAuthState :execrows
-delete from oicd_auth_states where state=$1 and issuer=$2;
+-- name: DeleteOICDAuthState :one
+delete from oicd_auth_states where state=$1 and issuer=$2 returning client_nonce;
 
 -- name: ValidateUserSession :one
 select id from users where session_id=$1 and session_expiry>=now();

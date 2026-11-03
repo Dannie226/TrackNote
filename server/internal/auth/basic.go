@@ -48,11 +48,11 @@ func NewBasicAuthenticator(s *keys.SelectingEncrypter, m *keys.KeyManager, c *em
 	return a
 }
 
-func (a *basicAuthenticator) AuthenticateUser(ctx context.Context, q *queries.Queries, info any) (int64, error) {
+func (a *basicAuthenticator) AuthenticateUser(ctx context.Context, q *queries.Queries, info any) (SessionInfo, error) {
 	basicInfo, ok := info.(*BasicAuthInfo)
 
 	if !ok {
-		return 0, ErrIncorrectInfo
+		return SessionInfo{}, ErrIncorrectInfo
 	}
 
 	usernameHash := a.s.GetDataHash([]byte(basicInfo.Username))
@@ -60,11 +60,11 @@ func (a *basicAuthenticator) AuthenticateUser(ctx context.Context, q *queries.Qu
 	authInfo, err := q.GetBasicInfoByUsername(ctx, usernameHash)
 
 	if err != nil {
-		return 0, fmt.Errorf("Faile to get user auth info: %w", err)
+		return SessionInfo{}, fmt.Errorf("Faile to get user auth info: %w", err)
 	}
 
 	if authInfo.VerifyString.Valid {
-		return 0, ErrAuthenticationFailed
+		return SessionInfo{}, ErrAuthenticationFailed
 	}
 
 	hash := argon2.IDKey([]byte(basicInfo.Password), authInfo.PasswordSalt, Argon2Time, Argon2Mem, Argon2Par, Argon2KeyLen)
@@ -74,25 +74,34 @@ func (a *basicAuthenticator) AuthenticateUser(ctx context.Context, q *queries.Qu
 	userSame := subtle.ConstantTimeCompare(username, []byte(basicInfo.Username))
 
 	if err != nil {
-		return 0, fmt.Errorf("Failed to decrypt username: %w", err)
+		return SessionInfo{}, fmt.Errorf("Failed to decrypt username: %w", err)
 	}
 
 	if hashSame == 0 {
-		return 0, ErrAuthenticationFailed
+		return SessionInfo{}, ErrAuthenticationFailed
 	}
 
 	if userSame == 0 {
-		return 0, ErrAuthenticationFailed
+		return SessionInfo{}, ErrAuthenticationFailed
 	}
 
-	return authInfo.UserID, nil
+	s := SessionInfo{}
+	s.UserID = authInfo.UserID
+
+	err = setSessionID(ctx, q, &s)
+
+	if err != nil {
+		return SessionInfo{}, fmt.Errorf("Failed to set session info: %w", err)
+	}
+
+	return s, nil
 }
 
-func (a *basicAuthenticator) CreateUser(ctx context.Context, q *queries.Queries, info any) (int64, error) {
+func (a *basicAuthenticator) CreateUser(ctx context.Context, q *queries.Queries, info any) (SessionInfo, error) {
 	basicInfo, ok := info.(*BasicAuthInfo)
 
 	if !ok {
-		return 0, ErrIncorrectInfo
+		return SessionInfo{}, ErrIncorrectInfo
 	}
 
 	usernameHash := a.s.GetDataHash([]byte(basicInfo.Username))
@@ -100,11 +109,11 @@ func (a *basicAuthenticator) CreateUser(ctx context.Context, q *queries.Queries,
 	hasInfo, err := q.HasBasicInfo(ctx, usernameHash)
 
 	if err != nil {
-		return 0, fmt.Errorf("Failed to check for basic info existence: %w", err)
+		return SessionInfo{}, fmt.Errorf("Failed to check for basic info existence: %w", err)
 	}
 
 	if hasInfo {
-		return 0, ErrAlreadyExists
+		return SessionInfo{}, ErrAlreadyExists
 	}
 
 	email, emailHash := a.s.EncryptData([]byte(basicInfo.Email))
@@ -112,13 +121,13 @@ func (a *basicAuthenticator) CreateUser(ctx context.Context, q *queries.Queries,
 	userId, err := q.CreateUser(ctx, emailHash, email)
 
 	if err != nil {
-		return 0, fmt.Errorf("Failed to create new user: %w", err)
+		return SessionInfo{}, fmt.Errorf("Failed to create new user: %w", err)
 	}
 
 	_, err = a.m.GetSelectingEncryptor(ctx, fmt.Sprintf("user_%d", userId))
 
 	if err != nil {
-		return 0, fmt.Errorf("Failed to create selector for user: %w", err)
+		return SessionInfo{}, fmt.Errorf("Failed to create selector for user: %w", err)
 	}
 
 	username, usernameHash := a.s.EncryptData([]byte(basicInfo.Username))
@@ -150,7 +159,7 @@ func (a *basicAuthenticator) CreateUser(ctx context.Context, q *queries.Queries,
 	})
 
 	if err != nil {
-		return 0, fmt.Errorf("Failed to insert basic auth info into database: %w", err)
+		return SessionInfo{}, fmt.Errorf("Failed to insert basic auth info into database: %w", err)
 	}
 
 	b := strings.Builder{}
@@ -165,7 +174,7 @@ If you did register with us, please click the following link.
 	err = a.c.SendEmail(b.String(), basicInfo.Email)
 
 	if err != nil {
-		return 0, fmt.Errorf("Failed to send verification email: %w", err)
+		return SessionInfo{}, fmt.Errorf("Failed to send verification email: %w", err)
 	}
 
 	pool := middleware.GetPool(ctx)
@@ -174,5 +183,8 @@ If you did register with us, please click the following link.
 		queries.New(pool).DeleteIfExpired(context.Background(), userId)
 	})
 
-	return userId, nil
+	s := SessionInfo{}
+	s.UserID = userId
+
+	return s, nil
 }

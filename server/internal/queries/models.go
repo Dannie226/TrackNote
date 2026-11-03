@@ -77,8 +77,9 @@ type NoteSharedWith struct {
 }
 
 type OicdAuthState struct {
-	Issuer string
-	State  []byte
+	Issuer      string
+	State       []byte
+	ClientNonce []byte
 }
 
 type UploadToken struct {

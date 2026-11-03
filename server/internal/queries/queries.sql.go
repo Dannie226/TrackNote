@@ -33,11 +33,11 @@ func (q *Queries) AddNoteSharedWith(ctx context.Context, noteID int64, userID in
 }
 
 const AddOICDAuthState = `-- name: AddOICDAuthState :exec
-insert into oicd_auth_states (issuer, state) values ($1, $2)
+insert into oicd_auth_states (issuer, state, client_nonce) values ($1, $2, $3)
 `
 
-func (q *Queries) AddOICDAuthState(ctx context.Context, issuer string, state []byte) error {
-	_, err := q.db.Exec(ctx, AddOICDAuthState, issuer, state)
+func (q *Queries) AddOICDAuthState(ctx context.Context, issuer string, state []byte, clientNonce []byte) error {
+	_, err := q.db.Exec(ctx, AddOICDAuthState, issuer, state, clientNonce)
 	return err
 }
 
@@ -162,16 +162,15 @@ func (q *Queries) DeleteNote(ctx context.Context, id int64) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
-const DeleteOICDAuthState = `-- name: DeleteOICDAuthState :execrows
-delete from oicd_auth_states where state=$1 and issuer=$2
+const DeleteOICDAuthState = `-- name: DeleteOICDAuthState :one
+delete from oicd_auth_states where state=$1 and issuer=$2 returning client_nonce
 `
 
-func (q *Queries) DeleteOICDAuthState(ctx context.Context, state []byte, issuer string) (int64, error) {
-	result, err := q.db.Exec(ctx, DeleteOICDAuthState, state, issuer)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) DeleteOICDAuthState(ctx context.Context, state []byte, issuer string) ([]byte, error) {
+	row := q.db.QueryRow(ctx, DeleteOICDAuthState, state, issuer)
+	var client_nonce []byte
+	err := row.Scan(&client_nonce)
+	return client_nonce, err
 }
 
 const DeleteUploadToken = `-- name: DeleteUploadToken :exec

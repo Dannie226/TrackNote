@@ -25,7 +25,8 @@ create table user_basic_auth (
 
 create table oicd_auth_states (
     issuer text not null,
-    state bytea not null unique
+    state bytea not null unique,
+    client_nonce bytea not null unique
 );
 
 create table user_oicd_auth (

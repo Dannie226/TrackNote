@@ -51,7 +51,7 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 	mux.HandleFunc("POST /account/create/google_oidc/redirect", routes.OIDCAuthenticationCreate(googleOIDC))
 
 	mux.HandleFunc("POST /account/verify/google_oidc", googleOIDC.CreateRedirectHandler)
-	mux.HandleFunc("POST /account/verify/google_oidc/redirect", routes.OIDCAuthenticationCreate(googleOIDC))
+	mux.HandleFunc("POST /account/verify/google_oidc/redirect", routes.OIDCAuthenticationVerify(googleOIDC))
 
 	mux.HandleFunc("POST /notes/share", routes.ShareNote)
 	mux.HandleFunc("POST /notes/unshare", routes.UnshareNote)
@@ -64,7 +64,7 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 	return middleware.StackMiddleware(
 		mux,
 		middleware.LoggingMiddleware,
-		middleware.MaxBytesMiddleware(4*1024, 4*1024*1024*1024, map[string]bool{
+		middleware.MaxBytesMiddleware(4*1024, 8*1024*1024*1024, map[string]bool{
 			"/notes/upload": true,
 		}),
 		middleware.SqlMiddleware(pool),

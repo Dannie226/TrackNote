@@ -1,7 +1,6 @@
 #pragma once
 
 #include "abstrack/Launcher.hpp"
-#include "auth/Auth.hpp"
 #include "editor/Canvas.hpp"
 #include "files/export/ExportController.hpp"
 #include "files/import/ImportController.hpp"
@@ -17,18 +16,7 @@
 #include <optional>
 #include <string>
 
-enum class Screen : uint8_t { Login, Library, Editor, Marketplace };
-
-struct LoginUi {
-    char username[64] = "";
-    char password[64] = "";
-    std::string error;
-    // provider icons loaded on the first frame. 0 if a
-    // logo couldn't be loaded.
-    uint32_t providerIcons[static_cast<int>(OAuthProvider::Count)] = {};
-    uint32_t logo = 0; // the TrackNote wordmark, 0 if it couldn't be loaded
-    bool iconsLoaded = false;
-};
+enum class Screen : uint8_t { Library, Editor, Marketplace };
 
 struct LibraryUi {
     LibraryQuery query;
@@ -116,10 +104,8 @@ struct App {
     std::unique_ptr<NoteSource> source;
     Library library;
 
-    Screen screen = Screen::Login;
+    Screen screen = Screen::Library;
     std::string openNoteId;
-    LoginUi loginUi;
-    Session session;
     LibraryUi libraryUi;
     EditorUi editorUi;
     MarketplaceUi marketplaceUi;
@@ -157,28 +143,6 @@ struct App {
      */
     bool UseNotesFolder(const std::string& path);
     void UseSampleNotes();
-    
-    /*
-     * Unused
-     */
-    bool Register();
-
-    /*
-     * Currently goes to library if both fields are filled. Returns false,
-     * with loginUi.error set, if they aren't
-     */
-    bool LogIn();
-
-    /*
-     * Wipes the session and returns to the login screen
-     */
-    void LogOut();
-
-    /*
-     * Starts signing in with a providers account. Not implemented 
-     * buttons do nothing rn
-     */
-    void LogInWith(OAuthProvider provider);
 
     /*
      * Draws the whole window for this frame
@@ -186,7 +150,6 @@ struct App {
     void Frame();
 };
 
-void DrawLoginScreen(App& app);
 void DrawLibraryScreen(App& app);
 void DrawEditorScreen(App& app);
 void DrawMarketplaceScreen(App& app);

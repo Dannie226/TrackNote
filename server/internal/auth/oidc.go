@@ -12,6 +12,7 @@ import (
 	"github.com/Dannie226/TrackNote/server/internal/keys"
 	"github.com/Dannie226/TrackNote/server/internal/middleware"
 	"github.com/Dannie226/TrackNote/server/internal/queries"
+	"github.com/Dannie226/TrackNote/server/internal/session"
 	"github.com/coreos/go-oidc"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -29,8 +30,9 @@ type OIDCAuthenticator struct {
 
 	waitMap sync.Map
 
-	verifyRedirectURL string
-	createRedirectURL string
+	redirectBase string
+	pathBase     string
+	name         string
 }
 
 type OIDCInfo struct {
@@ -42,7 +44,7 @@ type OIDCInfo struct {
 func NewOIDCAuthenticator(
 	pool *pgxpool.Pool, m *keys.KeyManager, s *keys.SelectingEncrypter,
 	issuer, clientID, clientSecret string,
-	verifyRedirectURL, createRedirectURL string,
+	redirectBase, pathBase, name string,
 ) (*OIDCAuthenticator, error) {
 	provider, err := oidc.NewProvider(context.Background(), issuer)
 
@@ -71,8 +73,9 @@ func NewOIDCAuthenticator(
 		s:        s,
 		waitMap:  sync.Map{},
 
-		verifyRedirectURL: verifyRedirectURL,
-		createRedirectURL: createRedirectURL,
+		redirectBase: redirectBase,
+		pathBase:     pathBase,
+		name:         name,
 	}, nil
 }
 
@@ -159,11 +162,8 @@ func (a *OIDCAuthenticator) sendSessionID(n string, s []byte) {
 }
 
 func (a *OIDCAuthenticator) VerifyRedirectHandler(w http.ResponseWriter, r *http.Request) {
-	a.redirHandler(w, r, a.verifyRedirectURL)
-}
-
-func (a *OIDCAuthenticator) CreateRedirectHandler(w http.ResponseWriter, r *http.Request) {
-	a.redirHandler(w, r, a.createRedirectURL)
+	redirectURL := a.redirectBase + a.pathBase + a.name + "/verify/redirect"
+	a.redirHandler(w, r, redirectURL)
 }
 
 type oidcClaims struct {
@@ -211,40 +211,40 @@ func (a *OIDCAuthenticator) getSubjectClaim(ctx context.Context, q *queries.Quer
 	return claims, base64.URLEncoding.EncodeToString(clientNonce), nil
 }
 
-func (a *OIDCAuthenticator) AuthenticateUser(ctx context.Context, q *queries.Queries, info any) (SessionInfo, error) {
+func (a *OIDCAuthenticator) AuthenticateUser(ctx context.Context, q *queries.Queries, info any) (session.SessionInfo, error) {
 	oidcInfo, ok := info.(*OIDCInfo)
 
 	if !ok {
-		return SessionInfo{}, ErrIncorrectInfo
+		return session.SessionInfo{}, ErrIncorrectInfo
 	}
 
 	claims, clientNonce, err := a.getSubjectClaim(ctx, q, oidcInfo)
 
 	if err != nil {
-		return SessionInfo{}, err
+		return session.SessionInfo{}, err
 	}
 
 	if clientNonce != oidcInfo.ClientNonce {
-		return SessionInfo{}, fmt.Errorf("Client nonce mismatch")
+		return session.SessionInfo{}, fmt.Errorf("Client nonce mismatch")
 	}
 
 	id, err := q.GetSubjectUserID(ctx, claims.Subject, a.issuer)
 
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return SessionInfo{}, fmt.Errorf("Failed to check for user id in database: %w", err)
+		return session.SessionInfo{}, fmt.Errorf("Failed to check for user id in database: %w", err)
 	}
 
 	if err != nil {
-		return SessionInfo{}, ErrAuthenticationFailed
+		return session.SessionInfo{}, ErrAuthenticationFailed
 	}
 
-	s := SessionInfo{}
+	s := session.SessionInfo{}
 	s.UserID = id
 
-	err = setSessionID(ctx, q, &s)
+	err = session.SetSessionID(ctx, q, &s)
 
 	if err != nil {
-		return SessionInfo{}, fmt.Errorf("Failed to set user session id: %w", err)
+		return session.SessionInfo{}, fmt.Errorf("Failed to set user session id: %w", err)
 	}
 
 	a.sendSessionID(clientNonce, s.SessionID)
@@ -252,31 +252,31 @@ func (a *OIDCAuthenticator) AuthenticateUser(ctx context.Context, q *queries.Que
 	return s, nil
 }
 
-func (a *OIDCAuthenticator) CreateUser(ctx context.Context, q *queries.Queries, info any) (SessionInfo, error) {
+func (a *OIDCAuthenticator) CreateUser(ctx context.Context, q *queries.Queries, info any) (session.SessionInfo, error) {
 	oidcInfo, ok := info.(*OIDCInfo)
 
 	if !ok {
-		return SessionInfo{}, ErrIncorrectInfo
+		return session.SessionInfo{}, ErrIncorrectInfo
 	}
 
 	claims, clientNonce, err := a.getSubjectClaim(ctx, q, oidcInfo)
 
 	if err != nil {
-		return SessionInfo{}, err
+		return session.SessionInfo{}, err
 	}
 
 	if clientNonce != oidcInfo.ClientNonce {
-		return SessionInfo{}, fmt.Errorf("Client nonce mismatch")
+		return session.SessionInfo{}, fmt.Errorf("Client nonce mismatch")
 	}
 
 	_, err = q.GetSubjectUserID(ctx, claims.Subject, a.issuer)
 
 	if err == nil {
-		return SessionInfo{}, ErrAlreadyExists
+		return session.SessionInfo{}, ErrAlreadyExists
 	}
 
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return SessionInfo{}, fmt.Errorf("Failed to check for subject in database: %w", err)
+		return session.SessionInfo{}, fmt.Errorf("Failed to check for subject in database: %w", err)
 	}
 
 	email, emailHash := a.s.EncryptData([]byte(claims.Email))
@@ -284,31 +284,160 @@ func (a *OIDCAuthenticator) CreateUser(ctx context.Context, q *queries.Queries, 
 	userId, err := q.CreateUser(ctx, emailHash, email)
 
 	if err != nil {
-		return SessionInfo{}, fmt.Errorf("Failed to create new user: %w", err)
+		return session.SessionInfo{}, fmt.Errorf("Failed to create new user: %w", err)
 	}
 
 	_, err = a.m.GetSelectingEncryptor(ctx, fmt.Sprintf("user_%d", userId))
 
 	if err != nil {
-		return SessionInfo{}, fmt.Errorf("Failed to create selector for user: %w", err)
+		return session.SessionInfo{}, fmt.Errorf("Failed to create selector for user: %w", err)
 	}
 
 	err = q.CreateOICDInfo(ctx, userId, a.issuer, claims.Subject)
 
 	if err != nil {
-		return SessionInfo{}, fmt.Errorf("Failed to create OICD authentication info: %w", err)
+		return session.SessionInfo{}, fmt.Errorf("Failed to create OICD authentication info: %w", err)
 	}
 
-	s := SessionInfo{}
+	s := session.SessionInfo{}
 	s.UserID = userId
 
-	err = setSessionID(ctx, q, &s)
+	err = session.SetSessionID(ctx, q, &s)
 
 	if err != nil {
-		return SessionInfo{}, fmt.Errorf("Failed to set user session id: %w", err)
+		return session.SessionInfo{}, fmt.Errorf("Failed to set user session id: %w", err)
 	}
 
 	a.sendSessionID(clientNonce, s.SessionID)
 
 	return s, nil
+}
+
+func (a *OIDCAuthenticator) GetHandler() http.Handler {
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("POST /create/create", func(w http.ResponseWriter, r *http.Request) {
+		redirectURL := a.redirectBase + a.pathBase + a.name + "/create/redirect"
+		a.redirHandler(w, r, redirectURL)
+	})
+
+	mux.HandleFunc("POST /create/redirect", func(w http.ResponseWriter, r *http.Request) {
+		logger := middleware.GetLogger(r.Context())
+
+		i := OIDCInfo{}
+
+		i.OIDCCode = r.URL.Query().Get("code")
+		i.State = r.URL.Query().Get("state")
+
+		q, tx := middleware.GetQueries(r.Context())
+
+		_, err := a.CreateUser(r.Context(), q, &i)
+
+		if err != nil {
+			logger.Error("Failed to create user", "error", err)
+			http.Error(w, "Failed to create user", http.StatusInternalServerError)
+			return
+		}
+
+		err = tx.Commit(r.Context())
+
+		if err != nil {
+			logger.Error("Failed to commit new user", "error", err)
+			http.Error(w, "Failed to create user", http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+	})
+
+	mux.HandleFunc("POST /create/wait", func(w http.ResponseWriter, r *http.Request) {
+		logger := middleware.GetLogger(r.Context())
+
+		waitNonce := r.URL.Query().Get("oidc_wait_nonce")
+
+		if len(waitNonce) != base64.URLEncoding.EncodedLen(32) {
+			logger.Error("No OIDC wait nonce given")
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		_, err := base64.URLEncoding.DecodeString(waitNonce)
+
+		if err != nil {
+			logger.Error("Failed to decode oidc wait nonce", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		sessionId := a.waitForSessionID(waitNonce)
+
+		idStr := base64.URLEncoding.AppendEncode(nil, sessionId)
+
+		w.WriteHeader(http.StatusOK)
+		w.Write(idStr)
+	})
+
+	mux.HandleFunc("/verify/verify", func(w http.ResponseWriter, r *http.Request) {
+		redirectURL := a.redirectBase + a.pathBase + a.name + "/create/verify"
+		a.redirHandler(w, r, redirectURL)
+	})
+
+	mux.HandleFunc("/verify/redirect", func(w http.ResponseWriter, r *http.Request) {
+		logger := middleware.GetLogger(r.Context())
+
+		i := OIDCInfo{}
+
+		i.OIDCCode = r.URL.Query().Get("code")
+		i.State = r.URL.Query().Get("state")
+
+		q, tx := middleware.GetQueries(r.Context())
+
+		s, err := a.AuthenticateUser(r.Context(), q, &i)
+
+		if err != nil {
+			logger.Error("Failed to authenticate user", "error", err)
+			http.Error(w, "Failed to authenticate user", http.StatusInternalServerError)
+			return
+		}
+
+		err = tx.Commit(r.Context())
+
+		if err != nil {
+			logger.Error("Failed to commit session id", "error", err)
+			http.Error(w, "Failed to authenticate user", http.StatusInternalServerError)
+			return
+		}
+
+		session.SetSessionCookie(w, s)
+		w.WriteHeader(http.StatusOK)
+	})
+
+	mux.HandleFunc("POST /verify/wait", func(w http.ResponseWriter, r *http.Request) {
+		logger := middleware.GetLogger(r.Context())
+
+		waitNonce := r.URL.Query().Get("oidc_wait_nonce")
+
+		if len(waitNonce) != base64.URLEncoding.EncodedLen(32) {
+			logger.Error("No OIDC wait nonce given")
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		_, err := base64.URLEncoding.DecodeString(waitNonce)
+
+		if err != nil {
+			logger.Error("Failed to decode oidc wait nonce", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		sessionId := a.waitForSessionID(waitNonce)
+
+		idStr := base64.URLEncoding.AppendEncode(nil, sessionId)
+
+		w.WriteHeader(http.StatusOK)
+		w.Write(idStr)
+	})
+
+	return http.StripPrefix(a.pathBase+a.name, mux)
 }

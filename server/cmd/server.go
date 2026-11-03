@@ -31,8 +31,9 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 		pool, m, userSelector,
 		"https://accounts.google.com",
 		cfg.ClientID, cfg.ClientSecret,
-		"https://tracknoteapp.com/account/verify/google_oicd/redirect",
-		"https://tracknoteapp.com/account/create/google_oicd/redirect",
+		"https://tracknoteapp.com",
+		"/account/oidc/",
+		"google",
 	)
 
 	if err != nil {
@@ -41,17 +42,9 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 
 	storage := storage.NewFileStore(awsCfg, "tracknote-bucket")
 
-	mux.HandleFunc("POST /account/create/basic/new", routes.BasicAuthenticationCreate(basicAuthenticator))
-	mux.HandleFunc("POST /account/create/basic/verify", routes.BasicAuthenticationVerifyNew(basicAuthenticator))
-	mux.HandleFunc("GET /account/create/basic/page", routes.GetBasicAuthVerifyPage)
+	mux.Handle("/account/basic/", http.StripPrefix("/account/basic/", basicAuthenticator.GetHandler()))
 
-	mux.HandleFunc("POST /account/verify/basic", routes.BasicAuthenticationVerify(basicAuthenticator))
-
-	mux.HandleFunc("POST /account/create/google_oidc", googleOIDC.CreateRedirectHandler)
-	mux.HandleFunc("POST /account/create/google_oidc/redirect", routes.OIDCAuthenticationCreate(googleOIDC))
-
-	mux.HandleFunc("POST /account/verify/google_oidc", googleOIDC.CreateRedirectHandler)
-	mux.HandleFunc("POST /account/verify/google_oidc/redirect", routes.OIDCAuthenticationVerify(googleOIDC))
+	mux.Handle("/account/oidc/google", googleOIDC.GetHandler())
 
 	mux.HandleFunc("POST /notes/share", routes.ShareNote)
 	mux.HandleFunc("POST /notes/unshare", routes.UnshareNote)

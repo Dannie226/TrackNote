@@ -5,7 +5,10 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"strings"
 	"time"
 
@@ -13,11 +16,12 @@ import (
 	"github.com/Dannie226/TrackNote/server/internal/keys"
 	"github.com/Dannie226/TrackNote/server/internal/middleware"
 	"github.com/Dannie226/TrackNote/server/internal/queries"
+	"github.com/Dannie226/TrackNote/server/internal/session"
 	"github.com/jackc/pgx/v5/pgtype"
 	"golang.org/x/crypto/argon2"
 )
 
-type basicAuthenticator struct {
+type BasicAuthenticator struct {
 	s *keys.SelectingEncrypter
 	m *keys.KeyManager
 	c *email.EmailClient
@@ -38,8 +42,8 @@ type BasicAuthInfo struct {
 	Email string `json:"email"`
 }
 
-func NewBasicAuthenticator(s *keys.SelectingEncrypter, m *keys.KeyManager, c *email.EmailClient) Authenticator {
-	a := &basicAuthenticator{
+func NewBasicAuthenticator(s *keys.SelectingEncrypter, m *keys.KeyManager, c *email.EmailClient) *BasicAuthenticator {
+	a := &BasicAuthenticator{
 		s: s,
 		m: m,
 		c: c,
@@ -48,11 +52,11 @@ func NewBasicAuthenticator(s *keys.SelectingEncrypter, m *keys.KeyManager, c *em
 	return a
 }
 
-func (a *basicAuthenticator) AuthenticateUser(ctx context.Context, q *queries.Queries, info any) (SessionInfo, error) {
+func (a *BasicAuthenticator) AuthenticateUser(ctx context.Context, q *queries.Queries, info any) (session.SessionInfo, error) {
 	basicInfo, ok := info.(*BasicAuthInfo)
 
 	if !ok {
-		return SessionInfo{}, ErrIncorrectInfo
+		return session.SessionInfo{}, ErrIncorrectInfo
 	}
 
 	usernameHash := a.s.GetDataHash([]byte(basicInfo.Username))
@@ -60,11 +64,11 @@ func (a *basicAuthenticator) AuthenticateUser(ctx context.Context, q *queries.Qu
 	authInfo, err := q.GetBasicInfoByUsername(ctx, usernameHash)
 
 	if err != nil {
-		return SessionInfo{}, fmt.Errorf("Faile to get user auth info: %w", err)
+		return session.SessionInfo{}, fmt.Errorf("Faile to get user auth info: %w", err)
 	}
 
 	if authInfo.VerifyString.Valid {
-		return SessionInfo{}, ErrAuthenticationFailed
+		return session.SessionInfo{}, ErrAuthenticationFailed
 	}
 
 	hash := argon2.IDKey([]byte(basicInfo.Password), authInfo.PasswordSalt, Argon2Time, Argon2Mem, Argon2Par, Argon2KeyLen)
@@ -74,34 +78,34 @@ func (a *basicAuthenticator) AuthenticateUser(ctx context.Context, q *queries.Qu
 	userSame := subtle.ConstantTimeCompare(username, []byte(basicInfo.Username))
 
 	if err != nil {
-		return SessionInfo{}, fmt.Errorf("Failed to decrypt username: %w", err)
+		return session.SessionInfo{}, fmt.Errorf("Failed to decrypt username: %w", err)
 	}
 
 	if hashSame == 0 {
-		return SessionInfo{}, ErrAuthenticationFailed
+		return session.SessionInfo{}, ErrAuthenticationFailed
 	}
 
 	if userSame == 0 {
-		return SessionInfo{}, ErrAuthenticationFailed
+		return session.SessionInfo{}, ErrAuthenticationFailed
 	}
 
-	s := SessionInfo{}
+	s := session.SessionInfo{}
 	s.UserID = authInfo.UserID
 
-	err = setSessionID(ctx, q, &s)
+	err = session.SetSessionID(ctx, q, &s)
 
 	if err != nil {
-		return SessionInfo{}, fmt.Errorf("Failed to set session info: %w", err)
+		return session.SessionInfo{}, fmt.Errorf("Failed to set session info: %w", err)
 	}
 
 	return s, nil
 }
 
-func (a *basicAuthenticator) CreateUser(ctx context.Context, q *queries.Queries, info any) (SessionInfo, error) {
+func (a *BasicAuthenticator) CreateUser(ctx context.Context, q *queries.Queries, info any) (session.SessionInfo, error) {
 	basicInfo, ok := info.(*BasicAuthInfo)
 
 	if !ok {
-		return SessionInfo{}, ErrIncorrectInfo
+		return session.SessionInfo{}, ErrIncorrectInfo
 	}
 
 	usernameHash := a.s.GetDataHash([]byte(basicInfo.Username))
@@ -109,11 +113,11 @@ func (a *basicAuthenticator) CreateUser(ctx context.Context, q *queries.Queries,
 	hasInfo, err := q.HasBasicInfo(ctx, usernameHash)
 
 	if err != nil {
-		return SessionInfo{}, fmt.Errorf("Failed to check for basic info existence: %w", err)
+		return session.SessionInfo{}, fmt.Errorf("Failed to check for basic info existence: %w", err)
 	}
 
 	if hasInfo {
-		return SessionInfo{}, ErrAlreadyExists
+		return session.SessionInfo{}, ErrAlreadyExists
 	}
 
 	email, emailHash := a.s.EncryptData([]byte(basicInfo.Email))
@@ -121,13 +125,13 @@ func (a *basicAuthenticator) CreateUser(ctx context.Context, q *queries.Queries,
 	userId, err := q.CreateUser(ctx, emailHash, email)
 
 	if err != nil {
-		return SessionInfo{}, fmt.Errorf("Failed to create new user: %w", err)
+		return session.SessionInfo{}, fmt.Errorf("Failed to create new user: %w", err)
 	}
 
 	_, err = a.m.GetSelectingEncryptor(ctx, fmt.Sprintf("user_%d", userId))
 
 	if err != nil {
-		return SessionInfo{}, fmt.Errorf("Failed to create selector for user: %w", err)
+		return session.SessionInfo{}, fmt.Errorf("Failed to create selector for user: %w", err)
 	}
 
 	username, usernameHash := a.s.EncryptData([]byte(basicInfo.Username))
@@ -159,7 +163,7 @@ func (a *basicAuthenticator) CreateUser(ctx context.Context, q *queries.Queries,
 	})
 
 	if err != nil {
-		return SessionInfo{}, fmt.Errorf("Failed to insert basic auth info into database: %w", err)
+		return session.SessionInfo{}, fmt.Errorf("Failed to insert basic auth info into database: %w", err)
 	}
 
 	b := strings.Builder{}
@@ -174,7 +178,7 @@ If you did register with us, please click the following link.
 	err = a.c.SendEmail(b.String(), basicInfo.Email)
 
 	if err != nil {
-		return SessionInfo{}, fmt.Errorf("Failed to send verification email: %w", err)
+		return session.SessionInfo{}, fmt.Errorf("Failed to send verification email: %w", err)
 	}
 
 	pool := middleware.GetPool(ctx)
@@ -183,8 +187,178 @@ If you did register with us, please click the following link.
 		queries.New(pool).DeleteIfExpired(context.Background(), userId)
 	})
 
-	s := SessionInfo{}
+	s := session.SessionInfo{}
 	s.UserID = userId
 
 	return s, nil
+}
+
+func (a *BasicAuthenticator) GetHandler() http.Handler {
+	m := http.NewServeMux()
+
+	m.HandleFunc("POST /create/new", func(w http.ResponseWriter, r *http.Request) {
+		logger := middleware.GetLogger(r.Context())
+
+		var i BasicAuthInfo
+
+		body, err := io.ReadAll(r.Body)
+
+		if err != nil {
+			logger.Error("Failed to read create request", "error", err)
+			http.Error(w, "Failed to create new user", http.StatusInternalServerError)
+			return
+		}
+
+		err = json.Unmarshal(body, &i)
+
+		if err != nil {
+			logger.Error("Failed to unmarshal creation request", "error", err)
+			http.Error(w, "Failed to create new user", http.StatusInternalServerError)
+			return
+		}
+
+		q, tx := middleware.GetQueries(r.Context())
+
+		_, err = a.CreateUser(r.Context(), q, &i)
+
+		if err != nil {
+			logger.Error("Failed to create new user", "error", err)
+			http.Error(w, "Failed to create new user", http.StatusInternalServerError)
+			return
+		}
+
+		err = tx.Commit(r.Context())
+
+		if err != nil {
+			logger.Error("Failed to commit user creation", "error", err)
+			http.Error(w, "Failed to create new user", http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(200)
+		w.Write([]byte("Created new user"))
+	})
+
+	http.HandleFunc("POST /create/verify", func(w http.ResponseWriter, r *http.Request) {
+		logger := middleware.GetLogger(r.Context())
+
+		verId := r.URL.Query().Get("verification_id")
+
+		now := time.Now()
+
+		if verId == "" {
+			logger.Error("No verification id given in the query url")
+			http.Error(w, "Failed to verify new user", http.StatusInternalServerError)
+			return
+		}
+
+		q, tx := middleware.GetQueries(r.Context())
+
+		verInfo, err := q.GetBasicEmailVerificationInfo(r.Context(), pgtype.Text{
+			String: verId,
+			Valid:  true,
+		})
+
+		if err != nil {
+			logger.Error("Failed to get verification info for the given id", "verification id", verId, "error", err)
+			http.Error(w, "Failed to verify new user", http.StatusInternalServerError)
+			return
+		}
+
+		if verInfo.VerifyExpiry.Time.Before(now) {
+			logger.Error("Verification info expired", "verification id", verId)
+			http.Error(w, "Failed to verify new user", http.StatusInternalServerError)
+
+			return
+		}
+
+		err = q.VerifyUserEmail(r.Context(), verInfo.UserID)
+
+		if err != nil {
+			logger.Error("Failed to update verification info", "verification id", verId, "error", err)
+			http.Error(w, "Failed to verify new user", http.StatusInternalServerError)
+			return
+		}
+
+		err = tx.Commit(r.Context())
+
+		if err != nil {
+			logger.Error("Failed to commit verification", "verification id", verId, "error", err)
+			http.Error(w, "Failed to verify new user", http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+	})
+
+	m.HandleFunc("GET /create/page", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`<!DOCTYPE html>
+<html>
+	<head>
+		<title>TrackNote Account Verification</title>
+	</head>
+	<body>
+		<p id="result">Please wait while your account gets verified</p>
+	<body>
+	<script>
+		const res = document.getElementById("result")
+		const params = new URLSearchParams(window.location.search);
+
+		fetch("account/create/basic/verify?verification_id=" + params.get("verification_id"), {
+			method: "POST",
+		}).then(r => {
+			if (!response.ok) {
+				res.innerText = "Account Verification Failed";
+			} else {
+				res.innerText = "Account Verification Succeeded";
+			}
+		})
+	</script>
+</html>`))
+	})
+
+	m.HandleFunc("POST /verify", func(w http.ResponseWriter, r *http.Request) {
+		logger := middleware.GetLogger(r.Context())
+
+		i := BasicAuthInfo{}
+
+		body, err := io.ReadAll(r.Body)
+
+		if err != nil {
+			logger.Error("Failed to read verify request", "error", err)
+			http.Error(w, "Failed to verify user", http.StatusInternalServerError)
+			return
+		}
+
+		err = json.Unmarshal(body, &i)
+
+		if err != nil {
+			logger.Error("Failed to unmarshal creation request", "error", err)
+			http.Error(w, "Failed to verify user", http.StatusInternalServerError)
+			return
+		}
+
+		q, tx := middleware.GetQueries(r.Context())
+
+		s, err := a.AuthenticateUser(r.Context(), q, &i)
+
+		if err != nil {
+			logger.Error("Failed to verify user", "error", err)
+			http.Error(w, "Failed to verify user", http.StatusInternalServerError)
+			return
+		}
+
+		err = tx.Commit(r.Context())
+
+		if err != nil {
+			logger.Error("Failed to commit session verification", "error", err)
+			http.Error(w, "Failed to verify user", http.StatusInternalServerError)
+			return
+		}
+
+		session.SetSessionCookie(w, s)
+		w.WriteHeader(http.StatusOK)
+	})
+
+	return m
 }

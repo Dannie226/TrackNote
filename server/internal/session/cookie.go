@@ -1,13 +1,11 @@
-package routes
+package session
 
 import (
 	"encoding/base64"
 	"net/http"
-
-	"github.com/Dannie226/TrackNote/server/internal/auth"
 )
 
-func setSessionCookie(w http.ResponseWriter, i auth.SessionInfo) {
+func SetSessionCookie(w http.ResponseWriter, i SessionInfo) {
 	sessionStr := base64.RawURLEncoding.EncodeToString(i.SessionID)
 	c := http.Cookie{
 		Name:     "TrackNote_SessionID",

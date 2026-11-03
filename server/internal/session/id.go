@@ -1,4 +1,4 @@
-package auth
+package session
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-func setSessionID(ctx context.Context, q *queries.Queries, i *SessionInfo) error {
+func SetSessionID(ctx context.Context, q *queries.Queries, i *SessionInfo) error {
 	sessionID := make([]byte, 24)
 
 	rand.Read(sessionID)

@@ -48,10 +48,13 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 
 	mux.HandleFunc("POST /notes/share", routes.ShareNote)
 	mux.HandleFunc("POST /notes/unshare", routes.UnshareNote)
+	mux.HandleFunc("POST /notes/update_share", routes.UpdateNoteSharePermission)
 
 	mux.HandleFunc("POST /notes/upload_token", routes.CreateUploadToken)
 	mux.HandleFunc("POST /notes/upload", routes.UploadNoteFile(storage))
+	mux.HandleFunc("POST /notes/upload_shared", routes.UploadSharedNoteFile(storage))
 	mux.HandleFunc("GET /notes/get_note/{filename}", routes.GetNoteFile(storage))
+	mux.HandleFunc("GET /notes/get_shared/{owner}/{filename}", routes.GetNoteFile(storage))
 	mux.HandleFunc("POST /notes/delete", routes.DeleteNoteFile(storage))
 	mux.HandleFunc("POST /notes/publish", routes.PublishNote)
 	mux.HandleFunc("POST /notes/unpublish", routes.UnpublishNote)

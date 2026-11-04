@@ -2,13 +2,13 @@ package middleware
 
 import (
 	"encoding/base64"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/Dannie226/TrackNote/server/internal/keys"
+	"github.com/Dannie226/TrackNote/server/internal/queries"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -50,9 +50,9 @@ func AuthMiddleware(whitelist []string, userSelector *keys.SelectingEncrypter, m
 				return
 			}
 
-			queries, _ := GetQueries(r.Context())
+			q, _ := GetQueries(r.Context())
 
-			id, err := queries.ValidateUserSession(r.Context(), sessionID)
+			id, err := q.ValidateUserSession(r.Context(), sessionID)
 
 			if err != nil {
 				logger.Error("Given session id is invalid", "error", err, "session id", idCookie)
@@ -60,7 +60,8 @@ func AuthMiddleware(whitelist []string, userSelector *keys.SelectingEncrypter, m
 				return
 			}
 
-			err = queries.ResetSessionExpiry(r.Context(), pgtype.Timestamptz{
+			poolQueries := queries.New(GetPool(r.Context()))
+			err = poolQueries.ResetSessionExpiry(r.Context(), pgtype.Timestamptz{
 				Time:  time.Now().Add(2 * time.Hour),
 				Valid: true,
 			}, id)
@@ -77,6 +78,7 @@ func AuthMiddleware(whitelist []string, userSelector *keys.SelectingEncrypter, m
 				userId:         id,
 				globalSelector: userSelector,
 				userSelector:   sel,
+				manager:        manager,
 			}
 
 			r2 := r.WithContext(addAuthInfo(r.Context(), info))

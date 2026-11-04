@@ -76,6 +76,12 @@ select id from notes where owner=$1 and name_hash=$2;
 -- name: AddNoteSharedWith :exec
 insert into note_shared_with(note_id, user_id, permission) values ($1, $2, $3);
 
+-- name: GetSharePermission :one
+select permission from note_shared_with where user_id=$1 and note_id=$2;
+
+-- name: UpdateSharePermission :execrows
+update note_shared_with set permission=$1 where user_id=$2 and note_id=$3;
+
 -- name: RemoveNoteSharedWith :exec
 delete from note_shared_with where note_id=$1 and user_id=$2;
 

@@ -4,13 +4,14 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 
 	"github.com/Dannie226/TrackNote/server/internal/keys"
 	"github.com/Dannie226/TrackNote/server/internal/middleware"
+	"github.com/Dannie226/TrackNote/server/internal/queries"
 	"github.com/Dannie226/TrackNote/server/internal/storage"
 	"golang.org/x/time/rate"
 )
@@ -112,6 +113,132 @@ func UploadNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 	}
 }
 
+func UploadSharedNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		logger := middleware.GetLogger(r.Context())
+		userId := middleware.GetUserID(r.Context())
+		globalSel := middleware.GetGlobalSelector(r.Context())
+		manager := middleware.GetKeyManager(r.Context())
+
+		q, tx := middleware.GetQueries(r.Context())
+
+		token := r.Header.Get("x-track-note-upload-token")
+
+		if token == "" {
+			logger.Error("No upload token found")
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+
+		decToken, err := base64.RawURLEncoding.DecodeString(token)
+
+		if err != nil {
+			logger.Error("Failed to decode upload token", "error", err)
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+
+		fileName := r.Header.Get("x-track-note-file-name")
+
+		if fileName == "" {
+			logger.Error("No file name given")
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+
+		owner := r.Header.Get("x-track-note-owner-email")
+
+		if owner == "" {
+			logger.Error("No Owner email given")
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+
+		tokenId, err := q.GetUploadTokenId(r.Context(), decToken, userId, time.Now())
+
+		if err != nil {
+			logger.Error("Failed to get token id", "error", err)
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+
+		err = q.DeleteUploadToken(r.Context(), tokenId)
+
+		if err != nil {
+			logger.Error("Failed to delete token id", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		ownerEmail, err := url.PathUnescape(owner)
+
+		if err != nil {
+			logger.Error("Failed to unescape owner header", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		ownerEmailHash := globalSel.GetDataHash([]byte(ownerEmail))
+
+		ownerId, err := q.GetUserIDByEmail(r.Context(), ownerEmailHash)
+
+		if err != nil {
+			logger.Error("Failed to get owner user id", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		ownerSel, err := manager.GetUserEncrypter(r.Context(), ownerId)
+
+		if err != nil {
+			logger.Error("Failed to get owner encrypter", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+
+		nameHash := ownerSel.GetDataHash([]byte(fileName))
+
+		noteId, err := q.GetNoteID(r.Context(), ownerId, nameHash)
+
+		if err != nil {
+			logger.Error("Failed to get shared note id", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		perm, err := q.GetSharePermission(r.Context(), userId, noteId)
+
+		if err != nil {
+			logger.Error("Failed to get user share permission", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		if perm != queries.PermissionLevelEditor {
+			logger.Error("User does not have the proper permission level")
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+
+		err = storage.StoreFile(r.Context(), r.Body, fileName, ownerId, ownerSel, q)
+
+		if err != nil {
+			logger.Error("Failed to store note", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		err = tx.Commit(r.Context())
+
+		if err != nil {
+			logger.Error("Failed to commit file storage", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
 func GetNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
@@ -135,6 +262,75 @@ func GetNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 
 			if !written {
 				w.WriteHeader(http.StatusInternalServerError)
+			}
+
+			return
+		}
+	}
+}
+
+func GetSharedNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		logger := middleware.GetLogger(r.Context())
+		userId := middleware.GetUserID(r.Context())
+
+		globalSel := middleware.GetGlobalSelector(r.Context())
+		manager := middleware.GetKeyManager(r.Context())
+
+		q, _ := middleware.GetQueries(r.Context())
+
+		fileName := r.PathValue("filename")
+
+		if fileName == "" {
+			logger.Error("No file name given in path")
+			http.Error(w, "Failed to get shared note", http.StatusInternalServerError)
+			return
+		}
+
+		ownerEmail := r.PathValue("owner")
+
+		ownerEmailHash := globalSel.GetDataHash([]byte(ownerEmail))
+
+		ownerId, err := q.GetUserIDByEmail(r.Context(), ownerEmailHash)
+
+		if err != nil {
+			logger.Error("Failed to get owner user id", "error", err)
+			http.Error(w, "Failed to get shared note", http.StatusInternalServerError)
+			return
+		}
+
+		ownerSel, err := manager.GetUserEncrypter(r.Context(), ownerId)
+
+		if err != nil {
+			logger.Error("Failed to get owner encrypter", "error", err)
+			http.Error(w, "Failed to get shared note", http.StatusInternalServerError)
+		}
+
+		nameHash := ownerSel.GetDataHash([]byte(fileName))
+
+		noteId, err := q.GetNoteID(r.Context(), ownerId, nameHash)
+
+		if err != nil {
+			logger.Error("Failed to get shared note id", "error", err)
+			http.Error(w, "Failed to get shared note", http.StatusInternalServerError)
+			return
+		}
+
+		_, err = q.GetSharePermission(r.Context(), userId, noteId)
+
+		if err != nil {
+			logger.Error("Failed to get user share permission", "error", err)
+			http.Error(w, "Failed to get shared note", http.StatusInternalServerError)
+			return
+		}
+
+		written, err := storage.GetNote(r.Context(), w, fileName, ownerId, ownerSel, q)
+
+		if err != nil {
+			logger.Error("Failed to read note", "error", err)
+
+			if !written {
+				http.Error(w, "Failed to get shared note", http.StatusInternalServerError)
 			}
 
 			return

@@ -95,6 +95,90 @@ func ShareNote(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
+func UpdateNoteSharePermission(w http.ResponseWriter, r *http.Request) {
+	logger := middleware.GetLogger(r.Context())
+	userId := middleware.GetUserID(r.Context())
+
+	globalSelector := middleware.GetGlobalSelector(r.Context())
+	userSelector := middleware.GetUserSelector(r.Context())
+
+	data, err := io.ReadAll(r.Body)
+
+	if err != nil {
+		logger.Error("Failed to read share update request", "error", err)
+		http.Error(w, "Failed to update share information", http.StatusInternalServerError)
+		return
+	}
+
+	info := shareInfo{}
+
+	if err := json.Unmarshal(data, &info); err != nil {
+		logger.Error("Failed to unmarshal share update request", "error", err)
+		http.Error(w, "Failed to update share information", http.StatusInternalServerError)
+		return
+	}
+
+	q, tx := middleware.GetQueries(r.Context())
+
+	noteHash := userSelector.GetDataHash([]byte(info.NoteName))
+	shareEmailHash := globalSelector.GetDataHash([]byte(info.ShareEmail))
+
+	noteId, err := q.GetNoteID(r.Context(), userId, noteHash)
+
+	if err != nil {
+		logger.Error("Failed to get share note id", "error", err)
+		http.Error(w, "Failed to update share information", http.StatusInternalServerError)
+		return
+	}
+
+	shareId, err := q.GetUserIDByEmail(r.Context(), shareEmailHash)
+
+	if err != nil {
+		logger.Error("Failed to get share user id", "error", err)
+		http.Error(w, "Failed to update share information", http.StatusInternalServerError)
+		return
+	}
+
+	var s queries.PermissionLevel
+
+	switch info.PermissionLevel {
+	case "Viewer":
+		s = queries.PermissionLevelViewer
+
+	case "Editor":
+		s = queries.PermissionLevelEditor
+
+	default:
+		logger.Error("Unknown permission level", "level", info.PermissionLevel)
+		http.Error(w, "Failed to update share information", http.StatusInternalServerError)
+		return
+	}
+
+	rows, err := q.UpdateSharePermission(r.Context(), s, shareId, noteId)
+
+	if err != nil {
+		logger.Error("Failed to update user shared information", "error", err)
+		http.Error(w, "Failed to update share information", http.StatusInternalServerError)
+		return
+	}
+
+	if rows != 1 {
+		logger.Error("No Rows were updated", "error", err)
+		http.Error(w, "Failed to update share information", http.StatusInternalServerError)
+		return
+	}
+
+	err = tx.Commit(r.Context())
+
+	if err != nil {
+		logger.Error("Failed to commit share", "error", err)
+		http.Error(w, "Failed to share note", http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+}
+
 type unshareInfo struct {
 	NoteName   string `json:"note_name"`
 	ShareEmail string `json:"share_email"`

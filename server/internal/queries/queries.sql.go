@@ -320,6 +320,17 @@ func (q *Queries) GetPublishedNote(ctx context.Context, publicID string) (GetPub
 	return i, err
 }
 
+const GetSharePermission = `-- name: GetSharePermission :one
+select permission from note_shared_with where user_id=$1 and note_id=$2
+`
+
+func (q *Queries) GetSharePermission(ctx context.Context, userID int64, noteID int64) (PermissionLevel, error) {
+	row := q.db.QueryRow(ctx, GetSharePermission, userID, noteID)
+	var permission PermissionLevel
+	err := row.Scan(&permission)
+	return permission, err
+}
+
 const GetSubjectUserID = `-- name: GetSubjectUserID :one
 select user_id from user_oicd_auth where unique_id=$1 and issuer=$2
 `
@@ -426,6 +437,18 @@ delete from public_notes where note_id=$1
 
 func (q *Queries) UnpublishNote(ctx context.Context, noteID int64) (int64, error) {
 	result, err := q.db.Exec(ctx, UnpublishNote, noteID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const UpdateSharePermission = `-- name: UpdateSharePermission :execrows
+update note_shared_with set permission=$1 where user_id=$2 and note_id=$3
+`
+
+func (q *Queries) UpdateSharePermission(ctx context.Context, permission PermissionLevel, userID int64, noteID int64) (int64, error) {
+	result, err := q.db.Exec(ctx, UpdateSharePermission, permission, userID, noteID)
 	if err != nil {
 		return 0, err
 	}

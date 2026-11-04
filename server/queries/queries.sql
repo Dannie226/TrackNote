@@ -96,3 +96,9 @@ select id from upload_tokens where token=$1 and user_id=$2 and expiry<$3;
 
 -- name: DeleteUploadToken :exec
 delete from upload_tokens where id=$1;
+
+-- name: PublishNote :exec
+insert into public_notes(note_id, public_id) values ($1, $2);
+
+-- name: UnpublishNote :execrows
+delete from public_notes where note_id=$1;

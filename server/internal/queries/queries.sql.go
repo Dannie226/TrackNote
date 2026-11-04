@@ -339,6 +339,15 @@ func (q *Queries) HasKey(ctx context.Context, name string) (bool, error) {
 	return exists, err
 }
 
+const PublishNote = `-- name: PublishNote :exec
+insert into public_notes(note_id, public_id) values ($1, $2)
+`
+
+func (q *Queries) PublishNote(ctx context.Context, noteID int64, publicID string) error {
+	_, err := q.db.Exec(ctx, PublishNote, noteID, publicID)
+	return err
+}
+
 const RemoveNoteSharedWith = `-- name: RemoveNoteSharedWith :exec
 delete from note_shared_with where note_id=$1 and user_id=$2
 `
@@ -364,6 +373,18 @@ update users set session_id=$1, session_expiry=$2 where id=$3
 func (q *Queries) SetUserSession(ctx context.Context, sessionID []byte, sessionExpiry pgtype.Timestamptz, iD int64) error {
 	_, err := q.db.Exec(ctx, SetUserSession, sessionID, sessionExpiry, iD)
 	return err
+}
+
+const UnpublishNote = `-- name: UnpublishNote :execrows
+delete from public_notes where note_id=$1
+`
+
+func (q *Queries) UnpublishNote(ctx context.Context, noteID int64) (int64, error) {
+	result, err := q.db.Exec(ctx, UnpublishNote, noteID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const ValidateUserSession = `-- name: ValidateUserSession :one

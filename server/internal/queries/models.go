@@ -82,6 +82,11 @@ type OicdAuthState struct {
 	ClientNonce []byte
 }
 
+type PublicNote struct {
+	NoteID   int64
+	PublicID string
+}
+
 type UploadToken struct {
 	ID     int64
 	Token  []byte

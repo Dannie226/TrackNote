@@ -66,3 +66,8 @@ create table note_shared_with (
 
     unique (note_id, user_id)
 );
+
+create table public_notes (
+    note_id bigint primary key references notes(id) on delete cascade,
+    public_id text not null unique
+);

@@ -1,6 +1,8 @@
 package routes
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -116,7 +118,7 @@ func UnshareNote(w http.ResponseWriter, r *http.Request) {
 	info := unshareInfo{}
 
 	if err := json.Unmarshal(data, &info); err != nil {
-		logger.Error("Failed to unmarshal share request", "error", err)
+		logger.Error("Failed to unmarshal unshare request", "error", err)
 		http.Error(w, "Failed to unshare note", http.StatusInternalServerError)
 		return
 	}
@@ -155,6 +157,130 @@ func UnshareNote(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		logger.Error("Failed to commit unshare", "error", err)
 		http.Error(w, "Failed to unshare note", http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+}
+
+type publishInfo struct {
+	NoteName string `json:"note_name"`
+}
+
+func PublishNote(w http.ResponseWriter, r *http.Request) {
+	logger := middleware.GetLogger(r.Context())
+	userId := middleware.GetUserID(r.Context())
+
+	userSelector := middleware.GetUserSelector(r.Context())
+
+	data, err := io.ReadAll(r.Body)
+
+	if err != nil {
+		logger.Error("Failed to read publish request", "error", err)
+		http.Error(w, "Failed to publish note", http.StatusInternalServerError)
+		return
+	}
+
+	info := publishInfo{}
+
+	if err := json.Unmarshal(data, &info); err != nil {
+		logger.Error("Failed to unmarshal publish request", "error", err)
+		http.Error(w, "Failed to publish note", http.StatusInternalServerError)
+		return
+	}
+
+	q, tx := middleware.GetQueries(r.Context())
+
+	noteHash := userSelector.GetDataHash([]byte(info.NoteName))
+
+	noteId, err := q.GetNoteID(r.Context(), userId, noteHash)
+
+	if err != nil {
+		logger.Error("Failed to get publish note id", "error", err)
+		http.Error(w, "Failed to publish note", http.StatusInternalServerError)
+		return
+	}
+
+	pubId := [256]byte{}
+
+	rand.Read(pubId[:])
+
+	err = q.PublishNote(r.Context(), noteId, base64.RawStdEncoding.EncodeToString(pubId[:]))
+
+	if err != nil {
+		logger.Error("Failed to make note public", "error", err)
+		http.Error(w, "Failed to publish note", http.StatusInternalServerError)
+		return
+	}
+
+	err = tx.Commit(r.Context())
+
+	if err != nil {
+		logger.Error("Failed to commit publish", "error", err)
+		http.Error(w, "Failed to publish note", http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+}
+
+type unpublishInfo struct {
+	NoteName string `json:"note_name"`
+}
+
+func UnpublishNote(w http.ResponseWriter, r *http.Request) {
+	logger := middleware.GetLogger(r.Context())
+	userId := middleware.GetUserID(r.Context())
+
+	userSelector := middleware.GetUserSelector(r.Context())
+
+	data, err := io.ReadAll(r.Body)
+
+	if err != nil {
+		logger.Error("Failed to read unpublish request", "error", err)
+		http.Error(w, "Failed to unpublish note", http.StatusInternalServerError)
+		return
+	}
+
+	info := unpublishInfo{}
+
+	if err := json.Unmarshal(data, &info); err != nil {
+		logger.Error("Failed to unmarshal unpublish request", "error", err)
+		http.Error(w, "Failed to unpublish note", http.StatusInternalServerError)
+		return
+	}
+
+	q, tx := middleware.GetQueries(r.Context())
+
+	noteHash := userSelector.GetDataHash([]byte(info.NoteName))
+
+	noteId, err := q.GetNoteID(r.Context(), userId, noteHash)
+
+	if err != nil {
+		logger.Error("Failed to get unpublish note id", "error", err)
+		http.Error(w, "Failed to unpublish note", http.StatusInternalServerError)
+		return
+	}
+
+	rows, err := q.UnpublishNote(r.Context(), noteId)
+
+	if err != nil {
+		logger.Error("Failed to unpublish note", "error", err)
+		http.Error(w, "Failed to unpublish note", http.StatusInternalServerError)
+		return
+	}
+
+	if rows != 1 {
+		logger.Error("Note was unpublished")
+		http.Error(w, "Failed to unpublish note", http.StatusInternalServerError)
+		return
+	}
+
+	err = tx.Commit(r.Context())
+
+	if err != nil {
+		logger.Error("Failed to commit unpublish", "error", err)
+		http.Error(w, "Failed to unpublish note", http.StatusInternalServerError)
 		return
 	}
 

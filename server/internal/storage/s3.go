@@ -13,6 +13,7 @@ import (
 	"github.com/Dannie226/TrackNote/server/internal/queries"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/jackc/pgx/v5"
 )
 
 type S3FileStore struct {
@@ -35,14 +36,59 @@ func (s *S3FileStore) StoreFile(
 	userId int64, userEnc *keys.SelectingEncrypter,
 	q *queries.Queries,
 ) error {
-	noteKey := [32]byte{}
-	rand.Read(noteKey[:])
-
-	iv := [12]byte{}
-
-	encryptedKey := userEnc.EncryptRawData(noteKey[:])
+	var noteKey [32]byte
+	var iv [12]byte
+	var objectId []byte
 
 	encName, nameHash := userEnc.EncryptData([]byte(fileName))
+
+	noteInfo, err := q.GetNoteInfo(ctx, userId, nameHash)
+
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("Failed to check if note has info: %w", err)
+	}
+
+	if err != nil {
+		rand.Read(noteKey[:])
+		rand.Read(iv[:])
+		objectId := make([]byte, 256)
+
+		rand.Read(objectId)
+
+		encKey := userEnc.EncryptRawData(noteKey[:])
+
+		err = q.CreateNoteInfo(ctx, queries.CreateNoteInfoParams{
+			NoteKey:  encKey,
+			NoteIv:   iv[:],
+			Owner:    userId,
+			Name:     encName,
+			NameHash: nameHash,
+			ObjectID: objectId[:],
+		})
+
+		if err != nil {
+			return fmt.Errorf("Failed to create note identification: %w", err)
+		}
+	} else {
+		decKey, err := userEnc.DecryptData(noteInfo.NoteKey, nil)
+
+		if err != nil {
+			return fmt.Errorf("Failed to decrypt note key: %w", err)
+		}
+
+		if len(decKey) != 32 {
+			return fmt.Errorf("Decrypted key length is not 32")
+		}
+
+		if len(noteInfo.NoteIv) != 12 {
+			return fmt.Errorf("Note IV length is not 12")
+		}
+
+		copy(noteKey[:], decKey)
+		copy(iv[:], noteInfo.NoteIv)
+
+		objectId = noteInfo.ObjectID
+	}
 
 	pipeRead, pipeWrite := io.Pipe()
 
@@ -56,24 +102,7 @@ func (s *S3FileStore) StoreFile(
 	// valid level
 	w, _ := gzip.NewWriterLevel(enc, gzip.BestCompression)
 
-	// Just making sure it is nice and unique
-	objectId := [256]byte{}
-	rand.Read(objectId[:])
-
 	objectIdStr := base64.RawURLEncoding.EncodeToString(objectId[:])
-
-	err = q.CreateNoteInfo(ctx, queries.CreateNoteInfoParams{
-		NoteKey:  encryptedKey,
-		NoteIv:   iv[:],
-		Owner:    userId,
-		Name:     encName,
-		NameHash: nameHash,
-		ObjectID: objectId[:],
-	})
-
-	if err != nil {
-		return fmt.Errorf("Failed to create note info: %w", err)
-	}
 
 	errCh := make(chan error)
 	go (func() {

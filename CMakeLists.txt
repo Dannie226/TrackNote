@@ -310,6 +310,10 @@ add_executable(AccountTests tests/AccountTests.cpp)
 target_link_libraries(AccountTests PRIVATE tracknote_account)
 add_test(NAME AccountTests COMMAND AccountTests)
 
+add_executable(SharingTests tests/SharingTests.cpp)
+target_link_libraries(SharingTests PRIVATE tracknote_account)
+add_test(NAME SharingTests COMMAND SharingTests)
+
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         target_sources(TrackNote PRIVATE
                 src/LinuxDrawing/LinuxDrawingBackend.hpp

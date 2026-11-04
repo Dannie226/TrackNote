@@ -34,7 +34,7 @@ func AuthMiddleware(whitelist []string, userSelector *keys.SelectingEncrypter, m
 				}
 			}
 
-			idCookie, err := r.Cookie("TrackNoteSessionID")
+			idCookie, err := r.Cookie("TrackNote_SessionID")
 
 			if err != nil {
 				logger.Error("Failed to get session id cookie")

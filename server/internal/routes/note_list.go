@@ -5,13 +5,15 @@ import (
 	"net/http"
 
 	"github.com/Dannie226/TrackNote/server/internal/middleware"
+	"github.com/Dannie226/TrackNote/server/internal/queries"
 )
 
 type noteInfo struct {
-	FileName string `json:"file_name"`
-	Owner    string `json:"owner"`
-	IsOwner  bool   `json:"is_owner"`
-	IsPublic bool   `json:"is_public"`
+	FileName   string `json:"file_name"`
+	Owner      string `json:"owner"`
+	Permission string `json:"owner"`
+	IsOwner    bool   `json:"is_owner"`
+	IsPublic   bool   `json:"is_public"`
 }
 
 type accessibleNotes struct {
@@ -74,10 +76,11 @@ func GetAccessibleNotes(w http.ResponseWriter, r *http.Request) {
 		}
 
 		notes[i] = noteInfo{
-			Owner:    ownerEmail,
-			FileName: string(fileName),
-			IsOwner:  true,
-			IsPublic: f.Exists,
+			Owner:      ownerEmail,
+			FileName:   string(fileName),
+			Permission: "Owner",
+			IsOwner:    true,
+			IsPublic:   f.Exists,
 		}
 	}
 
@@ -106,11 +109,25 @@ func GetAccessibleNotes(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		perm := ""
+
+		switch f.Permission {
+		case queries.PermissionLevelEditor:
+			perm = "Editor"
+
+		case queries.PermissionLevelViewer:
+			perm = "Viewer"
+
+		default:
+			perm = "Unknown"
+		}
+
 		notes[len(ownedFiles)+i] = noteInfo{
-			Owner:    string(userEmail),
-			FileName: string(fileName),
-			IsOwner:  false,
-			IsPublic: false,
+			Owner:      string(userEmail),
+			FileName:   string(fileName),
+			Permission: perm,
+			IsOwner:    false,
+			IsPublic:   false,
 		}
 	}
 

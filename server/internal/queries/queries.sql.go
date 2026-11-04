@@ -498,7 +498,8 @@ func (q *Queries) GetSharePermission(ctx context.Context, userID int64, noteID i
 }
 
 const GetSharedNotes = `-- name: GetSharedNotes :many
-select users.email, users.email_hash, users.id, notes.name, notes.name_hash
+select users.email, users.email_hash, users.id,
+notes.name, notes.name_hash, s.permission
 from note_shared_with as s
 inner join notes on notes.id=s.note_id
 inner join users on users.id=notes.owner
@@ -506,11 +507,12 @@ where s.user_id=$1
 `
 
 type GetSharedNotesRow struct {
-	Email     []byte
-	EmailHash []byte
-	ID        int64
-	Name      []byte
-	NameHash  []byte
+	Email      []byte
+	EmailHash  []byte
+	ID         int64
+	Name       []byte
+	NameHash   []byte
+	Permission PermissionLevel
 }
 
 func (q *Queries) GetSharedNotes(ctx context.Context, userID int64) ([]GetSharedNotesRow, error) {
@@ -528,6 +530,7 @@ func (q *Queries) GetSharedNotes(ctx context.Context, userID int64) ([]GetShared
 			&i.ID,
 			&i.Name,
 			&i.NameHash,
+			&i.Permission,
 		); err != nil {
 			return nil, err
 		}

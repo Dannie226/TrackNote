@@ -134,7 +134,8 @@ from notes where notes.owner=$1;
 select email, email_hash from users where id=$1;
 
 -- name: GetSharedNotes :many
-select users.email, users.email_hash, users.id, notes.name, notes.name_hash
+select users.email, users.email_hash, users.id,
+notes.name, notes.name_hash, s.permission
 from note_shared_with as s
 inner join notes on notes.id=s.note_id
 inner join users on users.id=notes.owner

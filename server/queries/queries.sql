@@ -115,7 +115,27 @@ insert into public_notes(note_id, public_id) values ($1, $2);
 -- name: UnpublishNote :execrows
 delete from public_notes where note_id=$1;
 
+-- name: GetPublishID :one
+select public_id from notes
+inner join public_notes on public_notes.note_id=notes.id
+where owner=$1 and name_hash=$2;
+
 -- name: GetPublishedNote :one
 select notes.id, notes.last_update, notes.owner, notes.name, notes.name_hash from public_notes 
 inner join notes on notes.id=public_notes.note_id
 where public_id=$1;
+
+-- name: GetOwnedNotes :many
+select notes.name, notes.name_hash,
+exists (select 1 from public_notes where note_id=notes.id)
+from notes where notes.owner=$1;
+
+-- name: GetUserEmail :one
+select email, email_hash from users where id=$1;
+
+-- name: GetSharedNotes :many
+select users.email, users.email_hash, users.id, notes.name, notes.name_hash
+from note_shared_with as s
+inner join notes on notes.id=s.note_id
+inner join users on users.id=notes.owner
+where s.user_id=$1;

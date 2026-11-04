@@ -293,6 +293,51 @@ func (q *Queries) GetNoteUpdate(ctx context.Context, id int64) error {
 	return err
 }
 
+const GetOwnedNotes = `-- name: GetOwnedNotes :many
+select notes.name, notes.name_hash,
+exists (select 1 from public_notes where note_id=notes.id)
+from notes where notes.owner=$1
+`
+
+type GetOwnedNotesRow struct {
+	Name     []byte
+	NameHash []byte
+	Exists   bool
+}
+
+func (q *Queries) GetOwnedNotes(ctx context.Context, owner int64) ([]GetOwnedNotesRow, error) {
+	rows, err := q.db.Query(ctx, GetOwnedNotes, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetOwnedNotesRow
+	for rows.Next() {
+		var i GetOwnedNotesRow
+		if err := rows.Scan(&i.Name, &i.NameHash, &i.Exists); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const GetPublishID = `-- name: GetPublishID :one
+select public_id from notes
+inner join public_notes on public_notes.note_id=notes.id
+where owner=$1 and name_hash=$2
+`
+
+func (q *Queries) GetPublishID(ctx context.Context, owner int64, nameHash []byte) (string, error) {
+	row := q.db.QueryRow(ctx, GetPublishID, owner, nameHash)
+	var public_id string
+	err := row.Scan(&public_id)
+	return public_id, err
+}
+
 const GetPublishedNote = `-- name: GetPublishedNote :one
 select notes.id, notes.last_update, notes.owner, notes.name, notes.name_hash from public_notes 
 inner join notes on notes.id=public_notes.note_id
@@ -331,6 +376,48 @@ func (q *Queries) GetSharePermission(ctx context.Context, userID int64, noteID i
 	return permission, err
 }
 
+const GetSharedNotes = `-- name: GetSharedNotes :many
+select users.email, users.email_hash, users.id, notes.name, notes.name_hash
+from note_shared_with as s
+inner join notes on notes.id=s.note_id
+inner join users on users.id=notes.owner
+where s.user_id=$1
+`
+
+type GetSharedNotesRow struct {
+	Email     []byte
+	EmailHash []byte
+	ID        int64
+	Name      []byte
+	NameHash  []byte
+}
+
+func (q *Queries) GetSharedNotes(ctx context.Context, userID int64) ([]GetSharedNotesRow, error) {
+	rows, err := q.db.Query(ctx, GetSharedNotes, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetSharedNotesRow
+	for rows.Next() {
+		var i GetSharedNotesRow
+		if err := rows.Scan(
+			&i.Email,
+			&i.EmailHash,
+			&i.ID,
+			&i.Name,
+			&i.NameHash,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const GetSubjectUserID = `-- name: GetSubjectUserID :one
 select user_id from user_oicd_auth where unique_id=$1 and issuer=$2
 `
@@ -351,6 +438,22 @@ func (q *Queries) GetUploadTokenId(ctx context.Context, token []byte, userID int
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const GetUserEmail = `-- name: GetUserEmail :one
+select email, email_hash from users where id=$1
+`
+
+type GetUserEmailRow struct {
+	Email     []byte
+	EmailHash []byte
+}
+
+func (q *Queries) GetUserEmail(ctx context.Context, id int64) (GetUserEmailRow, error) {
+	row := q.db.QueryRow(ctx, GetUserEmail, id)
+	var i GetUserEmailRow
+	err := row.Scan(&i.Email, &i.EmailHash)
+	return i, err
 }
 
 const GetUserIDByEmail = `-- name: GetUserIDByEmail :one

@@ -1,0 +1,155 @@
+package routes
+
+import (
+	"encoding/json/v2"
+	"net/http"
+
+	"github.com/Dannie226/TrackNote/server/internal/middleware"
+)
+
+type noteInfo struct {
+	FileName string `json:"file_name"`
+	Owner    string `json:"owner"`
+	IsOwner  bool   `json:"is_owner"`
+	IsPublic bool   `json:"is_public"`
+}
+
+type accessibleNotes struct {
+	Notes []noteInfo `json:"notes"`
+}
+
+func GetAccessibleNotes(w http.ResponseWriter, r *http.Request) {
+	logger := middleware.GetLogger(r.Context())
+	userId := middleware.GetUserID(r.Context())
+	userSel := middleware.GetUserSelector(r.Context())
+	globalSel := middleware.GetGlobalSelector(r.Context())
+
+	m := middleware.GetKeyManager(r.Context())
+
+	q, _ := middleware.GetQueries(r.Context())
+
+	userInfo, err := q.GetUserEmail(r.Context(), userId)
+
+	if err != nil {
+		logger.Error("Failed to get user email", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	email, err := globalSel.DecryptData(userInfo.Email, userInfo.EmailHash)
+
+	if err != nil {
+		logger.Error("Failed to decrypt user email", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	ownerEmail := string(email)
+
+	ownedFiles, err := q.GetOwnedNotes(r.Context(), userId)
+
+	if err != nil {
+		logger.Error("Failed to get owned notes", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	sharedFiles, err := q.GetSharedNotes(r.Context(), userId)
+
+	if err != nil {
+		logger.Error("Failed to get shared notes", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	notes := make([]noteInfo, len(ownedFiles)+len(sharedFiles))
+
+	for i, f := range ownedFiles {
+		fileName, err := userSel.DecryptData(f.Name, f.NameHash)
+
+		if err != nil {
+			logger.Error("Failed to decrypt file name", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		notes[i] = noteInfo{
+			Owner:    ownerEmail,
+			FileName: string(fileName),
+			IsOwner:  true,
+			IsPublic: f.Exists,
+		}
+	}
+
+	for i, f := range sharedFiles {
+		sel, err := m.GetUserEncrypter(r.Context(), f.ID)
+
+		if err != nil {
+			logger.Error("Failed to get shared file owner encrypter", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		fileName, err := sel.DecryptData(f.Name, f.NameHash)
+
+		if err != nil {
+			logger.Error("Failed to decrypt file name", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		userEmail, err := globalSel.DecryptData(f.Email, f.EmailHash)
+
+		if err != nil {
+			logger.Error("Failed to decrypt owner email", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		notes[len(ownedFiles)+i] = noteInfo{
+			Owner:    string(userEmail),
+			FileName: string(fileName),
+			IsOwner:  false,
+			IsPublic: false,
+		}
+	}
+
+	out := accessibleNotes{
+		Notes: notes,
+	}
+
+	err = json.MarshalWrite(w, &out)
+
+	if err != nil {
+		logger.Error("Failed to write accesible notes", "error", err)
+	}
+}
+
+func GetPublicID(w http.ResponseWriter, r *http.Request) {
+	logger := middleware.GetLogger(r.Context())
+	userId := middleware.GetUserID(r.Context())
+	userSel := middleware.GetUserSelector(r.Context())
+
+	fileName := r.PathValue("filename")
+
+	if fileName == "" {
+		logger.Error("No given filename")
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	fileHash := userSel.GetDataHash([]byte(fileName))
+
+	q, _ := middleware.GetQueries(r.Context())
+
+	pubId, err := q.GetPublishID(r.Context(), userId, fileHash)
+
+	if err != nil {
+		logger.Error("Failed to get public id", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+	w.Write([]byte(pubId))
+}

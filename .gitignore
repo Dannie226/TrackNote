@@ -23,3 +23,6 @@ imgui.ini
 /.secrets
 /server/server.crt
 /server/server.key
+
+# WebViewer build
+/web-viewer/script.js

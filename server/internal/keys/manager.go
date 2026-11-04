@@ -296,3 +296,7 @@ func (m *KeyManager) GetSelectingEncryptor(ctx context.Context, name string) (*S
 
 	return s, nil
 }
+
+func (m *KeyManager) GetUserEncrypter(ctx context.Context, userId int64) (*SelectingEncrypter, error) {
+	return m.GetSelectingEncryptor(ctx, fmt.Sprintf("user_%d", userId))
+}

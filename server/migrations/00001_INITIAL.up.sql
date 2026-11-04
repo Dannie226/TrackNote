@@ -46,6 +46,7 @@ create table notes (
     name_hash bytea not null,
     name bytea not null,
     object_id bytea not null unique,
+    last_update timestamptz not null,
 
     unique(owner, name_hash)
 );

@@ -53,6 +53,9 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 	mux.HandleFunc("POST /notes/upload", routes.UploadNoteFile(storage))
 	mux.HandleFunc("GET /notes/get_note/{filename}", routes.GetNoteFile(storage))
 	mux.HandleFunc("POST /notes/delete", routes.DeleteNoteFile(storage))
+	mux.HandleFunc("POST /notes/publish", routes.PublishNote)
+	mux.HandleFunc("POST /notes/unpublish", routes.UnpublishNote)
+	mux.HandleFunc("GET /notes/public/{id}", routes.GetPublicNote(storage, m))
 
 	return middleware.StackMiddleware(
 		mux,
@@ -64,6 +67,7 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 		middleware.AuthMiddleware([]string{
 			"/account/create",
 			"/account/verify",
+			"/notes/public",
 		}, userSelector, m),
 	), nil
 }

@@ -80,7 +80,13 @@ insert into note_shared_with(note_id, user_id, permission) values ($1, $2, $3);
 delete from note_shared_with where note_id=$1 and user_id=$2;
 
 -- name: CreateNoteInfo :exec
-insert into notes (note_key, note_iv, owner, name_hash, name, object_id) values ($1, $2, $3, $4, $5, $6);
+insert into notes (note_key, note_iv, owner, name_hash, name, object_id, last_update) values ($1, $2, $3, $4, $5, $6, now());
+
+-- name: SetNoteUpdate :exec
+update notes set last_update=now() where id=$1;
+
+-- name: GetNoteUpdate :exec
+select last_update from notes where id=$1;
 
 -- name: GetNoteInfo :one
 select id, object_id, note_key, note_iv from notes where owner=$1 and name_hash=$2;
@@ -102,3 +108,8 @@ insert into public_notes(note_id, public_id) values ($1, $2);
 
 -- name: UnpublishNote :execrows
 delete from public_notes where note_id=$1;
+
+-- name: GetPublishedNote :one
+select notes.id, notes.last_update, notes.owner, notes.name, notes.name_hash from public_notes 
+inner join notes on notes.id=public_notes.note_id
+where public_id=$1;

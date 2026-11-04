@@ -61,13 +61,14 @@ type Key struct {
 }
 
 type Note struct {
-	ID       int64
-	NoteKey  []byte
-	NoteIv   []byte
-	Owner    int64
-	NameHash []byte
-	Name     []byte
-	ObjectID []byte
+	ID         int64
+	NoteKey    []byte
+	NoteIv     []byte
+	Owner      int64
+	NameHash   []byte
+	Name       []byte
+	ObjectID   []byte
+	LastUpdate time.Time
 }
 
 type NoteSharedWith struct {

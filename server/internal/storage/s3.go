@@ -70,6 +70,12 @@ func (s *S3FileStore) StoreFile(
 			return fmt.Errorf("Failed to create note identification: %w", err)
 		}
 	} else {
+		err := q.SetNoteUpdate(ctx, noteInfo.ID)
+
+		if err != nil {
+			return fmt.Errorf("Failed to set note update time: %w", err)
+		}
+
 		decKey, err := userEnc.DecryptData(noteInfo.NoteKey, nil)
 
 		if err != nil {

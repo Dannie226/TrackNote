@@ -77,7 +77,7 @@ func (q *Queries) CreateBasicInfo(ctx context.Context, arg CreateBasicInfoParams
 }
 
 const CreateNoteInfo = `-- name: CreateNoteInfo :exec
-insert into notes (note_key, note_iv, owner, name_hash, name, object_id) values ($1, $2, $3, $4, $5, $6)
+insert into notes (note_key, note_iv, owner, name_hash, name, object_id, last_update) values ($1, $2, $3, $4, $5, $6, now())
 `
 
 type CreateNoteInfoParams struct {
@@ -284,6 +284,42 @@ func (q *Queries) GetNoteInfo(ctx context.Context, owner int64, nameHash []byte)
 	return i, err
 }
 
+const GetNoteUpdate = `-- name: GetNoteUpdate :exec
+select last_update from notes where id=$1
+`
+
+func (q *Queries) GetNoteUpdate(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, GetNoteUpdate, id)
+	return err
+}
+
+const GetPublishedNote = `-- name: GetPublishedNote :one
+select notes.id, notes.last_update, notes.owner, notes.name, notes.name_hash from public_notes 
+inner join notes on notes.id=public_notes.note_id
+where public_id=$1
+`
+
+type GetPublishedNoteRow struct {
+	ID         int64
+	LastUpdate time.Time
+	Owner      int64
+	Name       []byte
+	NameHash   []byte
+}
+
+func (q *Queries) GetPublishedNote(ctx context.Context, publicID string) (GetPublishedNoteRow, error) {
+	row := q.db.QueryRow(ctx, GetPublishedNote, publicID)
+	var i GetPublishedNoteRow
+	err := row.Scan(
+		&i.ID,
+		&i.LastUpdate,
+		&i.Owner,
+		&i.Name,
+		&i.NameHash,
+	)
+	return i, err
+}
+
 const GetSubjectUserID = `-- name: GetSubjectUserID :one
 select user_id from user_oicd_auth where unique_id=$1 and issuer=$2
 `
@@ -363,6 +399,15 @@ update users set session_expiry=$1 where id=$2
 
 func (q *Queries) ResetSessionExpiry(ctx context.Context, expiry pgtype.Timestamptz, iD int64) error {
 	_, err := q.db.Exec(ctx, ResetSessionExpiry, expiry, iD)
+	return err
+}
+
+const SetNoteUpdate = `-- name: SetNoteUpdate :exec
+update notes set last_update=now() where id=$1
+`
+
+func (q *Queries) SetNoteUpdate(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, SetNoteUpdate, id)
 	return err
 }
 

@@ -4,12 +4,15 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"time"
 
+	"github.com/Dannie226/TrackNote/server/internal/keys"
 	"github.com/Dannie226/TrackNote/server/internal/middleware"
 	"github.com/Dannie226/TrackNote/server/internal/storage"
+	"golang.org/x/time/rate"
 )
 
 func CreateUploadToken(w http.ResponseWriter, r *http.Request) {
@@ -119,7 +122,96 @@ func GetNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 
 		fileName := r.PathValue("filename")
 
+		if fileName == "" {
+			logger.Error("No file name given in path")
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
 		written, err := storage.GetNote(r.Context(), w, fileName, userId, userSel, q)
+
+		if err != nil {
+			logger.Error("Failed to read note", "error", err)
+
+			if !written {
+				w.WriteHeader(http.StatusInternalServerError)
+			}
+
+			return
+		}
+	}
+}
+
+func GetPublicNote(storage *storage.S3FileStore, manager *keys.KeyManager) http.HandlerFunc {
+	limiter := rate.NewLimiter(rate.Every(500*time.Millisecond), 5)
+
+	return func(w http.ResponseWriter, r *http.Request) {
+		logger := middleware.GetLogger(r.Context())
+
+		q, _ := middleware.GetQueries(r.Context())
+
+		publicId := r.PathValue("id")
+
+		id, err := base64.RawURLEncoding.DecodeString(publicId)
+
+		if err != nil {
+			logger.Error("Failed to decode note id", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		if len(id) != 256 {
+			logger.Error("Improper public id given", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		pubInfo, err := q.GetPublishedNote(r.Context(), publicId)
+
+		if err != nil {
+			logger.Error("Failed to get published note id", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		if modHeader := r.Header.Get("If-Modified-Since"); modHeader != "" {
+			modSince, err := time.Parse(http.TimeFormat, modHeader)
+
+			if err != nil {
+				logger.Error("Failed to parse modified since header", "error", err)
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+
+			if !pubInfo.LastUpdate.After(modSince) {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+		}
+
+		err = limiter.Wait(r.Context())
+
+		if err != nil {
+			logger.Error("Rate limit occurred", "error", err)
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+
+		userEnc, err := manager.GetUserEncrypter(r.Context(), pubInfo.Owner)
+
+		if err != nil {
+			logger.Error("Failed to get owner encrypter", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		fileName, err := userEnc.DecryptData(pubInfo.Name, pubInfo.NameHash)
+
+		if err != nil {
+			logger.Error("Failed to decrypt file name", "error", err)
+		}
+
+		written, err := storage.GetNote(r.Context(), w, string(fileName), pubInfo.Owner, userEnc, q)
 
 		if err != nil {
 			logger.Error("Failed to read note", "error", err)

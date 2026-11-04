@@ -205,7 +205,7 @@ func PublishNote(w http.ResponseWriter, r *http.Request) {
 
 	rand.Read(pubId[:])
 
-	err = q.PublishNote(r.Context(), noteId, base64.RawStdEncoding.EncodeToString(pubId[:]))
+	err = q.PublishNote(r.Context(), noteId, base64.RawURLEncoding.EncodeToString(pubId[:]))
 
 	if err != nil {
 		logger.Error("Failed to make note public", "error", err)

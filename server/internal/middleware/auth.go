@@ -71,7 +71,7 @@ func AuthMiddleware(whitelist []string, userSelector *keys.SelectingEncrypter, m
 				return
 			}
 
-			sel, err := manager.GetSelectingEncryptor(r.Context(), fmt.Sprintf("user_%d", id))
+			sel, err := manager.GetUserEncrypter(r.Context(), id)
 
 			info := &authInfo{
 				userId:         id,

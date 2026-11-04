@@ -3,14 +3,12 @@ package storage
 import (
 	"compress/gzip"
 	"context"
-	"crypto"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
-	"slices"
 
 	"github.com/Dannie226/TrackNote/server/internal/keys"
 	"github.com/Dannie226/TrackNote/server/internal/queries"
@@ -166,7 +164,7 @@ func (s *S3FileStore) StoreNote(
 
 func (s *S3FileStore) StorePlugin(
 	ctx context.Context,
-	file io.Reader, fileName, description string,
+	file io.Reader, pluginName, description string,
 	userId int64, userEnc *keys.SelectingEncrypter,
 	q *queries.Queries,
 ) error {
@@ -174,11 +172,7 @@ func (s *S3FileStore) StorePlugin(
 	var iv [12]byte
 	var objectId []byte
 
-	encName, nameHash := userEnc.EncryptData([]byte(fileName))
-	bDesc := []byte(description)
-	encDesc := userEnc.EncryptRawData(bDesc)
-
-	pluginInfo, err := q.GetPluginInfo(ctx, userId, nameHash)
+	pluginInfo, err := q.GetPluginInfo(ctx, userId, pluginName)
 
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("Failed to check if note has info: %w", err)
@@ -197,9 +191,8 @@ func (s *S3FileStore) StorePlugin(
 			Key:         encKey,
 			Iv:          iv[:],
 			Owner:       userId,
-			Name:        encName,
-			NameHash:    nameHash,
-			Description: encDesc,
+			Name:        pluginName,
+			Description: description,
 			Checksum:    nil,
 			ObjectID:    objectId[:],
 		})
@@ -224,18 +217,10 @@ func (s *S3FileStore) StorePlugin(
 			return fmt.Errorf("Note IV length is not 12")
 		}
 
-		decDesc, err := userEnc.DecryptData(pluginInfo.Description, nil)
+		err = q.UpdatePluginDescription(ctx, description, pluginInfo.ID)
 
 		if err != nil {
-			return fmt.Errorf("Failed to decrypt description for update: %w", err)
-		}
-
-		if !slices.Equal(bDesc, decDesc) {
-			err = q.UpdatePluginDescription(ctx, encDesc, pluginInfo.ID)
-
-			if err != nil {
-				return fmt.Errorf("Failed to update plugin description: %w", err)
-			}
+			return fmt.Errorf("Failed to update plugin description: %w", err)
 		}
 
 		copy(noteKey[:], decKey)
@@ -359,13 +344,11 @@ func (s *S3FileStore) GetPlugin(
 	output io.Writer, pluginName string,
 	userId int64, userEnc *keys.SelectingEncrypter,
 	q *queries.Queries,
-) (bool, []byte, error) {
-	nameHash := userEnc.GetDataHash([]byte(pluginName))
-
-	info, err := q.GetPluginInfo(ctx, userId, nameHash)
+) (bool, error) {
+	info, err := q.GetPluginInfo(ctx, userId, pluginName)
 
 	if err != nil {
-		return false, nil, fmt.Errorf("Failed to get plugin information: %w", err)
+		return false, fmt.Errorf("Failed to get plugin information: %w", err)
 	}
 
 	objectIdStr := "plugin_obj_" + base64.RawURLEncoding.EncodeToString(info.ObjectID)
@@ -373,15 +356,15 @@ func (s *S3FileStore) GetPlugin(
 	decKey, err := userEnc.DecryptData(info.Key, nil)
 
 	if err != nil {
-		return false, nil, fmt.Errorf("Failed to decrypt plugin key: %w", err)
+		return false, fmt.Errorf("Failed to decrypt plugin key: %w", err)
 	}
 
 	if len(decKey) != 32 {
-		return false, nil, fmt.Errorf("Key is of incorrect length: %w", err)
+		return false, fmt.Errorf("Key is of incorrect length: %w", err)
 	}
 
 	if len(info.Iv) != 12 {
-		return false, nil, fmt.Errorf("IV is of incorrect length: %w", err)
+		return false, fmt.Errorf("IV is of incorrect length: %w", err)
 	}
 
 	pluginKey := [32]byte{}
@@ -393,10 +376,10 @@ func (s *S3FileStore) GetPlugin(
 	w, err := s.readFromBucket(ctx, pluginKey, iv, objectIdStr, output)
 
 	if err != nil {
-		return w, nil, err
+		return w, err
 	}
 
-	return w, info.Checksum, err
+	return w, err
 }
 
 func (s *S3FileStore) DeleteNote(
@@ -443,9 +426,7 @@ func (s *S3FileStore) DeletePlugin(
 	userId int64, userEnc *keys.SelectingEncrypter,
 	q *queries.Queries,
 ) error {
-	nameHash := userEnc.GetDataHash([]byte(pluginName))
-
-	info, err := q.GetPluginInfo(ctx, userId, nameHash)
+	info, err := q.GetPluginInfo(ctx, userId, pluginName)
 
 	if err != nil {
 		return fmt.Errorf("Failed to get plugin information: %w", err)

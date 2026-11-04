@@ -113,18 +113,17 @@ func (q *Queries) CreateOICDInfo(ctx context.Context, userID int64, issuer strin
 const CreatePluginInfo = `-- name: CreatePluginInfo :one
 insert into plugins (
     key, iv, owner,
-    name, name_hash, description,
+    name, description,
     checksum, object_id
-) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id
+) values ($1, $2, $3, $4, $5, $6, $7) returning id
 `
 
 type CreatePluginInfoParams struct {
 	Key         []byte
 	Iv          []byte
 	Owner       int64
-	Name        []byte
-	NameHash    []byte
-	Description []byte
+	Name        string
+	Description string
 	Checksum    []byte
 	ObjectID    []byte
 }
@@ -135,7 +134,6 @@ func (q *Queries) CreatePluginInfo(ctx context.Context, arg CreatePluginInfoPara
 		arg.Iv,
 		arg.Owner,
 		arg.Name,
-		arg.NameHash,
 		arg.Description,
 		arg.Checksum,
 		arg.ObjectID,
@@ -372,31 +370,80 @@ func (q *Queries) GetOwnedNotes(ctx context.Context, owner int64) ([]GetOwnedNot
 	return items, nil
 }
 
+const GetPluginChecksum = `-- name: GetPluginChecksum :one
+select checksum from plugins where owner=$1 and name=$2
+`
+
+func (q *Queries) GetPluginChecksum(ctx context.Context, owner int64, name string) ([]byte, error) {
+	row := q.db.QueryRow(ctx, GetPluginChecksum, owner, name)
+	var checksum []byte
+	err := row.Scan(&checksum)
+	return checksum, err
+}
+
 const GetPluginInfo = `-- name: GetPluginInfo :one
-select id, description, key, iv, checksum, object_id from plugins where owner=$1 and name_hash=$2
+select id, description, key, iv, object_id from plugins where owner=$1 and name=$2
 `
 
 type GetPluginInfoRow struct {
 	ID          int64
-	Description []byte
+	Description string
 	Key         []byte
 	Iv          []byte
-	Checksum    []byte
 	ObjectID    []byte
 }
 
-func (q *Queries) GetPluginInfo(ctx context.Context, owner int64, nameHash []byte) (GetPluginInfoRow, error) {
-	row := q.db.QueryRow(ctx, GetPluginInfo, owner, nameHash)
+func (q *Queries) GetPluginInfo(ctx context.Context, owner int64, name string) (GetPluginInfoRow, error) {
+	row := q.db.QueryRow(ctx, GetPluginInfo, owner, name)
 	var i GetPluginInfoRow
 	err := row.Scan(
 		&i.ID,
 		&i.Description,
 		&i.Key,
 		&i.Iv,
-		&i.Checksum,
 		&i.ObjectID,
 	)
 	return i, err
+}
+
+const GetPlugins = `-- name: GetPlugins :many
+select plugins.name, plugins.description,
+users.email as owner_email, users.email_hash as owner_email_hash
+from plugins 
+inner join users on users.id=plugins.owner
+where name like concat('%', $1::text, '%') escape '\'
+`
+
+type GetPluginsRow struct {
+	Name           string
+	Description    string
+	OwnerEmail     []byte
+	OwnerEmailHash []byte
+}
+
+func (q *Queries) GetPlugins(ctx context.Context, searchString string) ([]GetPluginsRow, error) {
+	rows, err := q.db.Query(ctx, GetPlugins, searchString)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetPluginsRow
+	for rows.Next() {
+		var i GetPluginsRow
+		if err := rows.Scan(
+			&i.Name,
+			&i.Description,
+			&i.OwnerEmail,
+			&i.OwnerEmailHash,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const GetPublishID = `-- name: GetPublishID :one
@@ -633,7 +680,7 @@ const UpdatePluginDescription = `-- name: UpdatePluginDescription :exec
 update plugins set description=$1 where id=$2
 `
 
-func (q *Queries) UpdatePluginDescription(ctx context.Context, description []byte, iD int64) error {
+func (q *Queries) UpdatePluginDescription(ctx context.Context, description string, iD int64) error {
 	_, err := q.db.Exec(ctx, UpdatePluginDescription, description, iD)
 	return err
 }

@@ -1,7 +1,6 @@
 package routes
 
 import (
-	"crypto/rand"
 	"encoding/base64"
 	"encoding/json/v2"
 	"io"
@@ -16,35 +15,6 @@ import (
 	"golang.org/x/time/rate"
 )
 
-func CreateUploadToken(w http.ResponseWriter, r *http.Request) {
-	logger := middleware.GetLogger(r.Context())
-	userId := middleware.GetUserID(r.Context())
-
-	q, tx := middleware.GetQueries(r.Context())
-
-	token := [256]byte{}
-	rand.Read(token[:])
-
-	err := q.CreateUploadToken(r.Context(), token[:], userId, time.Now().Add(5*time.Minute))
-
-	if err != nil {
-		logger.Error("Failed to create upload token", "error", err)
-		w.WriteHeader(http.StatusInternalServerError)
-		return
-	}
-
-	err = tx.Commit(r.Context())
-
-	if err != nil {
-		logger.Error("Failed to commit token transaction", "error", err)
-		w.WriteHeader(http.StatusInternalServerError)
-		return
-	}
-
-	w.WriteHeader(http.StatusOK)
-	w.Write(base64.RawURLEncoding.AppendEncode(nil, token[:]))
-}
-
 func UploadNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
@@ -53,18 +23,10 @@ func UploadNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 
 		q, tx := middleware.GetQueries(r.Context())
 
-		token := r.Header.Get("x-track-note-upload-token")
-
-		if token == "" {
-			logger.Error("No upload token found")
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-
-		decToken, err := base64.RawURLEncoding.DecodeString(token)
+		err := ValidateUploadToken(r, userId, q)
 
 		if err != nil {
-			logger.Error("Failed to decode upload token", "error", err)
+			logger.Error("Failed to validate upload token", "error", err)
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
@@ -77,23 +39,7 @@ func UploadNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 			return
 		}
 
-		tokenId, err := q.GetUploadTokenId(r.Context(), decToken, userId, time.Now())
-
-		if err != nil {
-			logger.Error("Failed to get token id", "error", err)
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-
-		err = q.DeleteUploadToken(r.Context(), tokenId)
-
-		if err != nil {
-			logger.Error("Failed to delete token id", "error", err)
-			w.WriteHeader(http.StatusInternalServerError)
-			return
-		}
-
-		err = storage.StoreFile(r.Context(), r.Body, fileName, userId, userSel, q)
+		err = storage.StoreNote(r.Context(), r.Body, fileName, userId, userSel, q)
 
 		if err != nil {
 			logger.Error("Failed to store note", "error", err)
@@ -122,18 +68,10 @@ func UploadSharedNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 
 		q, tx := middleware.GetQueries(r.Context())
 
-		token := r.Header.Get("x-track-note-upload-token")
-
-		if token == "" {
-			logger.Error("No upload token found")
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-
-		decToken, err := base64.RawURLEncoding.DecodeString(token)
+		err := ValidateUploadToken(r, userId, q)
 
 		if err != nil {
-			logger.Error("Failed to decode upload token", "error", err)
+			logger.Error("Failed to validate upload token: %w", err)
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
@@ -151,22 +89,6 @@ func UploadSharedNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 		if owner == "" {
 			logger.Error("No Owner email given")
 			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-
-		tokenId, err := q.GetUploadTokenId(r.Context(), decToken, userId, time.Now())
-
-		if err != nil {
-			logger.Error("Failed to get token id", "error", err)
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-
-		err = q.DeleteUploadToken(r.Context(), tokenId)
-
-		if err != nil {
-			logger.Error("Failed to delete token id", "error", err)
-			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 
@@ -219,7 +141,7 @@ func UploadSharedNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 			return
 		}
 
-		err = storage.StoreFile(r.Context(), r.Body, fileName, ownerId, ownerSel, q)
+		err = storage.StoreNote(r.Context(), r.Body, fileName, ownerId, ownerSel, q)
 
 		if err != nil {
 			logger.Error("Failed to store note", "error", err)
@@ -452,7 +374,7 @@ func DeleteNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 		err = storage.DeleteNote(r.Context(), info.FileName, userId, userSel, q)
 
 		if err != nil {
-			logger.Error("Failed to read note", "error", err)
+			logger.Error("Failed to delete note", "error", err)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}

@@ -143,12 +143,22 @@ where s.user_id=$1;
 -- name: CreatePluginInfo :one
 insert into plugins (
     key, iv, owner,
-    name, name_hash, description,
+    name, description,
     checksum, object_id
-) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id;
+) values ($1, $2, $3, $4, $5, $6, $7) returning id;
 
 -- name: GetPluginInfo :one
-select id, description, key, iv, checksum, object_id from plugins where owner=$1 and name_hash=$2;
+select id, description, key, iv, object_id from plugins where owner=$1 and name=$2;
+
+-- name: GetPluginChecksum :one
+select checksum from plugins where owner=$1 and name=$2;
+
+-- name: GetPlugins :many
+select plugins.name, plugins.description,
+users.email as owner_email, users.email_hash as owner_email_hash
+from plugins 
+inner join users on users.id=plugins.owner
+where name like concat('%', sqlc.arg(search_string)::text, '%') escape '\';
 
 -- name: UpdatePluginDescription :exec
 update plugins set description=$1 where id=$2;
@@ -158,5 +168,3 @@ update plugins set checksum=$1 where id=$2;
 
 -- name: DeletePlugin :execrows
 delete from plugins where id=$1;
-
-

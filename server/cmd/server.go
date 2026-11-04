@@ -46,11 +46,12 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 
 	mux.Handle("/account/oidc/google", googleOIDC.GetHandler())
 
+	mux.HandleFunc("POST /upload/upload_token", routes.CreateUploadToken)
+
 	mux.HandleFunc("POST /notes/share", routes.ShareNote)
 	mux.HandleFunc("POST /notes/unshare", routes.UnshareNote)
 	mux.HandleFunc("POST /notes/update_share", routes.UpdateNoteSharePermission)
 
-	mux.HandleFunc("POST /notes/upload_token", routes.CreateUploadToken)
 	mux.HandleFunc("POST /notes/upload", routes.UploadNoteFile(storage))
 	mux.HandleFunc("POST /notes/upload_shared", routes.UploadSharedNoteFile(storage))
 
@@ -66,6 +67,11 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 
 	mux.HandleFunc("GET /notes/public/{id}", routes.GetPublicNote(storage, m))
 	mux.HandleFunc("GET /notes/public_id/{filename}", routes.GetPublicID)
+
+	mux.HandleFunc("POST /plugins/upload", routes.UploadPlugin(storage))
+	mux.HandleFunc("POST /plugins/delete", routes.DeletePlugin(storage))
+	mux.HandleFunc("GET /plugins/get/{pluginname}", routes.GetPlugin(storage))
+	mux.HandleFunc("GET /plugins/list", routes.ListPlugins)
 
 	mux.Handle("GET /public/", http.StripPrefix("/public", routes.GetWebViewerHandler()))
 

@@ -56,14 +56,15 @@ create table plugins (
     key bytea not null,
     iv bytea not null,
     owner bigint not null references users(id) on delete cascade,
-    name_hash bytea not null,
-    name bytea not null,
-    description bytea not null,
+    name text not null,
+    description text not null,
     checksum bytea not null,
     object_id bytea not null unique,
 
-    unique (owner, name_hash)
+    unique (owner, name)
 );
+
+create index plugin_name_search on plugins using GIN(plugin_name_search gin_trgm_ops);
 
 create table upload_tokens (
     id bigserial primary key,

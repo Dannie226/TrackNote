@@ -88,9 +88,8 @@ type Plugin struct {
 	Key         []byte
 	Iv          []byte
 	Owner       int64
-	NameHash    []byte
-	Name        []byte
-	Description []byte
+	Name        string
+	Description string
 	Checksum    []byte
 	ObjectID    []byte
 }

@@ -11,7 +11,7 @@ import (
 type noteInfo struct {
 	FileName   string `json:"file_name"`
 	Owner      string `json:"owner"`
-	Permission string `json:"owner"`
+	Permission string `json:"permission"`
 	IsOwner    bool   `json:"is_owner"`
 	IsPublic   bool   `json:"is_public"`
 }

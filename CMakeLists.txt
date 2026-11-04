@@ -306,6 +306,10 @@ add_library(tracknote_account STATIC
 
 target_include_directories(tracknote_account PUBLIC src)
 
+add_executable(AccountTests tests/AccountTests.cpp)
+target_link_libraries(AccountTests PRIVATE tracknote_account)
+add_test(NAME AccountTests COMMAND AccountTests)
+
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         target_sources(TrackNote PRIVATE
                 src/LinuxDrawing/LinuxDrawingBackend.hpp

@@ -302,9 +302,14 @@ add_test(NAME MarketTests COMMAND MarketTests)
 add_library(tracknote_account STATIC
     src/account/Account.cpp
     src/account/Sharing.cpp
+    src/account/SharedNotes.cpp
 )
 
 target_include_directories(tracknote_account PUBLIC src)
+# nlohmann/json reads the server's replies. Only the .cpp files include it
+target_include_directories(tracknote_account PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/json/include
+)
 
 add_executable(AccountTests tests/AccountTests.cpp)
 target_link_libraries(AccountTests PRIVATE tracknote_account)
@@ -313,6 +318,11 @@ add_test(NAME AccountTests COMMAND AccountTests)
 add_executable(SharingTests tests/SharingTests.cpp)
 target_link_libraries(SharingTests PRIVATE tracknote_account)
 add_test(NAME SharingTests COMMAND SharingTests)
+
+add_executable(SharedNotesTests tests/SharedNotesTests.cpp)
+target_link_libraries(SharedNotesTests PRIVATE tracknote_account
+                      tracknote_library)
+add_test(NAME SharedNotesTests COMMAND SharedNotesTests)
 
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         target_sources(TrackNote PRIVATE

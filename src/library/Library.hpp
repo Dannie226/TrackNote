@@ -3,6 +3,7 @@
 #include "model/NoteSource.hpp"
 
 #include <cstdint>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -43,6 +44,16 @@ public:
      * True when someone else owns the note
      */
     bool IsShared(const NoteSummary& note) const;
+
+    /*
+     * Notes shared with the user on the server, shown with the source's.
+     * They replace the last ones. A favorite on one isn't saved, and they
+     * can't be opened until notes sync with the server
+     */
+    void SetSharedNotes(std::vector<NoteSummary> shared);
+    bool IsOnServer(const std::string& id) const {
+        return onServer.count(id) > 0;
+    }
 
     /*
      * Dates sort newest first, names and tags A to Z
@@ -108,4 +119,5 @@ private:
     Person user;
     std::vector<Folder> folders;
     std::vector<NoteSummary> notes;
+    std::set<std::string> onServer; // ids of the notes from SetSharedNotes
 };

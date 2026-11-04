@@ -60,6 +60,8 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 	mux.HandleFunc("POST /notes/unpublish", routes.UnpublishNote)
 	mux.HandleFunc("GET /notes/public/{id}", routes.GetPublicNote(storage, m))
 
+	mux.Handle("GET /public/", http.StripPrefix("/public", routes.GetWebViewerHandler()))
+
 	return middleware.StackMiddleware(
 		mux,
 		middleware.LoggingMiddleware,

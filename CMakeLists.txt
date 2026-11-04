@@ -67,6 +67,7 @@ add_executable(TrackNote
         src/ml/GlyphImage.cpp
 
         ../packaging/AppPaths.cpp
+        src/ml/StrokeExport.h
 
 )
 # MT's DrawingController isn't built into the app. Its Stroke and Color

@@ -19,6 +19,7 @@
 #include <limits.h>
 
 #include "ml/GlyphImage.hpp"
+#include "ml/StrokeExport.h"
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -93,6 +94,80 @@ static void TestRecognize(Canvas& canvas, const char* expected, std::string& res
     }
 }
 
+static void SaveWordSample(Canvas& canvas, const char* label, std::string& message) {
+    std::string word;
+    for (const char* c = label; *c; c++)
+        if (std::isalpha(static_cast<unsigned char>(*c)))
+            word += static_cast<char>(std::tolower(static_cast<unsigned char>(*c)));
+    if (word.empty()) { message = "Type the word first (letters only)"; return; }
+
+    std::vector<Polyline> strokes;
+    const std::vector<Stroke>& all = canvas.GetStrokes();
+    for (int i : canvas.selection()) {
+        if (i < 0 || i >= static_cast<int>(all.size())) continue;
+        Polyline line;
+        for (const InputPoint& p : all[i].input) line.push_back({p.x, p.y});
+        strokes.push_back(line);
+    }
+    if (strokes.empty()) { message = "Lasso the word first"; return; }
+
+    std::vector<unsigned char> img = RenderWord(strokes);
+    std::filesystem::create_directories("ml/data/words");
+    auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
+    std::string name = "ml/data/words/" + word + "_" + std::to_string(stamp) + ".raw";
+    std::ofstream(name, std::ios::binary)
+        .write(reinterpret_cast<const char*>(img.data()), img.size());
+    message = "Saved \"" + word + "\"";
+}
+
+// File names can't hold characters like * or ?, so symbols get a spelled-out name
+static std::string LabelName(const std::string& text) {
+    static const std::pair<char, const char*> names[] = {
+        {'#', "hash"}, {'*', "star"}, {'(', "lparen"}, {')', "rparen"},
+        {'[', "lbracket"}, {']', "rbracket"}, {'>', "gt"}, {'`', "backtick"},
+        {'+', "plus"}, {'/', "slash"}, {'!', "bang"}, {'?', "question"},
+        {'-', "dash"}, {'_', "underscore"}, {'.', "dot"}, {',', "comma"}, {'=', "equals"}};
+    if (text.size() == 1 && !std::isalnum(static_cast<unsigned char>(text[0]))) {
+        for (const auto& [c, name] : names)
+            if (c == text[0]) return name;
+        return "";
+    }
+    std::string out;
+    for (char c : text)
+        if (std::isalnum(static_cast<unsigned char>(c)))
+            out += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return out;
+}
+
+static void SaveStrokeSample(Canvas& canvas, const char* label, std::string& message) {
+    std::string name = LabelName(label);
+    if (name.empty()) { message = "Type what you wrote first"; return; }
+    std::vector<const Stroke*> strokes = LassoedStrokes(canvas);
+    if (strokes.empty()) { message = "Lasso it first"; return; }
+
+    std::filesystem::create_directories("ml/data/strokes");
+    auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
+    std::string path = "ml/data/strokes/" + name + "_" + std::to_string(stamp) + ".json";
+    message = WriteStrokesJson(strokes, path) ? "Saved " + name : "Couldn't write the file";
+}
+
+static void ConvertPage(Canvas& canvas, std::string& text) {
+    text.clear();
+    std::vector<const Stroke*> strokes = PageStrokes(canvas);
+    if (strokes.empty()) return;   // blank page: store nothing, say nothing
+
+    WriteStrokesJson(strokes, "page_strokes.json");
+    int code = std::system(".venv\\Scripts\\python.exe src\\ml\\pipeline.py page_strokes.json page_result.txt 2> error.txt");
+    if (code != 0) {
+        std::ifstream err("error.txt");
+        std::string e((std::istreambuf_iterator<char>(err)), std::istreambuf_iterator<char>());
+        text = "Failed (code " + std::to_string(code) + "): " + (e.size() > 300 ? e.substr(e.size() - 300) : e);
+        return;
+    }
+    std::ifstream in("page_result.txt");
+    text.assign((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}
+
 static void DrawRecognitionTest(Canvas& canvas) {
     static char expected[2] = "";
     static std::string result;
@@ -102,6 +177,28 @@ static void DrawRecognitionTest(Canvas& canvas) {
     ImGui::InputText("Expected letter", expected, sizeof(expected));
     if (ImGui::Button("Test recognize")) TestRecognize(canvas, expected, result);
     ImGui::TextWrapped("Model says: %s", result.c_str());
+    ImGui::Separator();
+    ImGui::TextUnformatted("Record a word: lasso it, type it, press Save");
+    static char wordLabel[32] = "";
+    static std::string wordMessage;
+    ImGui::SetNextItemWidth(160);
+    ImGui::InputText("Word", wordLabel, sizeof(wordLabel));
+    if (ImGui::Button("Save word sample")) SaveWordSample(canvas, wordLabel, wordMessage);
+    ImGui::TextWrapped("%s", wordMessage.c_str());
+
+    int saved = 0;
+    std::error_code ec;
+    for (auto& entry : std::filesystem::directory_iterator("ml/data/words", ec)) { (void)entry; saved++; }
+    ImGui::Text("Words saved: %d", saved);
+    ImGui::Separator();
+    static char sampleLabel[32] = "";
+    static std::string sampleMessage, pageText;
+    ImGui::SetNextItemWidth(160);
+    ImGui::InputText("What you wrote", sampleLabel, sizeof(sampleLabel));
+    if (ImGui::Button("Save stroke sample")) SaveStrokeSample(canvas, sampleLabel, sampleMessage);
+    ImGui::TextWrapped("%s", sampleMessage.c_str());
+    if (ImGui::Button("Convert page")) ConvertPage(canvas, pageText);
+    ImGui::TextWrapped("%s", pageText.c_str());
     ImGui::End();
 }
 
@@ -152,6 +249,8 @@ static int ToolShortcut(Tool tool) {
         return kShortcutPen;
     case Tool::Eraser:
         return kShortcutEraser;
+    case Tool::Lasso:
+        return kShortcutLasso;
     default:
         return -1;
     }
@@ -192,14 +291,19 @@ static void DrawToolButtons(EditorUi& ui, bool idle) {
         ui.selectTool = true;
         ui.shapeTool = false;
     }
-    if (ToolButton("Lasso", !ui.shapeTool && !ui.selectTool && ui.tool == Tool::Lasso)) {
+    bool lassoPressed = idle &&
+                    abstrack::HotkeyPressed(ui.shortcuts, kShortcutLasso);
+
+    if (ToolButton("Lasso",
+                   !ui.shapeTool && !ui.selectTool && ui.tool == Tool::Lasso) ||
+        lassoPressed) {
 
         ui.tool = Tool::Lasso;
         ui.selectTool = false;
         ui.shapeTool = false;
         ui.placingShape = false;
 
-    }
+        }
 
     if (ImGui::Button("Pages / Layers")) {
 

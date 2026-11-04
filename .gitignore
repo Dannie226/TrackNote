@@ -18,3 +18,10 @@ imgui.ini
 # macOS installer builds (packaging/macos/package.sh)
 
 /build-macos
+
+# machine learning pipeline test files
+
+page_strokes.json
+page_result.txt
+page_result.json
+error.txt

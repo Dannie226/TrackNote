@@ -2,8 +2,10 @@
 #include <algorithm>
 #include <cmath>
 
-std::vector<unsigned char> RenderGlyph(const std::vector<Polyline>& strokes) {
-    std::vector<unsigned char> img(28 * 28, 0);
+static std::vector<unsigned char> Render(const std::vector<Polyline>& strokes,
+                                         int W, int H, float maxW, float maxH,
+                                         bool centerX) {
+    std::vector<unsigned char> img(W * H, 0);
 
     float minX = 1e9f, minY = 1e9f, maxX = -1e9f, maxY = -1e9f;
     for (const Polyline& s : strokes)
@@ -13,18 +15,19 @@ std::vector<unsigned char> RenderGlyph(const std::vector<Polyline>& strokes) {
         }
     if (minX > maxX) return img;   // nothing to draw
 
-    float side = std::max({maxX - minX, maxY - minY, 1.0f});
-    float scale = 20.0f / side;    // the letter fills 20 of the 28 dots
-    float offX = (28.0f - (maxX - minX) * scale) / 2.0f;
-    float offY = (28.0f - (maxY - minY) * scale) / 2.0f;
+    float w = std::max(maxX - minX, 1.0f);
+    float h = std::max(maxY - minY, 1.0f);
+    float scale = std::min(maxW / w, maxH / h);   // shrink or grow to fit the allowed box
+    float offX = centerX ? (W - w * scale) / 2.0f : 4.0f;
+    float offY = (H - h * scale) / 2.0f;
 
     auto stamp = [&](float px, float py) {
         for (int dy = -2; dy <= 2; dy++)
             for (int dx = -2; dx <= 2; dx++) {
                 int ix = int(px) + dx, iy = int(py) + dy;
                 float d = std::hypot(ix + 0.5f - px, iy + 0.5f - py);
-                if (ix >= 0 && ix < 28 && iy >= 0 && iy < 28 && d <= 1.5f)
-                    img[iy * 28 + ix] = 255;
+                if (ix >= 0 && ix < W && iy >= 0 && iy < H && d <= 1.5f)
+                    img[iy * W + ix] = 255;
             }
     };
 
@@ -40,4 +43,13 @@ std::vector<unsigned char> RenderGlyph(const std::vector<Polyline>& strokes) {
             }
         }
     return img;
+}
+
+std::vector<unsigned char> RenderGlyph(const std::vector<Polyline>& strokes) {
+    return Render(strokes, 28, 28, 20.0f, 20.0f, true);
+}
+
+std::vector<unsigned char> RenderWord(const std::vector<Polyline>& strokes) {
+    // The word's box is at most 24 dots tall and fits inside the width with a margin
+    return Render(strokes, kWordW, kWordH, kWordW - 8.0f, 24.0f, false);
 }

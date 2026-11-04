@@ -24,3 +24,13 @@ scores = interpreter.get_tensor(out["index"])[0]
 best = int(np.argmax(scores))
 letter = chr(ord("a") + best - 1) if 1 <= best <= 26 else "?"
 print(letter, float(scores[best]))
+
+import numpy as np, matplotlib.pyplot as plt, glob
+files = sorted(glob.glob("ml/data/words/*.raw"))[:6]
+for i, f in enumerate(files):
+    img = np.fromfile(f, dtype=np.uint8).reshape(32, 160)
+    plt.subplot(len(files), 1, i + 1)
+    plt.imshow(img, cmap="gray")
+    plt.title(f.split("\\")[-1])
+    plt.axis("off")
+plt.show()

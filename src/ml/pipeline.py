@@ -9,6 +9,7 @@ import tensorflow as tf
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 MODEL_PATH = os.path.join(ROOT, "assets", "models", "letters.tflite")
 LABELS_PATH = os.path.join(ROOT, "assets", "models", "labels.json")
+SPACE_RATIO = 2.0
 
 # Starting guesses. They are all measured against H, the usual height of a letter
 MERGE_MARGIN = 0.08    # strokes this close sideways belong to one character
@@ -70,11 +71,17 @@ def build_chars(strokes):
     margin = MERGE_MARGIN * H
     chars = []
     for i, b in enumerate(boxes):
-        if chars and b[0] <= chars[-1]["box"][2] + margin and b[2] >= chars[-1]["box"][0] - margin:
-            chars[-1]["strokes"].append(i)
-            chars[-1]["box"] = union(chars[-1]["box"], b)
-        else:
-            chars.append({"strokes": [i], "box": b})
+        if chars:
+            c = chars[-1]["box"]
+            small = (b[3] - b[1]) < 0.3 * H and (b[2] - b[0]) < 0.3 * H
+            cx = (b[0] + b[2]) / 2
+            overlaps = b[0] <= c[2] + margin and b[2] >= c[0] - margin
+            dot = small and c[0] - 0.3 * H <= cx <= c[2] + 0.3 * H and b[3] <= c[1] + 0.25 * (c[3] - c[1])
+            if overlaps or dot:
+                chars[-1]["strokes"].append(i)
+                chars[-1]["box"] = union(c, b)
+                continue
+        chars.append({"strokes": [i], "box": b})
     return chars, H
 
 
@@ -138,48 +145,70 @@ def geometry_symbol(c, strokes, ref_top, ref_bottom, H):
     return None
 
 
+_STATE = {}
+
+
+def classify_top(char_strokes, k=3):
+    """The model's top k guesses for one character, best first, as (letter, confidence)."""
+    if "interp" not in _STATE:
+        interp = tf.lite.Interpreter(model_path=MODEL_PATH)
+        interp.allocate_tensors()
+        _STATE.update(interp=interp, inp=interp.get_input_details()[0],
+                      out=interp.get_output_details()[0], labels=load_labels())
+    s = _STATE
+    img = render_glyph(char_strokes).reshape(1, 28, 28, 1).astype(np.float32) / 255.0
+    s["interp"].set_tensor(s["inp"]["index"], img)
+    s["interp"].invoke()
+    scores = s["interp"].get_tensor(s["out"]["index"])[0]
+    labels = s["labels"]
+    order = np.argsort(scores)[::-1][:k]
+    return [(labels[i] if i < len(labels) else "?", float(scores[i])) for i in order]
+
+
+def classify(char_strokes):
+    """The model's best guess for one character, as (letter, confidence)."""
+    return classify_top(char_strokes, 1)[0]
+
+
+def recognize(strokes):
+    """The page as lines of words, each word a list of characters."""
+    strokes = [s for s in strokes if len(s) > 0]
+    page = []
+    if not strokes:
+        return page                      # blank page: nothing to read, nothing to say
+    chars, H = build_chars(strokes)
+    for line in build_lines(chars, H):
+        ref_top, ref_bottom = line_reference(line, H)
+        words, current, prev = [], [], None
+        gaps = [b["box"][0] - a["box"][2] for a, b in zip(line, line[1:])]
+        gap_limit = max(SPACE_GAP * H, SPACE_RATIO * float(np.median(gaps))) if gaps else SPACE_GAP * H
+        for c in line:
+            symbol = geometry_symbol(c, strokes, ref_top, ref_bottom, H)
+            if symbol:
+                c["text"], c["conf"] = symbol, 1.0
+            else:
+                c["text"], c["conf"] = classify([strokes[i] for i in c["strokes"]])
+            if prev is not None and c["box"][0] - prev["box"][2] > SPACE_GAP * H:
+                words.append(current)
+                current = []
+            current.append(c)
+            prev = c
+        words.append(current)
+        page.append(words)
+    return page
+
+
+def page_text(page):
+    return "\n".join(" ".join("".join(c["text"] for c in w) for w in words) for words in page)
+
+
 def main():
     strokes_path, out_path = sys.argv[1], sys.argv[2]
     with open(strokes_path, encoding="utf-8") as f:
-        strokes = [s for s in json.load(f)["strokes"] if len(s) > 0]
+        page = recognize(json.load(f)["strokes"])
 
-    page = []   # lines, each a list of words, each a list of characters
-    if strokes:
-        labels = load_labels()
-        interp = tf.lite.Interpreter(model_path=MODEL_PATH)
-        interp.allocate_tensors()
-        inp = interp.get_input_details()[0]
-        out = interp.get_output_details()[0]
-
-        def classify(char_strokes):
-            img = render_glyph(char_strokes).reshape(1, 28, 28, 1).astype(np.float32) / 255.0
-            interp.set_tensor(inp["index"], img)
-            interp.invoke()
-            scores = interp.get_tensor(out["index"])[0]
-            best = int(np.argmax(scores))
-            return (labels[best] if best < len(labels) else "?"), float(scores[best])
-
-        chars, H = build_chars(strokes)
-        for line in build_lines(chars, H):
-            ref_top, ref_bottom = line_reference(line, H)
-            words, current, prev = [], [], None
-            for c in line:
-                symbol = geometry_symbol(c, strokes, ref_top, ref_bottom, H)
-                if symbol:
-                    c["text"], c["conf"] = symbol, 1.0
-                else:
-                    c["text"], c["conf"] = classify([strokes[i] for i in c["strokes"]])
-                if prev is not None and c["box"][0] - prev["box"][2] > SPACE_GAP * H:
-                    words.append(current)
-                    current = []
-                current.append(c)
-                prev = c
-            words.append(current)
-            page.append(words)
-
-    text = "\n".join(" ".join("".join(c["text"] for c in w) for w in words) for words in page)
     with open(out_path, "w", encoding="utf-8") as f:
-        f.write(text)
+        f.write(page_text(page))
 
     # Word boxes and stroke numbers, for search results and camera snapping later
     details = {"lines": [[{
@@ -193,4 +222,5 @@ def main():
         json.dump(details, f)
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -79,18 +79,6 @@ void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
         ++it;
     }
 
-    // Two finger gestures only in relative mode, where the pad doesn't
-    // draw. Fed every frame, even with no fingers, so a lift is noticed.
-    // The aspect ratio is pad height over width, 1 if the size is unknown
-    if (ctx.touchpadDraws) {
-        gestures.Reset();
-        view_delta = ViewDelta();
-    } else {
-        float aspect = padHeight / padWidth;
-        view_delta = gestures.update(glfwGetTime(), padContacts, aspect,
-                                     ctx.canvasWidth, ctx.canvasHeight);
-    }
-
     // Ignore mouse presses that began on an ImGui widget, until released
     std::set<Key> nowDown;
     for (const BrushDetails& brush : raw) {

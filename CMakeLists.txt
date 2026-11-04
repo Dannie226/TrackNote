@@ -213,6 +213,10 @@ target_compile_definitions(TrackNote PRIVATE
 # can link it without a window
 add_library(tracknote_tools STATIC
     src/math/Color.cpp
+    src/math/Vector2.cpp
+    src/math/Vector3.cpp
+    src/math/Matrix3.cpp
+    src/Camera.cpp
     src/tools/ColorOptions.cpp
     src/tools/Tool.cpp
     src/tools/Shape.cpp
@@ -263,6 +267,11 @@ target_link_libraries(tracknote_library PUBLIC tracknote_tools)
 # add_executable(DiskNoteSourceTests tests/DiskNoteSourceTests.cpp)
 # target_link_libraries(DiskNoteSourceTests PRIVATE tracknote_library)
 # add_test(NAME DiskNoteSourceTests COMMAND DiskNoteSourceTests)
+
+# Text boxes in the undo tree and the note file
+add_executable(TextBoxSaveTests tests/TextBoxSaveTests.cpp)
+target_link_libraries(TextBoxSaveTests PRIVATE tracknote_library)
+add_test(NAME TextBoxSaveTests COMMAND TextBoxSaveTests)
 
 # Markdown for text boxes. No UI code
 add_library(tracknote_markdown STATIC

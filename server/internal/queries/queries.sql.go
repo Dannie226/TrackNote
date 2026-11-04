@@ -77,12 +77,12 @@ func (q *Queries) CreateBasicInfo(ctx context.Context, arg CreateBasicInfoParams
 }
 
 const CreateNoteInfo = `-- name: CreateNoteInfo :exec
-insert into notes (note_key, note_iv, owner, name_hash, name, object_id, last_update) values ($1, $2, $3, $4, $5, $6, now())
+insert into notes (key, iv, owner, name_hash, name, object_id, last_update) values ($1, $2, $3, $4, $5, $6, now())
 `
 
 type CreateNoteInfoParams struct {
-	NoteKey  []byte
-	NoteIv   []byte
+	Key      []byte
+	Iv       []byte
 	Owner    int64
 	NameHash []byte
 	Name     []byte
@@ -91,8 +91,8 @@ type CreateNoteInfoParams struct {
 
 func (q *Queries) CreateNoteInfo(ctx context.Context, arg CreateNoteInfoParams) error {
 	_, err := q.db.Exec(ctx, CreateNoteInfo,
-		arg.NoteKey,
-		arg.NoteIv,
+		arg.Key,
+		arg.Iv,
 		arg.Owner,
 		arg.NameHash,
 		arg.Name,
@@ -108,6 +108,41 @@ insert into user_oicd_auth (user_id, issuer, unique_id) values ($1, $2, $3)
 func (q *Queries) CreateOICDInfo(ctx context.Context, userID int64, issuer string, uniqueID string) error {
 	_, err := q.db.Exec(ctx, CreateOICDInfo, userID, issuer, uniqueID)
 	return err
+}
+
+const CreatePluginInfo = `-- name: CreatePluginInfo :one
+insert into plugins (
+    key, iv, owner,
+    name, name_hash, description,
+    checksum, object_id
+) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id
+`
+
+type CreatePluginInfoParams struct {
+	Key         []byte
+	Iv          []byte
+	Owner       int64
+	Name        []byte
+	NameHash    []byte
+	Description []byte
+	Checksum    []byte
+	ObjectID    []byte
+}
+
+func (q *Queries) CreatePluginInfo(ctx context.Context, arg CreatePluginInfoParams) (int64, error) {
+	row := q.db.QueryRow(ctx, CreatePluginInfo,
+		arg.Key,
+		arg.Iv,
+		arg.Owner,
+		arg.Name,
+		arg.NameHash,
+		arg.Description,
+		arg.Checksum,
+		arg.ObjectID,
+	)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const CreateUploadToken = `-- name: CreateUploadToken :exec
@@ -171,6 +206,18 @@ func (q *Queries) DeleteOICDAuthState(ctx context.Context, state []byte, issuer 
 	var client_nonce []byte
 	err := row.Scan(&client_nonce)
 	return client_nonce, err
+}
+
+const DeletePlugin = `-- name: DeletePlugin :execrows
+delete from plugins where id=$1
+`
+
+func (q *Queries) DeletePlugin(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.Exec(ctx, DeletePlugin, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const DeleteUploadToken = `-- name: DeleteUploadToken :exec
@@ -262,14 +309,14 @@ func (q *Queries) GetNoteID(ctx context.Context, owner int64, nameHash []byte) (
 }
 
 const GetNoteInfo = `-- name: GetNoteInfo :one
-select id, object_id, note_key, note_iv from notes where owner=$1 and name_hash=$2
+select id, object_id, key, iv from notes where owner=$1 and name_hash=$2
 `
 
 type GetNoteInfoRow struct {
 	ID       int64
 	ObjectID []byte
-	NoteKey  []byte
-	NoteIv   []byte
+	Key      []byte
+	Iv       []byte
 }
 
 func (q *Queries) GetNoteInfo(ctx context.Context, owner int64, nameHash []byte) (GetNoteInfoRow, error) {
@@ -278,8 +325,8 @@ func (q *Queries) GetNoteInfo(ctx context.Context, owner int64, nameHash []byte)
 	err := row.Scan(
 		&i.ID,
 		&i.ObjectID,
-		&i.NoteKey,
-		&i.NoteIv,
+		&i.Key,
+		&i.Iv,
 	)
 	return i, err
 }
@@ -323,6 +370,33 @@ func (q *Queries) GetOwnedNotes(ctx context.Context, owner int64) ([]GetOwnedNot
 		return nil, err
 	}
 	return items, nil
+}
+
+const GetPluginInfo = `-- name: GetPluginInfo :one
+select id, description, key, iv, checksum, object_id from plugins where owner=$1 and name_hash=$2
+`
+
+type GetPluginInfoRow struct {
+	ID          int64
+	Description []byte
+	Key         []byte
+	Iv          []byte
+	Checksum    []byte
+	ObjectID    []byte
+}
+
+func (q *Queries) GetPluginInfo(ctx context.Context, owner int64, nameHash []byte) (GetPluginInfoRow, error) {
+	row := q.db.QueryRow(ctx, GetPluginInfo, owner, nameHash)
+	var i GetPluginInfoRow
+	err := row.Scan(
+		&i.ID,
+		&i.Description,
+		&i.Key,
+		&i.Iv,
+		&i.Checksum,
+		&i.ObjectID,
+	)
+	return i, err
 }
 
 const GetPublishID = `-- name: GetPublishID :one
@@ -544,6 +618,24 @@ func (q *Queries) UnpublishNote(ctx context.Context, noteID int64) (int64, error
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const UpdatePluginChecksum = `-- name: UpdatePluginChecksum :exec
+update plugins set checksum=$1 where id=$2
+`
+
+func (q *Queries) UpdatePluginChecksum(ctx context.Context, checksum []byte, iD int64) error {
+	_, err := q.db.Exec(ctx, UpdatePluginChecksum, checksum, iD)
+	return err
+}
+
+const UpdatePluginDescription = `-- name: UpdatePluginDescription :exec
+update plugins set description=$1 where id=$2
+`
+
+func (q *Queries) UpdatePluginDescription(ctx context.Context, description []byte, iD int64) error {
+	_, err := q.db.Exec(ctx, UpdatePluginDescription, description, iD)
+	return err
 }
 
 const UpdateSharePermission = `-- name: UpdateSharePermission :execrows

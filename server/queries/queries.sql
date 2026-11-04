@@ -86,7 +86,7 @@ update note_shared_with set permission=$1 where user_id=$2 and note_id=$3;
 delete from note_shared_with where note_id=$1 and user_id=$2;
 
 -- name: CreateNoteInfo :exec
-insert into notes (note_key, note_iv, owner, name_hash, name, object_id, last_update) values ($1, $2, $3, $4, $5, $6, now());
+insert into notes (key, iv, owner, name_hash, name, object_id, last_update) values ($1, $2, $3, $4, $5, $6, now());
 
 -- name: SetNoteUpdate :exec
 update notes set last_update=now() where id=$1;
@@ -95,7 +95,7 @@ update notes set last_update=now() where id=$1;
 select last_update from notes where id=$1;
 
 -- name: GetNoteInfo :one
-select id, object_id, note_key, note_iv from notes where owner=$1 and name_hash=$2;
+select id, object_id, key, iv from notes where owner=$1 and name_hash=$2;
 
 -- name: DeleteNote :execrows
 delete from notes where id=$1;
@@ -139,3 +139,24 @@ from note_shared_with as s
 inner join notes on notes.id=s.note_id
 inner join users on users.id=notes.owner
 where s.user_id=$1;
+
+-- name: CreatePluginInfo :one
+insert into plugins (
+    key, iv, owner,
+    name, name_hash, description,
+    checksum, object_id
+) values ($1, $2, $3, $4, $5, $6, $7, $8) returning id;
+
+-- name: GetPluginInfo :one
+select id, description, key, iv, checksum, object_id from plugins where owner=$1 and name_hash=$2;
+
+-- name: UpdatePluginDescription :exec
+update plugins set description=$1 where id=$2;
+
+-- name: UpdatePluginChecksum :exec
+update plugins set checksum=$1 where id=$2;
+
+-- name: DeletePlugin :execrows
+delete from plugins where id=$1;
+
+

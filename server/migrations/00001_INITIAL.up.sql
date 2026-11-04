@@ -40,8 +40,8 @@ create table user_oicd_auth (
 
 create table notes (
     id bigserial primary key,
-    note_key bytea not null,
-    note_iv  bytea not null,
+    key bytea not null,
+    iv  bytea not null,
     owner bigint not null references users(id) on delete cascade,
     name_hash bytea not null,
     name bytea not null,
@@ -49,6 +49,20 @@ create table notes (
     last_update timestamptz not null,
 
     unique(owner, name_hash)
+);
+
+create table plugins (
+    id bigserial primary key,
+    key bytea not null,
+    iv bytea not null,
+    owner bigint not null references users(id) on delete cascade,
+    name_hash bytea not null,
+    name bytea not null,
+    description bytea not null,
+    checksum bytea not null,
+    object_id bytea not null unique,
+
+    unique (owner, name_hash)
 );
 
 create table upload_tokens (

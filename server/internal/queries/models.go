@@ -62,8 +62,8 @@ type Key struct {
 
 type Note struct {
 	ID         int64
-	NoteKey    []byte
-	NoteIv     []byte
+	Key        []byte
+	Iv         []byte
 	Owner      int64
 	NameHash   []byte
 	Name       []byte
@@ -81,6 +81,18 @@ type OicdAuthState struct {
 	Issuer      string
 	State       []byte
 	ClientNonce []byte
+}
+
+type Plugin struct {
+	ID          int64
+	Key         []byte
+	Iv          []byte
+	Owner       int64
+	NameHash    []byte
+	Name        []byte
+	Description []byte
+	Checksum    []byte
+	ObjectID    []byte
 }
 
 type PublicNote struct {

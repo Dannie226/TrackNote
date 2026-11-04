@@ -6,6 +6,7 @@
 #include "files/import/ImportController.hpp"
 #include "input/InputManager.h"
 #include "library/Library.hpp"
+#include "market/PluginListing.hpp"
 #include "server/Server.hpp"
 #include "tools/ColorOptions.hpp"
 #include "ui/ShareDialog.hpp"
@@ -118,10 +119,21 @@ struct EditorUi {
 };
 
 // Plugins are a backlog story, so installs only last until exit
+struct PluginFetch {
+    std::vector<PluginListing> listings;
+    std::string error;
+};
+
 struct MarketplaceUi {
     char search[128] = "";
     int category = 0;
     std::map<std::string, bool> installed; // by plugin id
+    // Samples until the server's list comes, asked for once per run
+    std::vector<PluginListing> listings = SampleListings();
+    bool fromServer = false;
+    bool asked = false;
+    std::future<PluginFetch> fetch;
+    std::string error;
 };
 
 // Account settings. Changes are checked here, then sent once the app

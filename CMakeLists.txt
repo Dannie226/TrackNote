@@ -292,6 +292,9 @@ add_library(tracknote_market STATIC
 )
 
 target_include_directories(tracknote_market PUBLIC src)
+target_include_directories(tracknote_market PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/json/include
+)
 target_link_libraries(TrackNote PRIVATE tracknote_market)
 
 add_executable(MarketTests tests/MarketTests.cpp)

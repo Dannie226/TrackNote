@@ -5,12 +5,9 @@
 #include "market/PluginListing.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <string>
-
-// Plugins uploaded to the market. The listings are samples until the
-// market connects to the server
-// TODO: load listings from the plugin server
 
 static constexpr float kSidebarWidth = 210.0f;
 static constexpr float kHeaderHeight = 88.0f;
@@ -78,8 +75,12 @@ static void DrawHero(App& app, ImVec2 pos, float width,
     ImGui::PushID("featured");
     DrawGetButton(app, featured, "Install Plugin", 38);
     ImGui::PopID();
-    std::string details = "By " + featured.author + "      " +
-                          FormatDownloads(featured.downloads) + " downloads";
+    // The server doesn't count downloads yet
+    std::string details = "By " + featured.author;
+    if (featured.downloads > 0) {
+        details +=
+            "      " + FormatDownloads(featured.downloads) + " downloads";
+    }
     ui::DrawText(draw, app.fonts.body,
                  ImVec2(ImGui::GetItemRectMax().x + 20, pos.y + 190),
                  Palette::TextMuted, details.c_str());
@@ -101,7 +102,10 @@ static void DrawPluginCard(App& app, ImVec2 pos, ImVec2 size,
                  Palette::Accent, Icon::Package);
     ui::DrawText(draw, app.fonts.medium, ImVec2(head.x + 58, head.y + 12),
                  Palette::Text, listing.name.c_str());
-    std::string by = "By " + listing.author + "  v" + listing.version;
+    std::string by = "By " + listing.author;
+    if (!listing.version.empty()) {
+        by += "  v" + listing.version;
+    }
     ui::DrawText(draw, app.fonts.small, ImVec2(head.x + 58, head.y + 32),
                  Palette::TextMuted, by.c_str());
 
@@ -120,9 +124,12 @@ static void DrawPluginCard(App& app, ImVec2 pos, ImVec2 size,
     float footerY = end.y - 46;
     draw->AddLine(ImVec2(pos.x + 16, footerY), ImVec2(end.x - 16, footerY),
                   Palette::CardBorder);
-    std::string downloads = FormatDownloads(listing.downloads) + " downloads";
-    ui::DrawText(draw, app.fonts.small, ImVec2(pos.x + 16, footerY + 16),
-                 Palette::TextFaint, downloads.c_str());
+    if (listing.downloads > 0) {
+        std::string downloads =
+            FormatDownloads(listing.downloads) + " downloads";
+        ui::DrawText(draw, app.fonts.small, ImVec2(pos.x + 16, footerY + 16),
+                     Palette::TextFaint, downloads.c_str());
+    }
 
     const char* label =
         app.marketplaceUi.installed[listing.id] ? "Installed" : "Get";
@@ -131,8 +138,33 @@ static void DrawPluginCard(App& app, ImVec2 pos, ImVec2 size,
     DrawGetButton(app, listing, "Get", 32);
 }
 
+// Asks the server for its plugins once it can, and keeps the samples if
+// that fails
+static void UpdateListings(App& app) {
+    MarketplaceUi& ui = app.marketplaceUi;
+    if (ui.fetch.valid() && ui.fetch.wait_for(std::chrono::seconds(0)) ==
+                                std::future_status::ready) {
+        PluginFetch result = ui.fetch.get();
+        ui.error = result.error;
+        if (result.error.empty()) {
+            ui.listings = std::move(result.listings);
+            ui.fromServer = true;
+        }
+    }
+    if (ui.asked || !app.server.Ready()) {
+        return;
+    }
+    ui.asked = true;
+    ui.fetch = std::async(std::launch::async, [server = app.server] {
+        PluginFetch result;
+        result.error = FetchPlugins(server, result.listings);
+        return result;
+    });
+}
+
 void DrawMarketplaceScreen(App& app) {
     MarketplaceUi& ui = app.marketplaceUi;
+    UpdateListings(app);
     DrawSidebar(app, kSidebarWidth);
 
     ImVec2 window = ImGui::GetWindowPos();
@@ -147,10 +179,13 @@ void DrawMarketplaceScreen(App& app) {
     ui::DrawText(draw, app.fonts.heading,
                  ImVec2(origin.x + kPad, origin.y + 24), Palette::Text,
                  "Plugin Marketplace");
+    const char* subtitle =
+        ui.fromServer ? "Plugins uploaded by TrackNote users."
+                      : "Plugins uploaded by TrackNote users. Sample listings "
+                        "until the market connects to the server.";
     ui::DrawText(draw, app.fonts.body, ImVec2(origin.x + kPad, origin.y + 52),
-                 Palette::TextMuted,
-                 "Plugins uploaded by TrackNote users. Sample listings until "
-                 "the market connects to the server.");
+                 ui.error.empty() ? Palette::TextMuted : Palette::Error,
+                 ui.error.empty() ? subtitle : ui.error.c_str());
 
     float right = origin.x + width - kPad;
     float libraryWidth = ui::Measure(app.fonts.medium, "My Library").x + 64;
@@ -170,9 +205,11 @@ void DrawMarketplaceScreen(App& app) {
                       ImVec2(width, size.y - kHeaderHeight));
     ImVec2 start = ImGui::GetCursorScreenPos();
     float inner = width - kPad * 2;
-    static const std::vector<PluginListing> listings = SampleListings();
-    DrawHero(app, ImVec2(start.x + kPad, start.y + 24), inner,
-             *FilterListings(listings, "", "")[0]);
+    const std::vector<PluginListing>& listings = ui.listings;
+    std::vector<const PluginListing*> all = FilterListings(listings, "", "");
+    if (!all.empty()) {
+        DrawHero(app, ImVec2(start.x + kPad, start.y + 24), inner, *all[0]);
+    }
 
     ImGui::SetCursorScreenPos(ImVec2(start.x + kPad, start.y + 298));
     for (int i = 0; i < IM_ARRAYSIZE(kCategories); i++) {

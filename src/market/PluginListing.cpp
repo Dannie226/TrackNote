@@ -1,5 +1,7 @@
 #include "market/PluginListing.hpp"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -70,4 +72,35 @@ std::string FormatDownloads(int downloads) {
         std::snprintf(text, sizeof(text), "%dK", downloads / 1000);
     }
     return text;
+}
+
+bool ParsePluginList(const std::string& body, std::vector<PluginListing>& out) {
+    using json = nlohmann::json;
+    std::vector<PluginListing> listings;
+    try {
+        json reply = json::parse(body);
+        for (const json& entry : reply.at("plugins")) {
+            PluginListing listing;
+            listing.name = entry.at("name").get<std::string>();
+            listing.id = listing.name;
+            listing.author = entry.value("owner_email", "");
+            listing.description = entry.value("description", "");
+            listings.push_back(std::move(listing));
+        }
+    } catch (const json::exception&) {
+        return false;
+    }
+    out = std::move(listings);
+    return true;
+}
+
+std::string FetchPlugins(const ServerClient& server,
+                         std::vector<PluginListing>& out) {
+    ServerResponse response;
+    std::string error =
+        RequestError(server.get("/plugins/list_all", response), response);
+    if (error.empty() && !ParsePluginList(response.body, out)) {
+        error = "The server's plugin list couldn't be read";
+    }
+    return error;
 }

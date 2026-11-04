@@ -1,5 +1,7 @@
 #pragma once
 
+#include "server/Server.hpp"
+
 #include <string>
 #include <vector>
 
@@ -20,6 +22,21 @@ struct PluginListing {
 
 // Shown until the market connects to the server
 std::vector<PluginListing> SampleListings();
+
+/*
+ * The plugins in the server's list. It has each one's name, author and
+ * description, and the name is its id there. Returns false if the body
+ * isn't that list
+ */
+bool ParsePluginList(const std::string& body, std::vector<PluginListing>& out);
+
+/*
+ * Asks the server for every plugin. Search is done on the client with
+ * FilterListings, so typing doesn't send a request per key. Returns why
+ * it failed, or empty if it worked
+ */
+std::string FetchPlugins(const ServerClient& server,
+                         std::vector<PluginListing>& out);
 
 /*
  * Listings in category (every one when it's empty) whose name, author

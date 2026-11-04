@@ -36,12 +36,26 @@ static std::string ActionLabel(const Action& a) {
                std::to_string(std::get<GroupData>(a.data).actions.size());
     case 9:
         return ShapeName(std::get<ShapeData>(a.data).params.kind);
+    case 10: {
+        const TextBoxData& d = std::get<TextBoxData>(a.data);
+        if (d.before.text.empty()) {
+            return "Add text";
+        }
+        if (d.after.text.empty()) {
+            return "Delete text";
+        }
+        if (d.before.text != d.after.text) {
+            return "Edit text";
+        }
+        return d.before.width != d.after.width ? "Resize text" : "Move text";
+    }
     default:
         return "Change";
     }
 }
 
-void DrawUndoHistory(Canvas& canvas, bool& open) {
+void DrawUndoHistory(Canvas& canvas, bool& open,
+                     const std::function<void()>& beforeJump) {
     if (!open) {
         return;
     }
@@ -151,6 +165,7 @@ void DrawUndoHistory(Canvas& canvas, bool& open) {
 
     // Not while a stroke is being drawn, it isn't in the tree yet
     if (clicked && !canvas.IsDrawing() && !canvas.IsShaping()) {
+        beforeJump();
         canvas.GoTo(clicked);
     }
     ImGui::End();

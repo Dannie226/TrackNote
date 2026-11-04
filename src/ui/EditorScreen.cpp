@@ -647,20 +647,32 @@ static bool TextToolOn(const EditorUi& ui) {
     return ui.tool == Tool::Text && !ui.shapeTool && !ui.selectTool;
 }
 
-// Leaves the text box being typed in. An empty one is removed
+// Leaves the text box being typed in, as one undo step. An empty one is
+// removed
 static void StopEditingText(EditorUi& ui) {
     TextEdit& edit = ui.textEdit;
     if (edit.index < 0) {
         return;
     }
-    std::vector<TextBox>& boxes =
-        ui.canvases[edit.noteId].TextBoxes(edit.page);
-    if (edit.index < static_cast<int>(boxes.size()) &&
-        boxes[edit.index].text.find_first_not_of(" \t\n") ==
-            std::string::npos) {
-        boxes.erase(boxes.begin() + edit.index);
+    Canvas& canvas = ui.canvases[edit.noteId];
+    std::vector<TextBox>& boxes = canvas.TextBoxes(edit.page);
+    if (edit.index < static_cast<int>(boxes.size())) {
+        TextBox after = boxes[edit.index];
+        if (after.text.find_first_not_of(" \t\n") == std::string::npos) {
+            boxes.erase(boxes.begin() + edit.index);
+            after.text.clear();
+        }
+        canvas.RecordTextBox(edit.page, edit.before, after);
     }
     edit.index = -1;
+}
+
+// Before undo, redo or a jump changes the boxes, the one being typed in
+// is finished and none stays picked
+static void LeaveTextBoxes(EditorUi& ui) {
+    StopEditingText(ui);
+    ui.textEdit.selected = -1;
+    ui.textEdit.pressed = -1;
 }
 
 static void StartEditingText(EditorUi& ui, const std::string& noteId,
@@ -670,6 +682,7 @@ static void StartEditingText(EditorUi& ui, const std::string& noteId,
     edit.noteId = noteId;
     edit.page = page;
     edit.index = index;
+    edit.before = ui.canvases[noteId].TextBoxes(page)[index];
     edit.serial++;
     snprintf(edit.buffer, sizeof(edit.buffer), "%s", text.c_str());
     edit.focus = true;
@@ -864,11 +877,15 @@ static void HandleTextClick(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
     StopEditingText(ui);
     ui.textEdit.pressed = TextBoxAt(fonts, boxes, mouse, project, k);
     ui.textEdit.dragged = false;
+    if (ui.textEdit.pressed >= 0) {
+        ui.textEdit.before = boxes[ui.textEdit.pressed];
+    }
     if (ui.textEdit.pressed >= 0 || wasEditing) {
         return;
     }
     // The text's first line is centered on the click
     boxes.push_back({at.x, at.y - kSize / 2 / k, kWidth / k, kSize / k, ""});
+    boxes.back().id = canvas.NewTextBoxId();
     StartEditingText(ui, noteId, page, static_cast<int>(boxes.size()) - 1,
                      "");
 }
@@ -1006,6 +1023,9 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
                     ui.importer.Select(noteId, canvas.curPageIndex(), x, y);
                 }
             }
+            if (edit.selected >= 0) {
+                edit.before = boxes[edit.selected];
+            }
         } else if (ImGui::IsItemActive() && edit.resizing != 0) {
             // The side follows the pointer and the other one stays. From
             // then on the box keeps its width instead of fitting its text
@@ -1033,6 +1053,9 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
                                          drag.y);
             }
             ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+        } else if (ImGui::IsItemDeactivated() && edit.selected >= 0) {
+            // A move or resize is one step, a click alone records nothing
+            canvas.RecordTextBox(edit.page, edit.before, boxes[edit.selected]);
         } else if (ImGui::IsItemHovered() && handle != 0) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
         } else if (ImGui::IsItemHovered() &&
@@ -1057,7 +1080,10 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
             boxes[edit.pressed].y += static_cast<float>(drag.y);
             edit.dragged = true;
         } else if (edit.pressed >= 0 && ImGui::IsItemDeactivated()) {
-            if (!edit.dragged) {
+            if (edit.dragged) {
+                canvas.RecordTextBox(canvas.curPageIndex(), edit.before,
+                                     boxes[edit.pressed]);
+            } else {
                 StartEditingText(ui, noteId, canvas.curPageIndex(),
                                  edit.pressed, boxes[edit.pressed].text);
             }
@@ -1377,6 +1403,9 @@ static void DrawUndoButtons(EditorUi& ui, Canvas& canvas) {
     ImGui::Spacing();
     ImGui::SameLine();
 
+    if (idle && (undo || redo)) {
+        LeaveTextBoxes(ui);
+    }
     if (idle && undo) {
         canvas.Undo();
     } else if (idle && redo) {
@@ -1488,6 +1517,8 @@ static void DrawSaveButton(App& app, const Canvas& canvas) {
     ImGui::SetItemTooltip("%s", kSaveTip);
     if (save || (!ImGui::GetIO().WantTextInput &&
                  ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_S))) {
+        // The box being typed in is only in the tree once it's finished
+        StopEditingText(app.editorUi);
         app.SaveOpenNote();
     }
 }
@@ -1999,6 +2030,9 @@ void DrawEditorScreen(App& app) {
         int& box = ui.textEdit.selected;
         if (box >= 0) {
             std::vector<TextBox>& boxes = canvas.TextBoxes(ui.textEdit.page);
+            TextBox removed = boxes[box];
+            removed.text.clear();
+            canvas.RecordTextBox(ui.textEdit.page, boxes[box], removed);
             boxes.erase(boxes.begin() + box);
             box = -1;
         } else {
@@ -2012,6 +2046,7 @@ void DrawEditorScreen(App& app) {
         DrawQuickView(ui, app.fonts, canvas, note->id);
         DrawTrackpadAreaWindow(ui, app.input);
         DrawShortcutsWindow(ui.shortcuts, ui.drawKey, ui.showShortcuts);
-        DrawUndoHistory(canvas, ui.showHistory);
+        DrawUndoHistory(canvas, ui.showHistory,
+                        [&ui] { LeaveTextBoxes(ui); });
     }
 }

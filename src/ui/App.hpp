@@ -38,6 +38,7 @@ struct TextEdit {
     int resizing = 0;     // the selected box's side being dragged, -1 or 1
     int pressed = -1;     // the box the Text tool is down on, on this page
     bool dragged = false; // that press moved the box, so it isn't edited
+    TextBox before;       // the box when the edit or drag began, for undo
     char buffer[4096] = "";
     bool focus = false;      // give the field the keyboard next frame
     bool caretToEnd = false; // put the caret after the text when it opens

@@ -589,7 +589,7 @@ function setPivot(px: number, py: number) {
     const hx = viewer.width / 2;
     const hy = viewer.height / 2;
 
-    pivot.set(px / hx - 1, py / hy - 1);
+    pivot.set(px / hx - 1, 1 - py / hy);
 }
 
 function panByPixels(dx: number, dy: number) {
@@ -689,7 +689,7 @@ viewer.addEventListener("pointermove", (e) => {
 
     if (pointers.size == 1) {
         // Content follows the finger, so the camera moves the opposite way
-        panByPixels(last.x - next.x, last.y - next.y);
+        panByPixels(next.x - last.x, next.y - last.y);
         last.copy(next);
         return;
     }

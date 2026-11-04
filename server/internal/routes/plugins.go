@@ -137,10 +137,6 @@ func DeletePlugin(storage *storage.S3FileStore) http.HandlerFunc {
 	}
 }
 
-type pluginSearch struct {
-	SearchString string `json:"search_string"`
-}
-
 type pluginInfo struct {
 	OwnerEmail  string `json:"owner_email"`
 	PluginName  string `json:"name"`
@@ -155,27 +151,13 @@ func ListPlugins(w http.ResponseWriter, r *http.Request) {
 	logger := middleware.GetLogger(r.Context())
 	globalSel := middleware.GetGlobalSelector(r.Context())
 
-	buf, err := io.ReadAll(r.Body)
-
-	if err != nil {
-		logger.Error("Failed to read request body", "error", err)
-		w.WriteHeader(http.StatusInternalServerError)
-		return
-	}
-
-	info := pluginSearch{}
-
-	if err := json.Unmarshal(buf, &info); err != nil {
-		logger.Error("Failed to unmarshal search string", "error", err)
-		w.WriteHeader(http.StatusInternalServerError)
-		return
-	}
+	searchString := r.PathValue("searchstring")
 
 	q, _ := middleware.GetQueries(r.Context())
 
 	ss := strings.Builder{}
 
-	for c := range info.SearchString {
+	for c := range searchString {
 		switch c {
 		case '\\', '%', '_':
 			ss.WriteRune('\\')

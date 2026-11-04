@@ -65,8 +65,9 @@ static void DrawDialog(App& app, const NoteSummary& note) {
     RoleCombo("##share-role", ui.role, roleWidth);
     ImGui::SameLine();
     if (ImGui::Button("Share") || enter) {
-        // TODO: send to the share endpoint, which also says if the
-        // email has no account
+        // TODO: send to the share endpoint. The owner's email is empty
+        // until the account's info comes from the server, so sharing
+        // with yourself isn't caught yet
         ui.error = AddShare(shares, ui.email, ui.role, app.accountUi.email);
         if (ui.error.empty()) {
             ui.email[0] = '\0';

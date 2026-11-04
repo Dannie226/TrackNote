@@ -167,6 +167,8 @@ static void DrawDeleteAccount(App& app, float width) {
 void DrawSettingsScreen(App& app) {
     AccountUi& ui = app.accountUi;
     if (!ui.loaded) {
+        // TODO: fill the email too once the server can return the
+        // account's info. Nothing on the client has it yet
         std::snprintf(ui.name, sizeof(ui.name), "%s",
                       app.library.GetCurrentUser().name.c_str());
         ui.loaded = true;

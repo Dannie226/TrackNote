@@ -7,7 +7,7 @@
 
 enum class Tool : uint8_t { Pen, Pencil, Brush, Highlighter, Eraser, Lasso, Text };
 
-constexpr int kToolCount = 5;
+constexpr int kToolCount = 7;
 
 const char* ToolName(Tool tool);
 

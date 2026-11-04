@@ -69,6 +69,8 @@ static int ToolShortcut(Tool tool) {
         return kShortcutPen;
     case Tool::Eraser:
         return kShortcutEraser;
+    case Tool::Text:
+        return kShortcutText;
     default:
         return -1;
     }
@@ -79,16 +81,14 @@ static int ToolShortcut(Tool tool) {
 static void DrawToolButtons(EditorUi& ui, bool idle) {
     for (int i = 0; i < kToolCount; i++) {
         Tool tool = static_cast<Tool>(i);
-        if (tool == Tool::Lasso) {
-
-            continue;
-
-        }
-
         int shortcut = ToolShortcut(tool);
         std::string tip = ToolName(tool);
         if (shortcut >= 0) {
             tip += " (" + ShortcutName(ui.shortcuts, shortcut) + ")";
+        }
+        if (tool == Tool::Text) {
+            tip += ": click to add a text box, click one to edit it, or "
+                   "drag one to move it";
         }
         bool clicked = ToolButton(ToolName(tool),
                                   !ui.shapeTool && !ui.selectTool &&
@@ -108,25 +108,6 @@ static void DrawToolButtons(EditorUi& ui, bool idle) {
     if (ToolButton("Select", ui.selectTool)) {
         ui.selectTool = true;
         ui.shapeTool = false;
-    }
-    if (ToolButton("Lasso", !ui.shapeTool && !ui.selectTool && ui.tool == Tool::Lasso)) {
-
-        ui.tool = Tool::Lasso;
-        ui.selectTool = false;
-        ui.shapeTool = false;
-        ui.placingShape = false;
-
-    }
-
-    std::string textTip = "Text (" + ShortcutName(ui.shortcuts, kShortcutText) +
-                          "): click to add a text box, click one to edit "
-                          "it, or drag one to move it";
-    bool textKey = idle && abstrack::HotkeyPressed(ui.shortcuts, kShortcutText);
-    if (ToolButton("Text",
-                   !ui.shapeTool && !ui.selectTool && ui.tool == Tool::Text,
-                   textTip.c_str()) ||
-        textKey) {
-        SelectTool(ui, Tool::Text);
     }
 
     if (ImGui::Button("Quick view")) {

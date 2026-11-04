@@ -10,38 +10,47 @@ class Vector2 {
     public set(x: number = 0, y: number = x) {
         this.x = x;
         this.y = y;
+        return this
     }
 
     public copy(v: Vector2) {
         this.x = v.x;
         this.y = v.y;
+        return this
+    }
+
+    public clone() {
+        return new Vector2().copy(this)
     }
 
     public addVectors(a: Vector2, b: Vector2) {
         this.x = a.x + b.x;
         this.y = a.y + b.y;
+        return this
     }
 
     public add(v: Vector2) {
-        this.addVectors(this, v);
+        return this.addVectors(this, v);
     }
 
     public subVectors(a: Vector2, b: Vector2) {
         this.x = a.x - b.x;
         this.y = a.y - b.y;
+        return this
     }
 
     public sub(v: Vector2) {
-        this.subVectors(this, v);
+        return this.subVectors(this, v);
     }
 
     public scaleVector(v: Vector2, s: number) {
         this.x = v.x * s;
         this.y = v.y * s;
+        return this
     }
 
     public scale(s: number) {
-        this.scaleVector(this, s);
+        return this.scaleVector(this, s);
     }
 
     public dot(v: Vector2) {
@@ -70,6 +79,8 @@ class Vector2 {
             len = 1.0 / len;
             this.scale(len);
         }
+
+        return this
     }
 
     public perp() {
@@ -77,6 +88,8 @@ class Vector2 {
 
         this.x = this.y;
         this.y = -tmp;
+
+        return this
     }
 }
 
@@ -545,6 +558,419 @@ const drawer = new StrokeBuffer(gl);
 
 drawer.addStroke(0, 100, [0, 128, 0], [new Vector2(100, 100), new Vector2(150, 150), new Vector2(200, 300)]);
 drawer.addStroke(0, 100, [255, 255, 0], [new Vector2(-100, -100), new Vector2(-150, -150), new Vector2(-200, -300)]);
+
+const pubId = window.location.pathname.split("/").pop()!;
+
+type Empty = {}
+
+type StrokeAction = {
+    assetOffset: number,
+    assetLen: number,
+    width: number,
+    color: number,
+    type: number
+}
+
+type BoxAction = {
+    position: Vector2,
+    size: Vector2,
+}
+
+type EllipseAction = {
+    position: Vector2,
+    size: Vector2
+}
+
+type MoveAction = {
+    delta: Vector2
+}
+
+type ResizeAction = {
+    delta: Vector2
+}
+
+type RecolorAction = {
+    prev: number,
+    cur: number,
+}
+
+type Delete = {}
+
+type Action = Empty | StrokeAction | BoxAction | EllipseAction | MoveAction | ResizeAction | RecolorAction | Delete | Group;
+
+type Group = {
+    actions: [number, Action, bigint, number][];
+};
+
+function readAction(view: DataView, offset: number): [number, Action, bigint, number] {
+    const type = view.getUint16(offset, true);
+    offset += 2;
+
+    const itemId = view.getBigUint64(offset, true);
+    offset += 8;
+
+    const pageNum = view.getUint32(offset, true);
+    offset += 4;
+
+    const layerNum = view.getUint32(offset, true);
+    offset += 4;
+
+    switch (type) {
+        case 0:
+            return [type, {}, itemId, offset];
+
+        case 1:
+            const sOff = Number(view.getBigUint64(offset, true));
+            offset += 8;
+
+            const numPts = Number(view.getBigUint64(offset, true));
+            offset += 8;
+
+            const width = view.getFloat64(offset, true);
+            offset += 8;
+
+            const color = view.getUint32(offset, false); // 0xRRGGBBAA
+            offset += 4;
+
+            const strokeType = view.getUint8(offset);
+            offset += 1;
+
+            return [type, {
+                assetOffset: sOff,
+                assetLen: numPts,
+                width: width,
+                color: color,
+                type: strokeType
+            }, itemId, offset];
+
+        case 2:
+        case 3:
+            const px = view.getFloat64(offset, true);
+            offset += 8;
+
+            const py = view.getFloat64(offset, true);
+            offset += 8;
+
+            const sx = view.getFloat64(offset, true);
+            offset += 8;
+
+            const sy = view.getFloat64(offset, true);
+            offset += 8;
+
+            return [type, {
+                position: new Vector2(px, py),
+                size: new Vector2(sx, sy),
+            }, itemId, offset];
+
+        case 4:
+        case 5:
+            const dx = view.getFloat64(offset, true);
+            offset += 8;
+
+            const dy = view.getFloat64(offset, true);
+            offset += 8;
+
+            return [type, {
+                delta: new Vector2(dx, dy),
+            }, itemId, offset];
+
+        case 6:
+            const prev = view.getUint32(offset, true);
+            offset += 4;
+
+            const cur = view.getUint32(offset, true);
+            offset += 4;
+
+            return [type, {
+                prev,
+                cur,
+            }, itemId, offset];
+
+        case 7:
+            return [type, {}, itemId, offset];
+
+        case 8:
+            const actionCnt = Number(view.getBigUint64(offset, true))
+            offset += 8;
+
+            const actions = [];
+
+            for (let i = 0; i < actionCnt; i++) {
+                actions.push(readAction(view, offset));
+            }
+
+            return [type, {
+                actions
+            }, itemId, offset];
+
+        default:
+            return [0, {}, 0n, offset];
+    }
+}
+
+fetch("/notes/public/" + pubId, {
+    method: "GET",
+}).then(r => r.arrayBuffer())
+    .then(b => {
+        const view = new DataView(b);
+
+        if (view.getUint32(0, true) != 0x54524B4E) {
+            throw "File magic is incorrect"
+        }
+
+        if (view.getUint32(4, true) != 0x54524B44) {
+            throw "Directory magic is incorrect"
+        }
+
+        const dirOff = 16;
+        const dirLen = Number(view.getBigUint64(8, true));
+
+        let treeSeg = 0;
+        let assetSeg = 0;
+
+        let segOff = 0;
+
+        while (segOff < dirLen) {
+            const magic = view.getUint32(dirOff + segOff, true)
+
+            if (magic == 0x54524B54) {
+                treeSeg = Number(view.getBigUint64(dirOff + segOff + 4, true))
+            } else if (magic == 0x54524B41) {
+                assetSeg = Number(view.getBigUint64(dirOff + segOff + 4, true))
+            }
+
+            segOff += 12;
+        }
+
+        const assets: {
+            [name: string]: {
+                offset: number,
+                length: number,
+                type: number
+            }
+        } = {};
+
+        const numAssets = Number(view.getBigUint64(assetSeg + 12, true))
+        const decoder = new TextDecoder("utf-8")
+        let assetOff = 20;
+
+        for (let i = 0; i < numAssets; i++) {
+            const nameLen = Number(view.getBigUint64(assetOff, true))
+            assetOff += 8;
+
+            const name = decoder.decode(new Uint8Array(view.buffer, assetOff, nameLen))
+            assetOff += nameLen;
+
+            const type = view.getUint16(assetOff, true);
+            assetOff += 2;
+
+            const offset = Number(view.getBigUint64(assetOff, true));
+            assetOff += 8;
+
+            const len = Number(view.getBigUint64(assetOff, true));
+            assetOff += 8;
+        }
+
+        const strokeAsset = assets["TrackNote_StrokeData"];
+
+        let strokes: ({
+            width: number,
+            color: [number, number, number],
+            min: Vector2,
+            max: Vector2,
+            points: Vector2[]
+        } | null)[] = [];
+
+        let indMap: {
+            [itemID: string]: number
+        } = {};
+
+        let treeOff = treeSeg + 12;
+
+        while (true) {
+            const [type, data, id, newOff] = readAction(view, treeOff);
+            treeOff = newOff;
+
+            switch (type) {
+                case 1: {
+                    const d = data as StrokeAction;
+                    let pointsOff = assetOff + strokeAsset.offset + d.assetOffset;
+                    const pts: Vector2[] = [];
+
+                    let min = new Vector2();
+                    let max = new Vector2();
+
+                    for (let i = 0; i < d.assetLen; i++) {
+                        const x = view.getFloat64(pointsOff, true)
+                        pointsOff += 8;
+
+                        const y = view.getFloat64(pointsOff, true)
+                        pointsOff += 8;
+
+                        if (i == 0 || x < min.x) {
+                            min.x = x;
+                        } else if (i == 0 || x > max.x) {
+                            max.x = x;
+                        }
+
+                        if (i == 0 || y < min.y) {
+                            min.y = y;
+                        } else if (i == 0 || y > max.y) {
+                            max.y = y;
+                        }
+
+                        pts.push(new Vector2(x, y))
+                    }
+
+                    indMap[id.toString()] = strokes.length;
+                    strokes.push({
+                        points: pts,
+                        color: [((d.color & 0xFF000000) >> 0x18) / 255.0, ((d.color & 0x00FF0000) >> 0x10) / 255.0, ((d.color & 0x0000FF00) >> 0x08) / 255.0],
+                        width: d.width,
+                        min,
+                        max
+                    })
+                    break;
+                }
+
+                case 2: {
+                    const d = data as BoxAction;
+                    const halfSize = d.size.clone().scale(0.5);
+                    const halfNegX = halfSize.clone();
+                    halfNegX.x *= -1;
+
+                    indMap[id.toString()] = strokes.length;
+                    strokes.push({
+                        points: [
+                            d.position.clone().add(halfNegX),
+                            d.position.clone().add(halfSize),
+                            d.position.clone().sub(halfNegX),
+                            d.position.clone().sub(halfSize),
+                            d.position.clone().add(halfNegX),
+                            d.position.clone().add(halfSize)
+                        ],
+                        color: [0, 0, 0],
+                        width: 0.1,
+                        min: d.position.clone().sub(halfSize),
+                        max: d.position.clone().add(halfSize),
+                    })
+
+                    break;
+                }
+
+                case 3: {
+                    const d = data as EllipseAction;
+                    const halfSize = d.size.clone().scale(0.5);
+
+                    const pts: Vector2[] = []
+
+                    for (let i = 0; i <= 129; i++) {
+                        const a = (i / 128) * Math.PI * 2;
+                        const c = Math.cos(a), s = Math.sin(a);
+
+                        pts.push(new Vector2(c * halfSize.x, s * halfSize.y).add(d.position))
+                    }
+
+                    indMap[id.toString()] = strokes.length
+                    strokes.push({
+                        width: 0.1,
+                        points: pts,
+                        color: [0, 0, 0],
+                        min: d.position.clone().sub(halfSize),
+                        max: d.position.clone().add(halfSize),
+                    })
+                    break;
+                }
+
+                case 4: {
+                    const d = data as MoveAction;
+                    const ind = indMap[id.toString()];
+
+                    for (const p of strokes[ind]!.points) {
+                        p.add(d.delta);
+                    }
+                }
+
+                case 5: {
+                    const d = data as ResizeAction;
+                    const ind = indMap[id.toString()];
+                    const s = strokes[ind]!
+
+                    const mid = s.min.clone().add(s.max).scale(0.5);
+                    const size = s.max.clone().sub(s.min);
+
+                    const sx = 1 + d.delta.x / size.x;
+                    const sy = 1 + d.delta.y / size.y;
+
+                    for (const p of s.points) {
+                        p.sub(mid);
+                        p.x *= sx;
+                        p.y *= sy;
+                        p.add(mid);
+                    }
+
+                    s.min.sub(mid);
+                    s.min.x *= sx;
+                    s.min.y *= sy;
+                    s.min.add(mid);
+
+                    s.max.sub(mid);
+                    s.max.x *= sx;
+                    s.max.y *= sy;
+                    s.max.add(mid);
+                }
+
+                case 6: {
+                    const d = data as RecolorAction;
+
+                    const ind = indMap[id.toString()];
+                    const s = strokes[ind]!;
+
+                    s.color[0] = ((d.cur & 0xFF000000) >> 0x18) / 255.0;
+                    s.color[1] = ((d.cur & 0x00FF0000) >> 0x10) / 255.0;
+                    s.color[2] = ((d.cur & 0x0000FF00) >> 0x08) / 255.0;
+                }
+
+                case 7: {
+                    strokes[indMap[id.toString()]] = null
+                    delete indMap[id.toString()];
+                }
+
+                case 8: {
+                    // Shrug...
+                    // Don't have to show this...
+                }
+            }
+
+            const activeChild = Number(view.getBigUint64(treeOff, true))
+            treeOff += 8;
+
+            const redoChild = Number(view.getBigUint64(treeOff, true))
+            treeOff += 8;
+
+            const numChildren = Number(view.getBigUint64(treeOff, true))
+            treeOff += 8;
+
+            const strokeType = view.getUint8(treeOff)
+            treeOff += 1;
+
+            if (activeChild == numChildren) {
+                break;
+            }
+
+            treeOff += activeChild * 8;
+
+            const childOff = Number(view.getBigUint64(treeOff, true))
+
+            treeOff = treeSeg + 12 + childOff;
+        }
+
+        for (const s of strokes.filter(Boolean)) {
+            if (s) {
+                drawer.addStroke(0, s.width, s.color, s.points);
+            }
+        }
+    })
 
 function render() {
     gl.viewport(0, 0, viewer.width, viewer.height);

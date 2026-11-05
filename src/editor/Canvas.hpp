@@ -32,10 +32,22 @@ struct Layer {
     std::vector<Stroke> strokes;
 };
 
+// Typed text on a page, in world coordinates. Text wraps at width
+struct TextBox {
+    float x;
+    float y;
+    float width;
+    float size; // font size
+    std::string text;
+    bool fixedWidth = false; // resized, until then it fits its text
+    uint64_t id = 0;         // the undo tree item, like a stroke's
+};
+
 struct Page {
 
     std::vector<Layer> layers;
     int activeLayer = 0;
+    std::vector<TextBox> textBoxes;
 
 };
 
@@ -162,6 +174,17 @@ public:
     const std::vector<Layer>& layers() const { return pages[curPage].layers; }
 
 
+    std::vector<TextBox>& TextBoxes(int page) { return pages[page].textBoxes; }
+    uint64_t NewTextBoxId() { return tree.GetItemID(); }
+
+    /*
+     * Records a change already made to a text box as one undo step,
+     * which also puts it in the note file. A box with no text counts as
+     * no box, so adding and removing one are recorded the same way.
+     * Nothing is recorded if nothing changed
+     */
+    void RecordTextBox(int page, const TextBox& before, const TextBox& after);
+
     const std::vector<Stroke>& GetStrokes() const { return pages[curPage].layers[pages[curPage].activeLayer].strokes; }
     /*
      * Records what the eraser removed since it went down as one undo
@@ -177,6 +200,7 @@ private:
     void RedoAction(const Action& a);
     void Remove(uint64_t id);
     void Restore(uint64_t id);
+    void SetTextBox(uint64_t id, int page, const TextBoxState& state);
 
     static Page makePage();
     static void TranslateStroke(Stroke& stroke, float dx, float dy);

@@ -2,6 +2,7 @@
 #include "./Icons.hpp"
 #include "./Widgets.hpp"
 #include "tools/Cue.hpp"
+#include "./editor/Canvas.hpp"
 
 #include <algorithm>
 #include <vector>
@@ -53,7 +54,16 @@ static float CheckboxWidth(const char* label) {
            ImGui::CalcTextSize(label).x;
 }
 
-void DrawCueToggle(EditorUi& ui) {
+void DrawCueToggle(EditorUi& ui, Canvas& note) {
+    if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutPreviousPage)) {
+            note.prevPage();
+    }
+    if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutNextPage)) {
+
+        if (note.curPageIndex() + 1 < note.pageCount()) {
+            note.nextPage();
+        }
+    }
     // A key, since touching the pad to reach the button would draw. The
     // keys are set in the Shortcuts window
     if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutDrawingMode)) {

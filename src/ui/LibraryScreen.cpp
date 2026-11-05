@@ -2,7 +2,10 @@
 #include "./Icons.hpp"
 #include "./Widgets.hpp"
 
+#include "account/SharedNotes.hpp"
+
 #include <algorithm>
+#include <chrono>
 #include <string>
 
 static constexpr float kSidebarWidth = 210.0f;
@@ -143,6 +146,7 @@ static void DrawFilterBar(App& app, ImVec2 origin, float width) {
         if (ui::Chip("##view", app.fonts.body, chip.label, selected,
                      chip.view == LibraryView::Favorites)) {
             query.view = chip.view;
+            app.libraryUi.refreshShared |= chip.view == LibraryView::Shared;
             query.tag.clear();
             query.folderId.clear();
             if (chip.view == LibraryView::Recent) {
@@ -458,6 +462,10 @@ static void DrawCard(App& app, ImVec2 pos, float width,
     if (ImGui::InvisibleButton("##card", ImVec2(width, kCardHeight))) {
         app.OpenNote(note.id);
     }
+    if (app.library.IsOnServer(note.id)) {
+        ImGui::SetItemTooltip("Shared notes open once notes sync with the "
+                              "server");
+    }
     bool hovered = ImGui::IsItemHovered();
 
     ImVec2 end(pos.x + width, pos.y + kCardHeight);
@@ -491,6 +499,10 @@ static void DrawRow(App& app, ImVec2 pos, float width,
     ImGui::SetNextItemAllowOverlap();
     if (ImGui::InvisibleButton("##row", ImVec2(width, kRowHeight - 8))) {
         app.OpenNote(note.id);
+    }
+    if (app.library.IsOnServer(note.id)) {
+        ImGui::SetItemTooltip("Shared notes open once notes sync with the "
+                              "server");
     }
     bool hovered = ImGui::IsItemHovered();
 
@@ -554,7 +566,32 @@ static void DrawNotes(App& app, float width,
     ImGui::Dummy(ImVec2(width, kPad));
 }
 
+// Shared with Me comes from the server, asked for when the library first
+// shows and each time the view is picked
+static void UpdateSharedNotes(App& app) {
+    LibraryUi& ui = app.libraryUi;
+    if (ui.sharedFetch.valid() &&
+        ui.sharedFetch.wait_for(std::chrono::seconds(0)) ==
+            std::future_status::ready) {
+        SharedFetch result = ui.sharedFetch.get();
+        ui.sharedError = result.error;
+        if (result.error.empty()) {
+            app.library.SetSharedNotes(std::move(result.notes));
+        }
+    }
+    if (!ui.refreshShared || !app.server.Ready() || ui.sharedFetch.valid()) {
+        return;
+    }
+    ui.refreshShared = false;
+    ui.sharedFetch = std::async(std::launch::async, [server = app.server] {
+        SharedFetch result;
+        result.error = FetchSharedNotes(server, result.notes);
+        return result;
+    });
+}
+
 void DrawLibraryScreen(App& app) {
+    UpdateSharedNotes(app);
     DrawSidebar(app, kSidebarWidth);
 
     ImVec2 window = ImGui::GetWindowPos();
@@ -576,6 +613,18 @@ void DrawLibraryScreen(App& app) {
     ImGui::SetCursorPos(ImVec2(kPad, 22));
     float inner = ImGui::GetContentRegionAvail().x - kPad;
     DrawBreadcrumbs(app);
+    if (query.view == LibraryView::Shared) {
+        const std::string& error = app.libraryUi.sharedError;
+        ImGui::SetCursorPosX(kPad);
+        if (!app.server.Ready()) {
+            ImGui::TextColored(
+                ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
+                "Sign in to see the notes shared with you.");
+        } else if (!error.empty()) {
+            ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
+                               "%s", error.c_str());
+        }
+    }
     ImGui::SetCursorPosX(kPad);
     ImGui::Dummy(ImVec2(0, 4));
     ImGui::SetCursorPosX(kPad);

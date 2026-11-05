@@ -22,6 +22,9 @@ add_executable(TrackNote
     src/ui/Widgets.cpp
     src/ui/Sidebar.cpp
     src/ui/MarketplaceScreen.cpp
+    src/ui/SettingsScreen.cpp
+    src/ui/ShareDialog.cpp
+    src/ui/MarkdownView.cpp
     src/ui/EditorScreen.cpp
     src/ui/CommentsUi.cpp
     src/ui/UndoHistory.cpp
@@ -125,6 +128,7 @@ target_link_libraries(TrackNote PRIVATE
         glad
         tracknote_library
         tracknote_tools
+        tracknote_account
 )
 
 # Fonts are read from the source tree, so the app runs from any folder
@@ -211,12 +215,16 @@ target_compile_definitions(TrackNote PRIVATE
 add_library(tracknote_tools STATIC
     src/math/Color.cpp
     src/math/Vector2.cpp
+    src/math/Vector3.cpp
+    src/math/Matrix3.cpp
+    src/Camera.cpp
     src/tools/ColorOptions.cpp
     src/tools/Tool.cpp
     src/tools/Shape.cpp
     src/tools/Cue.cpp
     src/editor/Canvas.cpp
     src/editor/CommentBoard.cpp
+    src/editor/PageJump.cpp
     src/undo/Tree.cpp
 )
 
@@ -266,6 +274,64 @@ target_link_libraries(tracknote_library PUBLIC tracknote_tools)
 add_executable(CommentTests tests/CommentTests.cpp)
 target_link_libraries(CommentTests PRIVATE tracknote_library)
 add_test(NAME CommentTests COMMAND CommentTests)
+# Text boxes in the undo tree and the note file
+add_executable(TextBoxSaveTests tests/TextBoxSaveTests.cpp)
+target_link_libraries(TextBoxSaveTests PRIVATE tracknote_library)
+add_test(NAME TextBoxSaveTests COMMAND TextBoxSaveTests)
+
+# Markdown for text boxes. No UI code
+add_library(tracknote_markdown STATIC
+    src/markdown/Markdown.cpp
+)
+
+target_include_directories(tracknote_markdown PUBLIC src)
+
+target_link_libraries(TrackNote PRIVATE tracknote_markdown)
+
+add_executable(MarkdownTests tests/MarkdownTests.cpp)
+target_link_libraries(MarkdownTests PRIVATE tracknote_markdown)
+add_test(NAME MarkdownTests COMMAND MarkdownTests)
+
+# Plugin market listings. No UI code
+add_library(tracknote_market STATIC
+    src/market/PluginListing.cpp
+)
+
+target_include_directories(tracknote_market PUBLIC src)
+target_include_directories(tracknote_market PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/json/include
+)
+target_link_libraries(TrackNote PRIVATE tracknote_market)
+
+add_executable(MarketTests tests/MarketTests.cpp)
+target_link_libraries(MarketTests PRIVATE tracknote_market)
+add_test(NAME MarketTests COMMAND MarketTests)
+
+# Account checks done before anything goes to the server
+add_library(tracknote_account STATIC
+    src/account/Account.cpp
+    src/account/Sharing.cpp
+    src/account/SharedNotes.cpp
+)
+
+target_include_directories(tracknote_account PUBLIC src)
+# nlohmann/json reads the server's replies. Only the .cpp files include it
+target_include_directories(tracknote_account PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/json/include
+)
+
+add_executable(AccountTests tests/AccountTests.cpp)
+target_link_libraries(AccountTests PRIVATE tracknote_account)
+add_test(NAME AccountTests COMMAND AccountTests)
+
+add_executable(SharingTests tests/SharingTests.cpp)
+target_link_libraries(SharingTests PRIVATE tracknote_account)
+add_test(NAME SharingTests COMMAND SharingTests)
+
+add_executable(SharedNotesTests tests/SharedNotesTests.cpp)
+target_link_libraries(SharedNotesTests PRIVATE tracknote_account
+                      tracknote_library)
+add_test(NAME SharedNotesTests COMMAND SharedNotesTests)
 
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         target_sources(TrackNote PRIVATE

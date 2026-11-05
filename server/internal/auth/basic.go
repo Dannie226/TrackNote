@@ -128,7 +128,7 @@ func (a *BasicAuthenticator) CreateUser(ctx context.Context, q *queries.Queries,
 		return session.SessionInfo{}, fmt.Errorf("Failed to create new user: %w", err)
 	}
 
-	_, err = a.m.GetSelectingEncryptor(ctx, fmt.Sprintf("user_%d", userId))
+	_, err = a.m.GetSelectingEncrypter(ctx, fmt.Sprintf("user_%d", userId))
 
 	if err != nil {
 		return session.SessionInfo{}, fmt.Errorf("Failed to create selector for user: %w", err)

@@ -309,7 +309,7 @@ func (m *KeyManager) DeleteKey(ctx context.Context, name string) error {
 	return nil
 }
 
-func (m *KeyManager) GetSelectingEncryptor(ctx context.Context, name string) (*SelectingEncrypter, error) {
+func (m *KeyManager) GetSelectingEncrypter(ctx context.Context, name string) (*SelectingEncrypter, error) {
 	encKey, _, err := m.GetKey(ctx, name+"_enc_key", Encryption)
 
 	if err != nil {
@@ -340,7 +340,7 @@ func (m *KeyManager) getUserKeyName(userId int64) string {
 }
 
 func (m *KeyManager) GetUserEncrypter(ctx context.Context, userId int64) (*SelectingEncrypter, error) {
-	return m.GetSelectingEncryptor(ctx, m.getUserKeyName(userId))
+	return m.GetSelectingEncrypter(ctx, m.getUserKeyName(userId))
 }
 
 func (m *KeyManager) DeleteUserKeys(ctx context.Context, userId int64) error {

@@ -18,7 +18,7 @@ import (
 func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.KeyManager) (http.Handler, error) {
 	mux := http.NewServeMux()
 
-	userSelector, err := m.GetSelectingEncryptor(context.Background(), "user_selector")
+	userSelector, err := m.GetSelectingEncrypter(context.Background(), "user_selector")
 
 	if err != nil {
 		return nil, fmt.Errorf("Failed to get user selector: %w", err)

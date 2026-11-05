@@ -343,7 +343,7 @@ func (m *KeyManager) GetUserEncrypter(ctx context.Context, userId int64) (*Selec
 	return m.GetSelectingEncryptor(ctx, m.getUserKeyName(userId))
 }
 
-func (m *KeyManager) DeleteUserKey(ctx context.Context, userId int64) error {
+func (m *KeyManager) DeleteUserKeys(ctx context.Context, userId int64) error {
 	userKeyName := m.getUserKeyName(userId)
 
 	m.m.Lock()

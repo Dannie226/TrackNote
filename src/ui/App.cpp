@@ -4,9 +4,12 @@
 
 #include "imgui.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
+#include <memory>
+#include <string>
 
 App::App(const std::string& notesFolder)
     : fonts(LoadTheme()), now(std::time(nullptr)) {
@@ -45,6 +48,48 @@ void App::UseSampleNotes() {
     libraryUi.query = {};
     libraryUi.refreshShared = true;
     libraryUi.notesFolder[0] = '\0';
+}
+
+
+bool App::Register() {
+    loginUi.notice.clear();
+    if (!RegisterAccount(loginUi.username, loginUi.password,
+                         sizeof(loginUi.password), loginUi.error)) {
+        return false;
+    }
+    // RegisterAccount reports success in the same string as errors
+    loginUi.notice = std::move(loginUi.error);
+    loginUi.error.clear();
+    loginUi.registering = false;
+    return true;
+}
+
+// no login management yet so any two non-empty inputs gets "logged in"
+bool App::LogIn() {
+    if (loginUi.username[0] == '\0' || loginUi.password[0] == '\0') {
+        loginUi.error.clear();
+        screen = Screen::Library;
+        return true;
+    }
+
+    if (!Authenticate(loginUi.username, loginUi.password,
+                      sizeof(loginUi.password), session, loginUi.error)) {
+        return false;
+    }
+    screen = Screen::Library;
+    return true;
+}
+
+void App::LogOut() {
+    EndSession(session);
+    loginUi.error.clear();
+    loginUi.notice.clear();
+    loginUi.registering = false;
+    screen = Screen::Login;
+}
+
+void App::LogInWith(OAuthProvider provider) {
+    AuthenticateWithProvider(provider);
 }
 
 void App::OpenNote(const std::string& id) {
@@ -126,6 +171,12 @@ static void DrawEditorBands() {
 void App::Frame() {
     now = std::time(nullptr);
 
+    // A request on any thread may have had its token refused
+    if (session.TakeExpired() && screen != Screen::Login) {
+        LogOut();
+        loginUi.error = "Your session expired. Log in again.";
+    }
+
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->WorkPos);
     ImGui::SetNextWindowSize(viewport->WorkSize);
@@ -143,6 +194,9 @@ void App::Frame() {
     }
 
     switch (screen) {
+    case Screen::Login:
+        DrawLoginScreen(*this);
+        break;
     case Screen::Library:
         DrawLibraryScreen(*this);
         break;

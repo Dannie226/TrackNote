@@ -22,3 +22,6 @@ imgui.ini
 # Windows Building
 
 /build-mingw
+
+# WebViewer build
+/web-viewer/script.js

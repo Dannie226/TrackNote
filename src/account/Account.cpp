@@ -78,3 +78,15 @@ std::string SendPasswordChange(const ServerClient& server,
     }
     return RequestError(reached, response);
 }
+
+std::string RequestAccountDeletion(const ServerClient& server) {
+    ServerResponse response;
+    bool reached = server.post("/account/delete", "", response);
+    // The server keeps one link per account for about 10 minutes, so
+    // asking again in that time fails
+    if (reached && response.status != 200) {
+        return "Couldn't send the email. If you already asked, use the "
+               "link in that email";
+    }
+    return RequestError(reached, response);
+}

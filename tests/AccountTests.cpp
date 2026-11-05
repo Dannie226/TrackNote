@@ -116,6 +116,31 @@ static void TestSendPasswordChange() {
           "Couldn't reach the server");
 }
 
+static void TestRequestAccountDeletion() {
+    std::string path;
+    std::string body = "unset";
+    long status = 200;
+    ServerClient server;
+    server.post = [&](const std::string& p, const std::string& b,
+                      ServerResponse& out) {
+        path = p;
+        body = b;
+        out.status = status;
+        return true;
+    };
+
+    // The server knows the account from the session, so nothing is sent
+    CHECK(RequestAccountDeletion(server).empty());
+    CHECK(path == "/account/delete");
+    CHECK(body.empty());
+
+    // Like asking twice in a row
+    status = 500;
+    CHECK(RequestAccountDeletion(server) ==
+          "Couldn't send the email. If you already asked, use the link in "
+          "that email");
+}
+
 int main() {
     TestValidEmail();
     TestFirstName();
@@ -123,5 +148,6 @@ int main() {
     TestParseAccountInfo();
     TestFetchAccountInfo();
     TestSendPasswordChange();
+    TestRequestAccountDeletion();
     return CheckResult("AccountTests");
 }

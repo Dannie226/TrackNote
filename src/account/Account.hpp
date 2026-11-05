@@ -47,3 +47,11 @@ std::string FetchAccountInfo(const ServerClient& server, AccountInfo& out);
 std::string SendPasswordChange(const ServerClient& server,
                                const std::string& current,
                                const std::string& next);
+
+/*
+ * Asks the server to delete the account. It emails a link, and the
+ * account, its cloud notes and its plugins are only deleted once that's
+ * clicked.
+ * Returns why it failed, or empty if the email was sent
+ */
+std::string RequestAccountDeletion(const ServerClient& server);

@@ -136,13 +136,25 @@ static void DrawPassword(App& app, float width) {
     EndCard();
 }
 
-// Deleting asks again in a popup, where the email has to be typed
+// Deleting asks again in a popup, where the email has to be typed. Then
+// the server emails a link, so a stolen session can't delete it alone
 static void DrawDeleteAccount(App& app, float width) {
     AccountUi& ui = app.accountUi;
     BeginCard(app, "##delete", "Delete account",
-              "Removes your account and your cloud notes, and signs you "
-              "out. Notes on this computer stay.",
+              "Removes your account, cloud notes and plugins once you "
+              "click the link we email you. Notes on this computer stay.",
               width);
+    if (ui.deleteSending.valid() &&
+        ui.deleteSending.wait_for(std::chrono::seconds(0)) ==
+            std::future_status::ready) {
+        ui.deleteStatus = ui.deleteSending.get();
+        ui.deleteError = !ui.deleteStatus.empty();
+        if (!ui.deleteError) {
+            ui.deleteStatus = "Check your email. The link works for 5 "
+                              "minutes";
+        }
+    }
+    ImGui::BeginDisabled(ui.deleteSending.valid());
     ImGui::PushStyleColor(ImGuiCol_Button, Palette::Error);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Palette::Rgb(0xB91C1C));
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, Palette::Rgb(0x991B1B));
@@ -153,19 +165,28 @@ static void DrawDeleteAccount(App& app, float width) {
         ImGui::OpenPopup("Delete account?");
     }
     ImGui::PopStyleColor(4);
+    ImGui::EndDisabled();
 
     if (ImGui::BeginPopupModal("Delete account?", nullptr,
                                ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::TextUnformatted("This can't be undone. Type your email to "
-                               "confirm.");
+        ImGui::TextUnformatted("This can't be undone once you click the "
+                               "link. Type your email to confirm.");
         ImGui::SetNextItemWidth(kFieldWidth);
         ImGui::InputTextWithHint("##delete-email", ui.email.c_str(),
                                  ui.deleteConfirm, sizeof(ui.deleteConfirm));
         bool matches = !ui.email.empty() && ui.deleteConfirm == ui.email;
         ImGui::BeginDisabled(!matches);
         if (ImGui::Button("Delete")) {
-            // TODO: send to the delete account endpoint, then sign out
-            ui.deleteStatus = kNeedsServer;
+            ui.deleteError = false;
+            if (!app.server.Ready()) {
+                ui.deleteStatus = kNeedsServer;
+            } else {
+                ui.deleteStatus = "Sending...";
+                ui.deleteSending =
+                    std::async(std::launch::async, [server = app.server] {
+                        return RequestAccountDeletion(server);
+                    });
+            }
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndDisabled();
@@ -178,7 +199,7 @@ static void DrawDeleteAccount(App& app, float width) {
         }
         ImGui::EndPopup();
     }
-    Status(ui.deleteStatus, false);
+    Status(ui.deleteStatus, ui.deleteError);
     EndCard();
 }
 

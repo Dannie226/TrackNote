@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <utility>
 
 const char* RoleName(Role role) {
     static const char* kNames[] = {"Can view", "Can edit", "Owner"};
@@ -78,4 +79,38 @@ std::string SendUnshare(const ServerClient& server,
                         const std::string& noteName, const std::string& email) {
     return Post(server, "/notes/unshare",
                 {{"note_name", noteName}, {"share_email", email}});
+}
+
+bool ParseSharedWith(const std::string& body, std::vector<Share>& out) {
+    std::vector<Share> shares;
+    try {
+        json reply = json::parse(body);
+        for (const json& person : reply.at("people")) {
+            std::string level = person.at("permission").get<std::string>();
+            if (level != "Editor" && level != "Viewer") {
+                continue;
+            }
+            shares.push_back({person.at("email").get<std::string>(),
+                              level == "Editor" ? Role::Editor
+                                                : Role::Viewer});
+        }
+    } catch (const json::exception&) {
+        return false;
+    }
+    out = std::move(shares);
+    return true;
+}
+
+std::string FetchSharedWith(const ServerClient& server,
+                            const std::string& noteName,
+                            std::vector<Share>& out) {
+    ServerResponse response;
+    std::string error = RequestError(
+        server.get("/notes/shared_with/" + EscapePathPart(noteName),
+                   response),
+        response);
+    if (error.empty() && !ParseSharedWith(response.body, out)) {
+        error = "The server's share list couldn't be read";
+    }
+    return error;
 }

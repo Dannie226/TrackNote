@@ -37,3 +37,17 @@ std::string SendRoleChange(const ServerClient& server,
                            const std::string& noteName, const Share& share);
 std::string SendUnshare(const ServerClient& server,
                         const std::string& noteName, const std::string& email);
+
+/*
+ * Reads the server's list of who a note is shared with, the owner left
+ * out. Returns false if the body isn't that list
+ */
+bool ParseSharedWith(const std::string& body, std::vector<Share>& out);
+
+/*
+ * Asks the server for it. Only the owner can. Returns why it failed, or
+ * empty if it worked
+ */
+std::string FetchSharedWith(const ServerClient& server,
+                            const std::string& noteName,
+                            std::vector<Share>& out);

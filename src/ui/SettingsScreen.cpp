@@ -4,12 +4,11 @@
 #include "account/Account.hpp"
 
 #include <algorithm>
-#include <cstdio>
+#include <chrono>
 #include <string>
 
-// Profile, password and account deletion. The app doesn't sign in to
-// the server yet, so changes are checked here and the calls to the
-// account endpoints are left as TODOs
+// Profile, password and account deletion. Changes are checked here
+// first, and only sent once the app has signed in to the server
 
 static constexpr float kSidebarWidth = 210.0f;
 static constexpr float kHeaderHeight = 88.0f;
@@ -64,30 +63,22 @@ static void Status(const std::string& text, bool error) {
                        text.c_str());
 }
 
+// The server has no display names and can't change an email, so the
+// profile only shows it
 static void DrawProfile(App& app, float width) {
     AccountUi& ui = app.accountUi;
     BeginCard(app, "##profile", "Profile",
-              "Your name is shown on notes you share. You sign in with "
-              "your email.",
-              width);
-    Field("Display name", "##name", ui.name, sizeof(ui.name));
-    Field("Email", "##email", ui.email, sizeof(ui.email), 0,
-          "you@example.com");
-    ImGui::Dummy(ImVec2(0, 4));
-    if (ImGui::Button("Save profile")) {
-        ui.profileError = true;
-        if (std::string(ui.name).find_first_not_of(' ') ==
-            std::string::npos) {
-            ui.profileStatus = "Enter a display name";
-        } else if (!IsValidEmail(ui.email)) {
-            ui.profileStatus = "Enter a valid email";
-        } else {
-            // TODO: send to the change email and display name endpoint
-            ui.profileError = false;
-            ui.profileStatus = kNeedsServer;
-        }
+              "Your email is your name on notes you share.", width);
+    ImGui::TextUnformatted("Email");
+    if (!ui.loadError.empty()) {
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
+                           "%s", ui.loadError.c_str());
+    } else if (ui.email.empty()) {
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
+                           "Shown once you sign in");
+    } else {
+        ImGui::TextUnformatted(ui.email.c_str());
     }
-    Status(ui.profileStatus, ui.profileError);
     EndCard();
 }
 
@@ -95,6 +86,13 @@ static void DrawPassword(App& app, float width) {
     AccountUi& ui = app.accountUi;
     std::string tip = "At least " + std::to_string(kMinPasswordLength) +
                       " characters";
+    if (!ui.hasPassword) {
+        BeginCard(app, "##password", "Password",
+                  "You sign in with Google, so there's no password to change.",
+                  width);
+        EndCard();
+        return;
+    }
     BeginCard(app, "##password", "Password", tip.c_str(), width);
     Field("Current password", "##current", ui.currentPassword,
           sizeof(ui.currentPassword), ImGuiInputTextFlags_Password);
@@ -103,27 +101,60 @@ static void DrawPassword(App& app, float width) {
     Field("Confirm new password", "##confirm", ui.confirmPassword,
           sizeof(ui.confirmPassword), ImGuiInputTextFlags_Password);
     ImGui::Dummy(ImVec2(0, 4));
+    if (ui.passwordSending.valid() &&
+        ui.passwordSending.wait_for(std::chrono::seconds(0)) ==
+            std::future_status::ready) {
+        ui.passwordStatus = ui.passwordSending.get();
+        ui.passwordError = !ui.passwordStatus.empty();
+        if (!ui.passwordError) {
+            ui.passwordStatus = "Password changed";
+            ui.currentPassword[0] = ui.newPassword[0] =
+                ui.confirmPassword[0] = '\0';
+        }
+    }
+    bool busy = ui.passwordSending.valid();
+    ImGui::BeginDisabled(busy);
     if (ImGui::Button("Change password")) {
         ui.passwordStatus = PasswordError(ui.currentPassword, ui.newPassword,
                                           ui.confirmPassword);
         ui.passwordError = !ui.passwordStatus.empty();
-        if (!ui.passwordError) {
-            // TODO: send to the change password endpoint. A wrong
-            // current password comes back from the server
+        if (!ui.passwordError && !app.server.Ready()) {
             ui.passwordStatus = kNeedsServer;
+        } else if (!ui.passwordError) {
+            ui.passwordStatus = "Saving...";
+            ui.passwordSending =
+                std::async(std::launch::async,
+                           [server = app.server,
+                            current = std::string(ui.currentPassword),
+                            next = std::string(ui.newPassword)] {
+                               return SendPasswordChange(server, current, next);
+                           });
         }
     }
+    ImGui::EndDisabled();
     Status(ui.passwordStatus, ui.passwordError);
     EndCard();
 }
 
-// Deleting asks again in a popup, where the email has to be typed
+// Deleting asks again in a popup, where the email has to be typed. Then
+// the server emails a link, so a stolen session can't delete it alone
 static void DrawDeleteAccount(App& app, float width) {
     AccountUi& ui = app.accountUi;
     BeginCard(app, "##delete", "Delete account",
-              "Removes your account and your cloud notes, and signs you "
-              "out. Notes on this computer stay.",
+              "Removes your account, cloud notes and plugins once you "
+              "click the link we email you. Notes on this computer stay.",
               width);
+    if (ui.deleteSending.valid() &&
+        ui.deleteSending.wait_for(std::chrono::seconds(0)) ==
+            std::future_status::ready) {
+        ui.deleteStatus = ui.deleteSending.get();
+        ui.deleteError = !ui.deleteStatus.empty();
+        if (!ui.deleteError) {
+            ui.deleteStatus = "Check your email. The link works for 5 "
+                              "minutes";
+        }
+    }
+    ImGui::BeginDisabled(ui.deleteSending.valid());
     ImGui::PushStyleColor(ImGuiCol_Button, Palette::Error);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Palette::Rgb(0xB91C1C));
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, Palette::Rgb(0x991B1B));
@@ -134,25 +165,33 @@ static void DrawDeleteAccount(App& app, float width) {
         ImGui::OpenPopup("Delete account?");
     }
     ImGui::PopStyleColor(4);
+    ImGui::EndDisabled();
 
     if (ImGui::BeginPopupModal("Delete account?", nullptr,
                                ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::TextUnformatted("This can't be undone. Type your email to "
-                               "confirm.");
+        ImGui::TextUnformatted("This can't be undone once you click the "
+                               "link. Type your email to confirm.");
         ImGui::SetNextItemWidth(kFieldWidth);
-        ImGui::InputTextWithHint("##delete-email", ui.email, ui.deleteConfirm,
-                                 sizeof(ui.deleteConfirm));
-        bool matches = IsValidEmail(ui.email) &&
-                       std::string(ui.deleteConfirm) == ui.email;
+        ImGui::InputTextWithHint("##delete-email", ui.email.c_str(),
+                                 ui.deleteConfirm, sizeof(ui.deleteConfirm));
+        bool matches = !ui.email.empty() && ui.deleteConfirm == ui.email;
         ImGui::BeginDisabled(!matches);
         if (ImGui::Button("Delete")) {
-            // TODO: send to the delete account endpoint, then sign out
-            ui.deleteStatus = kNeedsServer;
+            ui.deleteError = false;
+            if (!app.server.Ready()) {
+                ui.deleteStatus = kNeedsServer;
+            } else {
+                ui.deleteStatus = "Sending...";
+                ui.deleteSending =
+                    std::async(std::launch::async, [server = app.server] {
+                        return RequestAccountDeletion(server);
+                    });
+            }
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndDisabled();
-        if (!IsValidEmail(ui.email)) {
-            ImGui::SetItemTooltip("Save a valid email in your profile first");
+        if (ui.email.empty()) {
+            ImGui::SetItemTooltip("Sign in first");
         }
         ImGui::SameLine();
         if (ImGui::Button("Cancel")) {
@@ -160,19 +199,37 @@ static void DrawDeleteAccount(App& app, float width) {
         }
         ImGui::EndPopup();
     }
-    Status(ui.deleteStatus, false);
+    Status(ui.deleteStatus, ui.deleteError);
     EndCard();
 }
 
-void DrawSettingsScreen(App& app) {
+// Every screen greets by the account, so this runs from App::Frame
+void UpdateAccount(App& app) {
     AccountUi& ui = app.accountUi;
-    if (!ui.loaded) {
-        // TODO: fill the email too once the server can return the
-        // account's info. Nothing on the client has it yet
-        std::snprintf(ui.name, sizeof(ui.name), "%s",
-                      app.library.GetCurrentUser().name.c_str());
-        ui.loaded = true;
+    if (ui.fetch.valid() && ui.fetch.wait_for(std::chrono::seconds(0)) ==
+                                std::future_status::ready) {
+        AccountFetch result = ui.fetch.get();
+        ui.loadError = result.error;
+        if (result.error.empty() && app.server.Ready()) {
+            ui.email = result.email;
+            ui.hasPassword = result.hasPassword;
+        }
     }
+    if (!ui.refresh || !app.server.Ready() || ui.fetch.valid()) {
+        return;
+    }
+    ui.refresh = false;
+    ui.fetch = std::async(std::launch::async, [server = app.server] {
+        AccountInfo info;
+        AccountFetch result;
+        result.error = FetchAccountInfo(server, info);
+        result.email = info.email;
+        result.hasPassword = info.hasPassword;
+        return result;
+    });
+}
+
+void DrawSettingsScreen(App& app) {
     DrawSidebar(app, kSidebarWidth);
 
     ImVec2 window = ImGui::GetWindowPos();

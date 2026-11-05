@@ -7,6 +7,7 @@
 #include <chrono>
 #include <functional>
 #include <string>
+#include <utility>
 
 static constexpr float kDialogWidth = 440.0f;
 
@@ -57,6 +58,33 @@ static void FinishSending(ShareUi& ui) {
     }
 }
 
+static void Load(App& app, const std::string& noteId) {
+    ShareUi& ui = app.editorUi.sharing;
+    if (!app.server.Ready() || ui.loading.valid()) {
+        return;
+    }
+    ui.loadingNote = noteId;
+    ui.loading = std::async(std::launch::async, [server = app.server, noteId] {
+        SharesFetch result;
+        result.error = FetchSharedWith(server, noteId, result.shares);
+        return result;
+    });
+}
+
+// If it fails, the list from this run stays
+static void FinishLoading(ShareUi& ui) {
+    if (!ui.loading.valid() || ui.loading.wait_for(std::chrono::seconds(0)) !=
+                                   std::future_status::ready) {
+        return;
+    }
+    SharesFetch result = ui.loading.get();
+    if (result.error.empty()) {
+        ui.shares[ui.loadingNote] = std::move(result.shares);
+    } else {
+        ui.error = result.error;
+    }
+}
+
 static void PersonRow(App& app, const std::string& id, const std::string& name,
                       const char* detail) {
     ImVec2 pos = ImGui::GetCursorScreenPos();
@@ -77,8 +105,10 @@ static void PersonRow(App& app, const std::string& id, const std::string& name,
 static void DrawDialog(App& app, const NoteSummary& note) {
     ShareUi& ui = app.editorUi.sharing;
     std::vector<Share>& shares = ui.shares[note.id];
-    // One change at a time, so a refused one is easy to undo
-    bool busy = ui.sending.valid();
+    // One change at a time, so a refused one is easy to undo, and none
+    // while the list loads, since it would replace them
+    bool loading = ui.loading.valid();
+    bool busy = ui.sending.valid() || loading;
     std::vector<Share> before = shares;
 
     ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
@@ -107,8 +137,7 @@ static void DrawDialog(App& app, const NoteSummary& note) {
     bool share = ImGui::Button("Share");
     ImGui::EndDisabled();
     if ((share || enter) && !busy) {
-        // TODO: the owner's email is empty until the account's info comes
-        // from the server, so sharing with yourself isn't caught yet
+        // The owner's email is empty until the server sends the account
         ui.error = AddShare(shares, ui.email, ui.role, app.accountUi.email);
         if (ui.error.empty()) {
             ui.email[0] = '\0';
@@ -175,8 +204,9 @@ static void DrawDialog(App& app, const NoteSummary& note) {
     const char* status = !app.server.Ready()
                              ? "Not sent yet. Sharing needs sign-in, which "
                                "isn't connected."
-                         : busy ? "Saving..."
-                                : "";
+                         : loading ? "Loading..."
+                         : busy    ? "Saving..."
+                                   : "";
     ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextFaint),
                        "%s", status);
     float doneWidth =
@@ -191,12 +221,14 @@ void DrawShareButton(App& app, const NoteSummary& note) {
     ShareUi& ui = app.editorUi.sharing;
     // Even with the dialog closed, so a refused change is still undone
     FinishSending(ui);
+    FinishLoading(ui);
     bool owner = !app.library.IsShared(note);
     ImGui::BeginDisabled(!owner);
     std::string label = std::string(Icon::UserPlus) + "  Share";
     if (ImGui::Button(label.c_str())) {
         ui.email[0] = '\0';
         ui.error.clear();
+        Load(app, note.id);
         ImGui::OpenPopup("###share");
     }
     ImGui::EndDisabled();

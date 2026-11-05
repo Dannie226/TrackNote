@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cctype>
 #include <functional>
 #include <string>
 
@@ -35,4 +36,23 @@ inline std::string RequestError(bool reached, const ServerResponse& response) {
                std::to_string(response.status) + ")";
     }
     return "";
+}
+
+/*
+ * A name escaped to go in one part of a path. A note in a folder has a /
+ * in its name, which can't go in the path as is
+ */
+inline std::string EscapePathPart(const std::string& part) {
+    static const char* kHex = "0123456789ABCDEF";
+    std::string out;
+    for (unsigned char c : part) {
+        if (std::isalnum(c) || c == '-' || c == '.' || c == '_' || c == '~') {
+            out += static_cast<char>(c);
+        } else {
+            out += '%';
+            out += kHex[c >> 4];
+            out += kHex[c & 15];
+        }
+    }
+    return out;
 }

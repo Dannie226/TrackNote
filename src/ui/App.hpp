@@ -153,21 +153,31 @@ struct MarketplaceUi {
     std::string error;
 };
 
+// What the server said about the account
+struct AccountFetch {
+    std::string email;
+    bool hasPassword = true;
+    std::string error;
+};
+
 // Account settings. Changes are checked here, then sent once the app
 // signs in to the server
 struct AccountUi {
-    bool loaded = false; // the fields were filled from the account
-    char name[64] = "";
-    char email[128] = "";
-    std::string profileStatus;
-    bool profileError = false;
+    std::string email; // empty until the server sends the account
+    bool hasPassword = true;
+    bool refresh = true; // ask the server for the account again
+    std::future<AccountFetch> fetch;
+    std::string loadError;
     char currentPassword[64] = "";
     char newPassword[64] = "";
     char confirmPassword[64] = "";
     std::string passwordStatus;
     bool passwordError = false;
+    std::future<std::string> passwordSending; // why it failed, if it did
     char deleteConfirm[128] = ""; // the email, typed again
     std::string deleteStatus;
+    bool deleteError = false;
+    std::future<std::string> deleteSending; // why it failed, if it did
 };
 
 /*
@@ -203,6 +213,11 @@ struct App {
     TrackingAppLauncher trackingApp;
 
     int64_t now = 0; // unix seconds, refreshed every frame
+
+    /*
+     * The account's email once the server sent it, else the notes' user
+     */
+    std::string UserName() const;
 
     /*
      * The first open in a session reads the note from its source. After
@@ -268,3 +283,9 @@ void DrawEditorScreen(App& app);
 void DrawMarketplaceScreen(App& app);
 void DrawSidebar(App& app, float width);
 void DrawSettingsScreen(App& app);
+
+/*
+ * Asks the server for the account once signed in, and fills accountUi
+ * when it answers. Called every frame
+ */
+void UpdateAccount(App& app);

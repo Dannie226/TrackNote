@@ -10,12 +10,22 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <utility>
+
+// The TrackNote server, which the paths in ServerClient go after. The same
+// address auth/Auth.cpp logs in to
+static const std::string kServerUrl = "https://tracknoteapp.com";
 
 App::App(const std::string& notesFolder)
     : fonts(LoadTheme()), now(std::time(nullptr)) {
     if (notesFolder.empty() || !UseNotesFolder(notesFolder)) {
         UseSampleNotes();
     }
+}
+
+std::string App::UserName() const {
+    return accountUi.email.empty() ? library.GetCurrentUser().name
+                                   : accountUi.email;
 }
 
 bool App::UseNotesFolder(const std::string& path) {
@@ -64,6 +74,26 @@ bool App::Register() {
     return true;
 }
 
+// Each request sends the session, so they stop working once it's cleared,
+// and a refused token signs the user out
+static ServerClient SignedIn(Session& session) {
+    ServerClient server;
+    server.get = [&session](const std::string& path, ServerResponse& out) {
+        HttpResponse response;
+        bool reached = HttpsGet(kServerUrl + path, response, &session);
+        out = {response.status, std::move(response.body)};
+        return reached;
+    };
+    server.post = [&session](const std::string& path, const std::string& body,
+                             ServerResponse& out) {
+        HttpResponse response;
+        bool reached = HttpsPost(kServerUrl + path, body, response, &session);
+        out = {response.status, std::move(response.body)};
+        return reached;
+    };
+    return server;
+}
+
 // no login management yet so any two non-empty inputs gets "logged in"
 bool App::LogIn() {
     if (loginUi.username[0] == '\0' || loginUi.password[0] == '\0') {
@@ -76,12 +106,19 @@ bool App::LogIn() {
                       sizeof(loginUi.password), session, loginUi.error)) {
         return false;
     }
+    server = SignedIn(session);
+    accountUi.refresh = true;
+    libraryUi.refreshShared = true;
     screen = Screen::Library;
     return true;
 }
 
 void App::LogOut() {
     EndSession(session);
+    server = {};
+    accountUi.email.clear();
+    accountUi.hasPassword = true;
+    library.SetSharedNotes({});
     loginUi.error.clear();
     loginUi.notice.clear();
     loginUi.registering = false;
@@ -175,6 +212,7 @@ static void DrawEditorBands() {
 
 void App::Frame() {
     now = std::time(nullptr);
+    UpdateAccount(*this);
 
     // A request on any thread may have had its token refused
     if (session.TakeExpired() && screen != Screen::Login) {

@@ -303,7 +303,7 @@ func (m *KeyManager) DeleteKey(ctx context.Context, name string) error {
 	}
 
 	if rows != 1 {
-		return fmt.Errorf("No keys with name \"%s\" exist")
+		return fmt.Errorf("No keys with name \"%s\" exist", name)
 	}
 
 	return nil

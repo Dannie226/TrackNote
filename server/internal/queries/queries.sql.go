@@ -645,7 +645,7 @@ func (q *Queries) GetUserIDByEmail(ctx context.Context, emailHash []byte) (int64
 
 const GetUserInfo = `-- name: GetUserInfo :one
 select email, email_hash, exists (select 1 from user_basic_auth where user_id=$1) as has_password
-from users where user_id=$1
+from users where id=$1
 `
 
 type GetUserInfoRow struct {

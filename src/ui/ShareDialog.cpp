@@ -4,20 +4,56 @@
 #include "./Icons.hpp"
 #include "./Widgets.hpp"
 
+#include <chrono>
+#include <functional>
 #include <string>
 
 static constexpr float kDialogWidth = 440.0f;
 
-// Can view or Can edit. The owner can't be picked
-static void RoleCombo(const char* id, Role& role, float width) {
+// Can view or Can edit. The owner can't be picked. True if it changed
+static bool RoleCombo(const char* id, Role& role, float width) {
+    bool changed = false;
     ImGui::SetNextItemWidth(width);
     if (ImGui::BeginCombo(id, RoleName(role))) {
         for (Role option : {Role::Viewer, Role::Editor}) {
             if (ImGui::Selectable(RoleName(option), role == option)) {
+                changed = role != option;
                 role = option;
             }
         }
         ImGui::EndCombo();
+    }
+    return changed;
+}
+
+// The change is shown right away and sent. Without sign-in it stays on
+// this device only
+static void Send(App& app, const std::string& noteId,
+                 std::vector<Share> before,
+                 std::function<std::string(const ServerClient&)> request) {
+    ShareUi& ui = app.editorUi.sharing;
+    if (!app.server.Ready()) {
+        return;
+    }
+    ui.before = std::move(before);
+    ui.sendingNote = noteId;
+    ui.sending = std::async(
+        std::launch::async,
+        [server = app.server, request = std::move(request)] {
+            return request(server);
+        });
+}
+
+// A change the server refused is undone
+static void FinishSending(ShareUi& ui) {
+    if (!ui.sending.valid() || ui.sending.wait_for(std::chrono::seconds(0)) !=
+                                   std::future_status::ready) {
+        return;
+    }
+    std::string error = ui.sending.get();
+    if (!error.empty()) {
+        ui.shares[ui.sendingNote] = ui.before;
+        ui.error = error;
     }
 }
 
@@ -41,6 +77,9 @@ static void PersonRow(App& app, const std::string& id, const std::string& name,
 static void DrawDialog(App& app, const NoteSummary& note) {
     ShareUi& ui = app.editorUi.sharing;
     std::vector<Share>& shares = ui.shares[note.id];
+    // One change at a time, so a refused one is easy to undo
+    bool busy = ui.sending.valid();
+    std::vector<Share> before = shares;
 
     ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
                        "People you add can open this note from Shared "
@@ -64,13 +103,28 @@ static void DrawDialog(App& app, const NoteSummary& note) {
     ImGui::SameLine();
     RoleCombo("##share-role", ui.role, roleWidth);
     ImGui::SameLine();
-    if (ImGui::Button("Share") || enter) {
-        // TODO: send to the share endpoint. The owner's email is empty
-        // until the account's info comes from the server, so sharing
-        // with yourself isn't caught yet
+    ImGui::BeginDisabled(busy);
+    bool share = ImGui::Button("Share");
+    ImGui::EndDisabled();
+    if ((share || enter) && !busy) {
+        // TODO: the owner's email is empty until the account's info comes
+        // from the server, so sharing with yourself isn't caught yet
         ui.error = AddShare(shares, ui.email, ui.role, app.accountUi.email);
         if (ui.error.empty()) {
             ui.email[0] = '\0';
+            // AddShare changes the level of someone who already has one
+            bool added = shares.size() > before.size();
+            Share changed = shares.back();
+            for (size_t i = 0; !added && i < before.size(); i++) {
+                if (shares[i].role != before[i].role) {
+                    changed = shares[i];
+                }
+            }
+            Send(app, note.id, before,
+                 [id = note.id, changed, added](const ServerClient& server) {
+                     return added ? SendShare(server, id, changed)
+                                  : SendRoleChange(server, id, changed);
+                 });
         }
         ui.focusEmail = true;
     }
@@ -85,6 +139,7 @@ static void DrawDialog(App& app, const NoteSummary& note) {
     PersonRow(app, note.owner.id, note.owner.name, "(you)  Owner");
 
     int removed = -1;
+    ImGui::BeginDisabled(busy);
     for (int i = 0; i < static_cast<int>(shares.size()); i++) {
         ImGui::PushID(i);
         float rowStart = ImGui::GetCursorPosX();
@@ -92,9 +147,13 @@ static void DrawDialog(App& app, const NoteSummary& note) {
         float closeWidth = ImGui::GetFrameHeight();
         ImGui::SameLine(rowStart + kDialogWidth - roleWidth - closeWidth -
                         spacing);
-        RoleCombo("##role", shares[i].role, roleWidth);
+        if (RoleCombo("##role", shares[i].role, roleWidth)) {
+            Send(app, note.id, before,
+                 [id = note.id, share = shares[i]](const ServerClient& server) {
+                     return SendRoleChange(server, id, share);
+                 });
+        }
         ImGui::SameLine();
-        // TODO: send to the remove access endpoint
         if (ui::IconButton("##remove", ImGui::GetFont(), Icon::Close,
                            ImVec2(closeWidth, closeWidth), false,
                            "Remove access")) {
@@ -102,14 +161,24 @@ static void DrawDialog(App& app, const NoteSummary& note) {
         }
         ImGui::PopID();
     }
+    ImGui::EndDisabled();
     if (removed >= 0) {
+        Send(app, note.id, before,
+             [id = note.id, email = shares[removed].email](
+                 const ServerClient& server) {
+                 return SendUnshare(server, id, email);
+             });
         shares.erase(shares.begin() + removed);
     }
 
     ImGui::Dummy(ImVec2(0, 8));
+    const char* status = !app.server.Ready()
+                             ? "Not sent yet. Sharing needs sign-in, which "
+                               "isn't connected."
+                         : busy ? "Saving..."
+                                : "";
     ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextFaint),
-                       "Not sent yet. Sharing needs sign-in, which isn't "
-                       "connected.");
+                       "%s", status);
     float doneWidth =
         ImGui::CalcTextSize("Done").x + ImGui::GetStyle().FramePadding.x * 2;
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + kDialogWidth - doneWidth);
@@ -120,6 +189,8 @@ static void DrawDialog(App& app, const NoteSummary& note) {
 
 void DrawShareButton(App& app, const NoteSummary& note) {
     ShareUi& ui = app.editorUi.sharing;
+    // Even with the dialog closed, so a refused change is still undone
+    FinishSending(ui);
     bool owner = !app.library.IsShared(note);
     ImGui::BeginDisabled(!owner);
     std::string label = std::string(Icon::UserPlus) + "  Share";

@@ -2,6 +2,8 @@
 
 #include "./Account.hpp"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 #include <cctype>
 
@@ -45,4 +47,35 @@ std::string AddShare(std::vector<Share>& shares, const std::string& email,
     }
     shares.push_back({address, role});
     return "";
+}
+
+using json = nlohmann::json;
+
+static std::string Post(const ServerClient& server, const char* path,
+                        const json& body) {
+    ServerResponse response;
+    return RequestError(server.post(path, body.dump(), response), response);
+}
+
+static json ShareBody(const std::string& noteName, const Share& share) {
+    return {{"note_name", noteName},
+            {"share_email", share.email},
+            {"permission_level",
+             share.role == Role::Editor ? "Editor" : "Viewer"}};
+}
+
+std::string SendShare(const ServerClient& server, const std::string& noteName,
+                      const Share& share) {
+    return Post(server, "/notes/share", ShareBody(noteName, share));
+}
+
+std::string SendRoleChange(const ServerClient& server,
+                           const std::string& noteName, const Share& share) {
+    return Post(server, "/notes/update_share", ShareBody(noteName, share));
+}
+
+std::string SendUnshare(const ServerClient& server,
+                        const std::string& noteName, const std::string& email) {
+    return Post(server, "/notes/unshare",
+                {{"note_name", noteName}, {"share_email", email}});
 }

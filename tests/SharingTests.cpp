@@ -52,11 +52,72 @@ static void TestRoleNames() {
     CHECK(std::string(RoleName(Role::Owner)) == "Owner");
 }
 
+// Keeps what was sent and answers with status, or isn't reached at all
+struct FakeServer {
+    std::string path;
+    std::string body;
+    long status = 200;
+    bool reached = true;
+
+    ServerClient Client() {
+        ServerClient server;
+        server.post = [this](const std::string& p, const std::string& b,
+                             ServerResponse& out) {
+            path = p;
+            body = b;
+            out.status = status;
+            return reached;
+        };
+        return server;
+    }
+};
+
+static void TestSendShare() {
+    FakeServer fake;
+    ServerClient server = fake.Client();
+
+    CHECK(SendShare(server, "Physics.trkn",
+                    {"alex@purdue.edu", Role::Editor})
+              .empty());
+    CHECK(fake.path == "/notes/share");
+    CHECK(fake.body == R"({"note_name":"Physics.trkn",)"
+                       R"("permission_level":"Editor",)"
+                       R"("share_email":"alex@purdue.edu"})");
+
+    CHECK(SendRoleChange(server, "Physics.trkn",
+                         {"alex@purdue.edu", Role::Viewer})
+              .empty());
+    CHECK(fake.path == "/notes/update_share");
+    CHECK(fake.body.find(R"("permission_level":"Viewer")") !=
+          std::string::npos);
+
+    CHECK(SendUnshare(server, "Physics.trkn", "alex@purdue.edu").empty());
+    CHECK(fake.path == "/notes/unshare");
+    CHECK(fake.body == R"({"note_name":"Physics.trkn",)"
+                       R"("share_email":"alex@purdue.edu"})");
+}
+
+static void TestSendRefused() {
+    FakeServer fake;
+    ServerClient server = fake.Client();
+    Share share = {"nobody@purdue.edu", Role::Viewer};
+
+    // An email with no account is refused like anything else
+    fake.status = 500;
+    CHECK(SendShare(server, "Physics.trkn", share) ==
+          "The server couldn't do that (500)");
+    fake.reached = false;
+    CHECK(SendShare(server, "Physics.trkn", share) ==
+          "Couldn't reach the server");
+}
+
 int main() {
     TestAddShare();
     TestRefused();
     TestChangeRole();
     TestNoOwnerEmail();
     TestRoleNames();
+    TestSendShare();
+    TestSendRefused();
     return CheckResult("SharingTests");
 }

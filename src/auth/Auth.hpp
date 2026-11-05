@@ -17,33 +17,32 @@ enum class OAuthProvider : uint8_t { Google, Microsoft, Apple, Count };
  */
 
 /*
- * Unused. Checks the fields client side, then sends them to the server.
- * Returns false, with message set, if they're bad or the server refuses.
- * On true, message says a confirmation email was sent
+ * Checks the fields client side, then sends them to the server. The
+ * username has to be an email, and is sent as both the username and the
+ * email. Returns false, with message set, if they're bad or the server
+ * refuses. On true, message says to check the email for a confirmation
  */
 bool RegisterAccount(const char* username, char* password, size_t passwordSize,
                      std::string& message);
 
 /*
- * Sends the credentials and stores the session token on success.
+ * Sends the credentials and stores the session id the server sets as a
+ * cookie on success.
  * Returns false, with message set, if the login didn't go through
  */
 bool Authenticate(const char* username, char* password, size_t passwordSize,
                   Session& session, std::string& message);
 
 /*
- * Reads the session token out of a successful login response. The body is
- * JSON with a string field "token", e.g. {"token":"3f9a..."}. The token has
- * to be an opaque id: 16 to 512 characters of A-Z a-z 0-9 and -._~+/=.
- * Anything else is refused, because the token goes straight into a header.
- * Returns false, leaving token empty, if there isn't a usable one
+ * Whether a session id from the server is safe to send back: 16 to 512
+ * characters of A-Z a-z 0-9 and -._~+/=. Anything else is refused, because
+ * the id goes straight into a header
  */
-bool ParseLoginResponse(const std::string& body, std::string& token);
+bool IsValidSessionId(const std::string& id);
 
 /*
- * Signs out. The token is wiped here right away, and the server is told to
- * revoke it in the background so a slow or missing connection can't hold up
- * the UI. If that request fails the token is already gone locally
+ * Signs out by wiping the session id. The server has no logout route yet,
+ * so it keeps the id until it expires
  */
 void EndSession(Session& session);
 

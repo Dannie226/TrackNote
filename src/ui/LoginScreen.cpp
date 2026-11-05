@@ -245,7 +245,7 @@ void DrawLoginScreen(App& app) {
     ImGui::SetCursorScreenPos(ImVec2(left, card.y + kCardPad + header));
     ImGui::BeginGroup();
     bool registering = login.registering;
-    Field("##login-username", registering ? "Email" : "Username", login.username,
+    Field("##login-username", "Email", login.username,
           sizeof(login.username), inner, ImGuiInputTextFlags_None);
     // Enter in the password field submits, like the button
     bool entered = Field("##login-password",

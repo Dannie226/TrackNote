@@ -23,13 +23,6 @@ void Session::Clear() {
     Wipe(token_);
 }
 
-std::string Session::Release() {
-    std::lock_guard<std::mutex> lock(mutex_);
-    std::string out = std::move(token_);
-    token_.clear();
-    return out;
-}
-
 void Session::Expire() {
     std::lock_guard<std::mutex> lock(mutex_);
     if (token_.empty()) return; // already signed out, nothing was rejected
@@ -47,7 +40,9 @@ bool Session::TakeExpired() {
 bool Session::AuthHeader(std::string& out) const {
     std::lock_guard<std::mutex> lock(mutex_);
     if (token_.empty()) return false;
-    out = "Authorization: Bearer ";
+    out = "Cookie: ";
+    out += kSessionCookieName;
+    out += '=';
     out += token_;
     return true;
 }

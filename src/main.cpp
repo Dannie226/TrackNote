@@ -39,10 +39,7 @@ static LRESULT CALLBACK TouchpadSubclass(HWND hwnd, UINT msg, WPARAM wParam,
                                          DWORD_PTR ref) {
 
     if (msg == WM_INPUT) {
-        static int count = 0;
-        if (++count % 50 == 1) {
-            fprintf(stderr, "WM_INPUT #%d\n", count);
-        }
+
         ((WindowsTouchpadReader*)ref)->HandleRawInput((HRAWINPUT)lParam);
     }
 

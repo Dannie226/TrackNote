@@ -222,11 +222,13 @@ static void DrawRecognitionTest(Canvas& canvas, const std::string& noteId) {
     ImGui::TextUnformatted("Lasso one letter, type what it is, then press the button");
     ImGui::SetNextItemWidth(60);
     ImGui::InputText("Expected letter", expected, sizeof(expected));
+    if (ImGui::Button("Test recognize")) TestRecognize(canvas, expected, result);
     ImGui::TextWrapped("Model says: %s", result.c_str());
 
     ImGui::Separator();
     static char sampleLabel[32] = "";
     static std::string sampleMessage, pageText;
+    ImGui::TextUnformatted("Lasso a word, type what it is, then press the button");
     ImGui::SetNextItemWidth(160);
     ImGui::InputText("What you wrote", sampleLabel, sizeof(sampleLabel));
     if (ImGui::Button("Save stroke sample")) SaveStrokeSample(canvas, sampleLabel, sampleMessage);
@@ -1048,13 +1050,7 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
                   ui.trackpadRotation},
                  !ImGui::IsItemHovered());
 
-    static int n = 0;
-    if (++n % 30 == 0) {
-        const ViewDelta& d = input.viewDelta();
-        printf("abs=%d pad=%d dx=%.2f scale=%.3f rot=%.3f\n",
-                (int)ui.trackpad, (int)input.trackpad().found,
-                d.dx, d.scale, d.rotation);
-    }
+
 
     OnViewDelta(ui, canvas, input.viewDelta(), dSize);
     for (const BrushEvent& event : input.events()) {

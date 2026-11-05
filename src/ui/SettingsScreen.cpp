@@ -1,0 +1,204 @@
+#include "./App.hpp"
+#include "./Widgets.hpp"
+
+#include "account/Account.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <string>
+
+// Profile, password and account deletion. The app doesn't sign in to
+// the server yet, so changes are checked here and the calls to the
+// account endpoints are left as TODOs
+
+static constexpr float kSidebarWidth = 210.0f;
+static constexpr float kHeaderHeight = 88.0f;
+static constexpr float kPad = 32.0f;
+static constexpr float kCardWidth = 520.0f;
+static constexpr float kFieldWidth = 320.0f;
+
+static const char* kNeedsServer =
+    "Looks good. Saving needs sign-in, which isn't connected yet";
+
+static void BeginCard(App& app, const char* id, const char* title,
+                      const char* subtitle, float width) {
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, Palette::CardBg);
+    ImGui::PushStyleColor(ImGuiCol_Border, Palette::CardBorder);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 12);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24, 20));
+    ImGui::BeginChild(id, ImVec2(width, 0),
+                      ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY |
+                          ImGuiChildFlags_AlwaysUseWindowPadding);
+    ImGui::PushFont(app.fonts.cardTitle, app.fonts.cardTitle->LegacySize);
+    ImGui::TextUnformatted(title);
+    ImGui::PopFont();
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::TextMuted);
+    ImGui::TextWrapped("%s", subtitle);
+    ImGui::PopStyleColor();
+    ImGui::Dummy(ImVec2(0, 4));
+}
+
+static void EndCard() {
+    ImGui::EndChild();
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(2);
+    ImGui::Dummy(ImVec2(0, 16));
+}
+
+static void Field(const char* label, const char* id, char* buffer,
+                  size_t size, ImGuiInputTextFlags flags = 0,
+                  const char* hint = "") {
+    ImGui::TextUnformatted(label);
+    ImGui::SetNextItemWidth(kFieldWidth);
+    ImGui::InputTextWithHint(id, hint, buffer, size, flags);
+}
+
+static void Status(const std::string& text, bool error) {
+    if (text.empty()) {
+        return;
+    }
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    ImU32 color = error ? Palette::Error : Palette::TextMuted;
+    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(color), "%s",
+                       text.c_str());
+}
+
+static void DrawProfile(App& app, float width) {
+    AccountUi& ui = app.accountUi;
+    BeginCard(app, "##profile", "Profile",
+              "Your name is shown on notes you share. You sign in with "
+              "your email.",
+              width);
+    Field("Display name", "##name", ui.name, sizeof(ui.name));
+    Field("Email", "##email", ui.email, sizeof(ui.email), 0,
+          "you@example.com");
+    ImGui::Dummy(ImVec2(0, 4));
+    if (ImGui::Button("Save profile")) {
+        ui.profileError = true;
+        if (std::string(ui.name).find_first_not_of(' ') ==
+            std::string::npos) {
+            ui.profileStatus = "Enter a display name";
+        } else if (!IsValidEmail(ui.email)) {
+            ui.profileStatus = "Enter a valid email";
+        } else {
+            // TODO: send to the change email and display name endpoint
+            ui.profileError = false;
+            ui.profileStatus = kNeedsServer;
+        }
+    }
+    Status(ui.profileStatus, ui.profileError);
+    EndCard();
+}
+
+static void DrawPassword(App& app, float width) {
+    AccountUi& ui = app.accountUi;
+    std::string tip = "At least " + std::to_string(kMinPasswordLength) +
+                      " characters";
+    BeginCard(app, "##password", "Password", tip.c_str(), width);
+    Field("Current password", "##current", ui.currentPassword,
+          sizeof(ui.currentPassword), ImGuiInputTextFlags_Password);
+    Field("New password", "##new", ui.newPassword, sizeof(ui.newPassword),
+          ImGuiInputTextFlags_Password);
+    Field("Confirm new password", "##confirm", ui.confirmPassword,
+          sizeof(ui.confirmPassword), ImGuiInputTextFlags_Password);
+    ImGui::Dummy(ImVec2(0, 4));
+    if (ImGui::Button("Change password")) {
+        ui.passwordStatus = PasswordError(ui.currentPassword, ui.newPassword,
+                                          ui.confirmPassword);
+        ui.passwordError = !ui.passwordStatus.empty();
+        if (!ui.passwordError) {
+            // TODO: send to the change password endpoint. A wrong
+            // current password comes back from the server
+            ui.passwordStatus = kNeedsServer;
+        }
+    }
+    Status(ui.passwordStatus, ui.passwordError);
+    EndCard();
+}
+
+// Deleting asks again in a popup, where the email has to be typed
+static void DrawDeleteAccount(App& app, float width) {
+    AccountUi& ui = app.accountUi;
+    BeginCard(app, "##delete", "Delete account",
+              "Removes your account and your cloud notes, and signs you "
+              "out. Notes on this computer stay.",
+              width);
+    ImGui::PushStyleColor(ImGuiCol_Button, Palette::Error);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Palette::Rgb(0xB91C1C));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, Palette::Rgb(0x991B1B));
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::White);
+    if (ImGui::Button("Delete account...")) {
+        ui.deleteConfirm[0] = '\0';
+        ui.deleteStatus.clear();
+        ImGui::OpenPopup("Delete account?");
+    }
+    ImGui::PopStyleColor(4);
+
+    if (ImGui::BeginPopupModal("Delete account?", nullptr,
+                               ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextUnformatted("This can't be undone. Type your email to "
+                               "confirm.");
+        ImGui::SetNextItemWidth(kFieldWidth);
+        ImGui::InputTextWithHint("##delete-email", ui.email, ui.deleteConfirm,
+                                 sizeof(ui.deleteConfirm));
+        bool matches = IsValidEmail(ui.email) &&
+                       std::string(ui.deleteConfirm) == ui.email;
+        ImGui::BeginDisabled(!matches);
+        if (ImGui::Button("Delete")) {
+            // TODO: send to the delete account endpoint, then sign out
+            ui.deleteStatus = kNeedsServer;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndDisabled();
+        if (!IsValidEmail(ui.email)) {
+            ImGui::SetItemTooltip("Save a valid email in your profile first");
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel")) {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    Status(ui.deleteStatus, false);
+    EndCard();
+}
+
+void DrawSettingsScreen(App& app) {
+    AccountUi& ui = app.accountUi;
+    if (!ui.loaded) {
+        // TODO: fill the email too once the server can return the
+        // account's info. Nothing on the client has it yet
+        std::snprintf(ui.name, sizeof(ui.name), "%s",
+                      app.library.GetCurrentUser().name.c_str());
+        ui.loaded = true;
+    }
+    DrawSidebar(app, kSidebarWidth);
+
+    ImVec2 window = ImGui::GetWindowPos();
+    ImVec2 size = ImGui::GetWindowSize();
+    ImVec2 origin(window.x + kSidebarWidth, window.y);
+    float width = size.x - kSidebarWidth;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(origin,
+                        ImVec2(origin.x + width, origin.y + kHeaderHeight),
+                        Palette::HeaderBg);
+    ui::DrawText(draw, app.fonts.heading,
+                 ImVec2(origin.x + kPad, origin.y + 24), Palette::Text,
+                 "Account Settings");
+    ui::DrawText(draw, app.fonts.body, ImVec2(origin.x + kPad, origin.y + 52),
+                 Palette::TextMuted,
+                 "Manage your profile, password, and account.");
+
+    ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + kHeaderHeight));
+    ImGui::BeginChild("##settings-content",
+                      ImVec2(width, size.y - kHeaderHeight));
+    float cardWidth = std::min(kCardWidth, width - kPad * 2);
+    ImGui::SetCursorPos(ImVec2(kPad, 24));
+    ImGui::BeginGroup();
+    DrawProfile(app, cardWidth);
+    DrawPassword(app, cardWidth);
+    DrawDeleteAccount(app, cardWidth);
+    ImGui::EndGroup();
+    ImGui::EndChild();
+}

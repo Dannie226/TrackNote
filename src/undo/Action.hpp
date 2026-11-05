@@ -5,6 +5,7 @@
 #include "../tools/Shape.hpp"
 #include "../tools/Tool.hpp"
 
+#include <string>
 #include <variant>
 #include <vector>
 
@@ -48,6 +49,22 @@ struct ShapeData {
     ShapeParams params;
 };
 
+// A text box as it's saved. No text means there's no box
+struct TextBoxState {
+    Vector2 position;
+    double width = 0;
+    double size = 0;
+    bool fixedWidth = false;
+    std::string text;
+};
+
+// A text box before and after a change, so adding and removing one are
+// changes too
+struct TextBoxData {
+    TextBoxState before;
+    TextBoxState after;
+};
+
 /*
  * Forward declarations so I can use Action in
  * group data
@@ -58,7 +75,7 @@ struct Action;
 using ActionData =
     std::variant<std::monostate, StrokeData, BoxData, EllipseData, MoveData,
                  ResizeData, RecolorData, DeleteData, GroupData,
-                 ShapeData>;
+                 ShapeData, TextBoxData>;
 
 struct GroupData {
     std::vector<Action> actions;

@@ -31,8 +31,5 @@ bool RegisterAccount(const char* username, char* password, size_t passwordSize,
 bool Authenticate(const char* username, char* password, size_t passwordSize,
                   Session& session, std::string& message);
 
-/*
- * Starts signing in with a providers account. Not implemented,
- * does nothing rn
- */
-void AuthenticateWithProvider(OAuthProvider provider);
+// Signing in with a provider's account is ProviderLogin, in
+// auth/ProviderLogin.hpp

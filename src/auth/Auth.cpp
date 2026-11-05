@@ -186,8 +186,3 @@ bool Authenticate(const char* username, char* password, size_t passwordSize,
     message.clear();
     return true;
 }
-
-// TODO: OAuth login method
-void AuthenticateWithProvider(OAuthProvider provider) {
-    (void)provider;
-}

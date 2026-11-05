@@ -17,8 +17,8 @@ add_executable(TrackNote
     src/main.cpp
     src/auth/Auth.cpp
     src/auth/Http.cpp
+    src/auth/ProviderLogin.cpp
     src/auth/Session.cpp
-    src/auth/Wipe.cpp
     src/ui/App.cpp
     src/ui/LoginScreen.cpp
     src/ui/LibraryScreen.cpp
@@ -86,6 +86,23 @@ target_include_directories(TrackNote PRIVATE
 find_package(CURL REQUIRED)
 
 target_link_libraries(TrackNote PRIVATE CURL::libcurl)
+
+# Provider sign-in helpers (nonce, base64url, URL checks). No networking,
+# so the tests link it on its own. The wait nonce comes from OpenSSL's
+# RAND_bytes. Install it with MSYS2 (mingw-w64-x86_64-openssl) on Windows,
+# Homebrew (openssl@3) on macOS, or libssl-dev on Linux
+find_package(OpenSSL REQUIRED)
+add_library(tracknote_oidc STATIC
+    src/auth/Oidc.cpp
+    src/auth/Wipe.cpp
+)
+target_include_directories(tracknote_oidc PUBLIC src)
+target_link_libraries(tracknote_oidc PUBLIC OpenSSL::Crypto)
+if (WIN32)
+    # ShellExecute opens the sign-in page in the browser
+    target_link_libraries(TrackNote PRIVATE shell32 ole32)
+endif()
+target_link_libraries(TrackNote PRIVATE tracknote_oidc)
 
 # PDF import renders with PDFium (BSD-3-Clause / Apache-2.0). Download a build
 # from https://github.com/bblanchon/pdfium-binaries/releases (MIT packaging)
@@ -228,6 +245,25 @@ add_library(tracknote_tools STATIC
 target_include_directories(tracknote_tools PUBLIC src)
 
 enable_testing()
+
+add_executable(OidcTests tests/OidcTests.cpp)
+target_link_libraries(OidcTests PRIVATE tracknote_oidc)
+add_test(NAME OidcTests COMMAND OidcTests)
+
+# MinGW: put the curl and OpenSSL DLLs (and their dependencies) next to
+# the exes after each build, so they start without the compiler's bin
+# folder on PATH
+if (MINGW)
+    get_filename_component(TRACKNOTE_COMPILER_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    foreach(target TrackNote OidcTests)
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND}
+                    -DEXE=$<TARGET_FILE:${target}>
+                    "-DSEARCH_DIRS=${TRACKNOTE_COMPILER_BIN}"
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CopyRuntimeDlls.cmake"
+            VERBATIM)
+    endforeach()
+endif()
 
 # add_executable(ColorOptionsTests tests/ColorOptionsTests.cpp)
 # target_link_libraries(ColorOptionsTests PRIVATE tracknote_tools)

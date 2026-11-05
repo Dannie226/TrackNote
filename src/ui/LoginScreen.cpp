@@ -10,7 +10,8 @@
 #include <filesystem>
 
 // A card in the middle of the window with the logo, the two fields, the
-// login button, and a button per account provider
+// login button, a button per account provider, and a link that switches
+// between logging in and creating an account
 
 static constexpr float kCardWidth = 360.0f;
 static constexpr float kCardPad = 32.0f;
@@ -20,23 +21,28 @@ static constexpr float kLogoWidth = 176.0f;
 // Height over width of tracknote-logo.svg's viewBox (1000 x 192)
 static constexpr float kLogoAspect = 192.0f / 1000.0f;
 static constexpr float kLogoHeight = kLogoWidth * kLogoAspect;
-static constexpr const char* kSubtitle = "Sign in to your workspace";
+
+static const char* Subtitle(const LoginUi& login) {
+    return login.signingUp ? "Create your TrackNote account"
+                           : "Sign in to your workspace";
+}
 
 struct ProviderButtonInfo {
     OAuthProvider provider;
     const char* id;
     const char* label;
+    const char* signUpLabel;
     const char* logo; // in assets/oauth
 };
 
 // One row per OAuthProvider, in its order
 static const ProviderButtonInfo kProviders[] = {
     {OAuthProvider::Google, "##login-google", "Continue with Google",
-     "google.svg"},
+     "Sign up with Google", "google.svg"},
     {OAuthProvider::Microsoft, "##login-microsoft", "Continue with Microsoft",
-     "microsoft.svg"},
+     "Sign up with Microsoft", "microsoft.svg"},
     {OAuthProvider::Apple, "##login-apple", "Continue with Apple",
-     "apple.svg"},
+     "Sign up with Apple", "apple.svg"},
 };
 static_assert(sizeof(kProviders) / sizeof(kProviders[0]) ==
                   static_cast<size_t>(OAuthProvider::Count),
@@ -77,7 +83,7 @@ static float LogoHeight(const LoginUi& login, const Fonts& fonts) {
 // From the top of the logo to the first field
 static float HeaderHeight(const LoginUi& login, const Fonts& fonts) {
     return LogoHeight(login, fonts) + kSubtitleGap +
-           ui::Measure(fonts.body, kSubtitle).y + kHeaderGap;
+           ui::Measure(fonts.body, Subtitle(login)).y + kHeaderGap;
 }
 
 // The logo with a muted line under it, centred over the fields. Without
@@ -98,9 +104,10 @@ static void Header(const LoginUi& login, const Fonts& fonts, ImVec2 pos,
                      Palette::Text, "TrackNote");
     }
     float y = pos.y + LogoHeight(login, fonts) + kSubtitleGap;
-    ImVec2 subtitle = ui::Measure(fonts.body, kSubtitle);
+    const char* text = Subtitle(login);
+    ImVec2 subtitle = ui::Measure(fonts.body, text);
     ui::DrawText(draw, fonts.body, ImVec2(pos.x + (width - subtitle.x) / 2, y),
-                 Palette::TextMuted, kSubtitle);
+                 Palette::TextMuted, text);
 }
 
 // Field with the theme's frame, made as tall as the button
@@ -116,7 +123,7 @@ static bool Field(const char* id, const char* hint, char* buffer,
 }
 
 // Full width, filled with the accent like ui::Button's primary style
-static bool LoginButton(const Fonts& fonts, float width) {
+static bool LoginButton(const Fonts& fonts, const char* label, float width) {
     ImGui::PushFont(fonts.medium, fonts.medium->LegacySize);
     ImGui::PushStyleColor(ImGuiCol_Button, Palette::Accent);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Palette::AccentHover);
@@ -124,7 +131,7 @@ static bool LoginButton(const Fonts& fonts, float width) {
     ImGui::PushStyleColor(ImGuiCol_Text, Palette::White);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
-    bool clicked = ImGui::Button("Log in##login", ImVec2(width, kRowHeight));
+    bool clicked = ImGui::Button(label, ImVec2(width, kRowHeight));
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor(4);
     ImGui::PopFont();
@@ -150,8 +157,8 @@ static void Divider(const Fonts& fonts, float width) {
 
 // White and outlined like ui::Button's secondary style, with the logo on
 // the left and the label centred
-static bool ProviderButton(const ProviderButtonInfo& info, const Fonts& fonts,
-                           uint32_t icon, float width) {
+static bool ProviderButton(const ProviderButtonInfo& info, const char* label,
+                           const Fonts& fonts, uint32_t icon, float width) {
     ImVec2 pos = ImGui::GetCursorScreenPos();
     bool clicked = ImGui::InvisibleButton(info.id, ImVec2(width, kRowHeight));
     bool hovered = ImGui::IsItemHovered();
@@ -168,11 +175,64 @@ static bool ProviderButton(const ProviderButtonInfo& info, const Fonts& fonts,
                        ImVec2(iconPos.x + kProviderIcon,
                               iconPos.y + kProviderIcon));
     }
-    ImVec2 text = ui::Measure(fonts.medium, info.label);
+    ImVec2 text = ui::Measure(fonts.medium, label);
     ui::DrawText(draw, fonts.medium,
                  ImVec2(pos.x + (width - text.x) / 2,
                         pos.y + (kRowHeight - text.y) / 2),
-                 Palette::Text, info.label);
+                 Palette::Text, label);
+    return clicked;
+}
+
+// "Don't have an account? Create one", centred, with the second part in
+// the accent colour. The whole line is the button
+static bool ModeLink(const LoginUi& login, const Fonts& fonts, float width) {
+    const char* prompt =
+        login.signingUp ? "Already have an account? " : "Don't have an account? ";
+    const char* action = login.signingUp ? "Log in" : "Create one";
+    ImVec2 promptSize = ui::Measure(fonts.body, prompt);
+    ImVec2 actionSize = ui::Measure(fonts.medium, action);
+    float lineWidth = promptSize.x + actionSize.x;
+    float height = ImGui::GetFontSize();
+
+    ImVec2 row = ImGui::GetCursorScreenPos();
+    ImVec2 pos(row.x + (width - lineWidth) / 2, row.y);
+    ImGui::SetCursorScreenPos(pos);
+    bool clicked =
+        ImGui::InvisibleButton("##login-mode", ImVec2(lineWidth, height));
+    bool hovered = ImGui::IsItemHovered();
+    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    ui::DrawText(draw, fonts.body,
+                 ImVec2(pos.x, pos.y + (height - promptSize.y) / 2),
+                 Palette::TextMuted, prompt);
+    ImVec2 actionPos(pos.x + promptSize.x, pos.y + (height - actionSize.y) / 2);
+    ui::DrawText(draw, fonts.medium, actionPos,
+                 hovered ? Palette::AccentHover : Palette::Accent, action);
+    if (hovered) {
+        float underline = actionPos.y + actionSize.y;
+        draw->AddLine(ImVec2(actionPos.x, underline),
+                      ImVec2(actionPos.x + actionSize.x, underline),
+                      Palette::AccentHover);
+    }
+    return clicked;
+}
+
+// Outlined like the provider buttons, for stopping a provider sign-in
+static bool CancelButton(const Fonts& fonts, float width) {
+    ImGui::PushFont(fonts.medium, fonts.medium->LegacySize);
+    ImGui::PushStyleColor(ImGuiCol_Button, Palette::White);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Palette::ContentBg);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, Palette::ContentBg);
+    ImGui::PushStyleColor(ImGuiCol_Border, Palette::CardBorder);
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::Text);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+    bool clicked =
+        ImGui::Button("Cancel##login-cancel", ImVec2(width, kRowHeight));
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(5);
+    ImGui::PopFont();
     return clicked;
 }
 
@@ -181,6 +241,13 @@ void DrawLoginScreen(App& app) {
     if (!login.iconsLoaded) {
         LoadProviderIcons(login);
     }
+    app.PollProviderLogin();
+    if (app.screen != Screen::Login) {
+        return; // signed in this frame
+    }
+    // A provider sign-in waiting on the browser
+    const bool busy = app.providerLogin.Busy();
+    const std::string status = busy ? app.providerLogin.Status() : "";
 
     ImDrawList* draw = ImGui::GetWindowDrawList();
     ImVec2 window = ImGui::GetWindowPos();
@@ -188,13 +255,18 @@ void DrawLoginScreen(App& app) {
     float spacing = ImGui::GetStyle().ItemSpacing.y;
     float inner = kCardWidth - 2 * kCardPad;
 
-    // Two fields, the login button, the divider, and the provider buttons
+    // Two fields, the login button, the divider, the provider buttons,
+    // and the link that switches to creating an account
     int providers = static_cast<int>(OAuthProvider::Count);
-    int items = 4 + providers;
-    float content = (3 + providers) * kRowHeight + ImGui::GetFontSize();
+    int items = 5 + providers;
+    float content = (3 + providers) * kRowHeight + 2 * ImGui::GetFontSize();
     if (!login.error.empty()) {
         items++;
         content += ImGui::GetFontSize();
+    }
+    if (busy) { // the status line and the cancel button
+        items += 2;
+        content += ImGui::GetFontSize() + kRowHeight;
     }
     content += (items - 1) * spacing;
     float header = HeaderHeight(login, app.fonts);
@@ -215,13 +287,19 @@ void DrawLoginScreen(App& app) {
     ImGui::BeginGroup();
     Field("##login-username", "Username", login.username,
           sizeof(login.username), inner, ImGuiInputTextFlags_None);
-    // Enter in the password field logs in, like the button
+    // Enter in the password field presses the button
     bool entered = Field("##login-password", "Password", login.password,
                          sizeof(login.password), inner,
                          ImGuiInputTextFlags_Password |
                              ImGuiInputTextFlags_EnterReturnsTrue);
-    if (LoginButton(app.fonts, inner) || entered) {
-        app.LogIn();
+    const char* primary =
+        login.signingUp ? "Create account##login" : "Log in##login";
+    if ((LoginButton(app.fonts, primary, inner) || entered) && !busy) {
+        if (login.signingUp) {
+            app.Register();
+        } else {
+            app.LogIn();
+        }
     }
     if (!login.error.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, Palette::Error);
@@ -232,9 +310,24 @@ void DrawLoginScreen(App& app) {
     Divider(app.fonts, inner);
     for (const ProviderButtonInfo& info : kProviders) {
         uint32_t icon = login.providerIcons[static_cast<int>(info.provider)];
-        if (ProviderButton(info, app.fonts, icon, inner)) {
-            app.LogInWith(info.provider);
+        const char* label = login.signingUp ? info.signUpLabel : info.label;
+        if (ProviderButton(info, label, app.fonts, icon, inner) && !busy) {
+            app.LogInWith(info.provider, login.signingUp ? OidcIntent::SignUp
+                                                         : OidcIntent::LogIn);
         }
+    }
+    if (busy) {
+        ImGui::PushStyleColor(ImGuiCol_Text, Palette::TextMuted);
+        ImGui::TextUnformatted(status.c_str());
+        ImGui::PopStyleColor();
+        if (CancelButton(app.fonts, inner)) {
+            app.providerLogin.Cancel();
+        }
+    }
+    // Switching mode mid sign-in would leave it finishing in the other
+    if (ModeLink(login, app.fonts, inner) && !busy) {
+        login.signingUp = !login.signingUp;
+        login.error.clear();
     }
     ImGui::EndGroup();
 }

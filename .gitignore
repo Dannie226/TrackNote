@@ -22,3 +22,4 @@ imgui.ini
 # Windows Building
 
 /build-mingw
+/build-msys

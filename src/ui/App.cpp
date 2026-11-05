@@ -70,13 +70,25 @@ bool App::LogIn() {
 }
 
 void App::LogOut() {
+    providerLogin.Cancel();
     session.Clear();
     loginUi.error.clear();
     screen = Screen::Login;
 }
 
-void App::LogInWith(OAuthProvider provider) {
-    AuthenticateWithProvider(provider);
+void App::LogInWith(OAuthProvider provider, OidcIntent intent) {
+    // Making an account also answers with a session, so both sign in
+    providerLogin.Start(provider, intent, loginUi.error);
+}
+
+void App::PollProviderLogin() {
+    bool signedIn = false;
+    std::string message;
+    if (!providerLogin.Finished(session, signedIn, message)) return;
+    loginUi.error = message;
+    if (signedIn) {
+        screen = Screen::Library;
+    }
 }
 
 void App::OpenNote(const std::string& id) {

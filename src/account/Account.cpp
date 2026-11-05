@@ -63,3 +63,18 @@ std::string FetchAccountInfo(const ServerClient& server, AccountInfo& out) {
     }
     return error;
 }
+
+std::string SendPasswordChange(const ServerClient& server,
+                               const std::string& current,
+                               const std::string& next) {
+    json body = {{"current_password", current}, {"new_password", next}};
+    ServerResponse response;
+    bool reached = server.post("/account/change_password", body.dump(),
+                               response);
+    // The server doesn't say why it refused, and a wrong current password
+    // is the likely reason
+    if (reached && response.status != 200) {
+        return "Couldn't change it. Check your current password";
+    }
+    return RequestError(reached, response);
+}

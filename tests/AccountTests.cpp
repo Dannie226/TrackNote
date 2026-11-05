@@ -88,11 +88,40 @@ static void TestFetchAccountInfo() {
     CHECK(FetchAccountInfo(server, info) == "Couldn't reach the server");
 }
 
+static void TestSendPasswordChange() {
+    std::string path;
+    std::string body;
+    long status = 200;
+    bool reached = true;
+    ServerClient server;
+    server.post = [&](const std::string& p, const std::string& b,
+                      ServerResponse& out) {
+        path = p;
+        body = b;
+        out.status = status;
+        return reached;
+    };
+
+    CHECK(SendPasswordChange(server, "oldpassword", "newpassword").empty());
+    CHECK(path == "/account/change_password");
+    CHECK(body == R"({"current_password":"oldpassword",)"
+                  R"("new_password":"newpassword"})");
+
+    // A wrong password and any other failure look the same from here
+    status = 500;
+    CHECK(SendPasswordChange(server, "wrong", "newpassword") ==
+          "Couldn't change it. Check your current password");
+    reached = false;
+    CHECK(SendPasswordChange(server, "oldpassword", "newpassword") ==
+          "Couldn't reach the server");
+}
+
 int main() {
     TestValidEmail();
     TestFirstName();
     TestPasswordError();
     TestParseAccountInfo();
     TestFetchAccountInfo();
+    TestSendPasswordChange();
     return CheckResult("AccountTests");
 }

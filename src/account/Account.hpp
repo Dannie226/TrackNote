@@ -40,3 +40,10 @@ bool ParseAccountInfo(const std::string& body, AccountInfo& out);
  * Asks the server for it. Returns why it failed, or empty if it worked
  */
 std::string FetchAccountInfo(const ServerClient& server, AccountInfo& out);
+
+/*
+ * Changes the password. Returns why it failed, or empty if it worked
+ */
+std::string SendPasswordChange(const ServerClient& server,
+                               const std::string& current,
+                               const std::string& next);

@@ -156,6 +156,7 @@ struct AccountUi {
     char confirmPassword[64] = "";
     std::string passwordStatus;
     bool passwordError = false;
+    std::future<std::string> passwordSending; // why it failed, if it did
     char deleteConfirm[128] = ""; // the email, typed again
     std::string deleteStatus;
 };

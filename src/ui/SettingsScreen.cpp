@@ -7,9 +7,8 @@
 #include <chrono>
 #include <string>
 
-// Profile, password and account deletion. The app doesn't sign in to
-// the server yet, so changes are checked here and the calls to the
-// account endpoints are left as TODOs
+// Profile, password and account deletion. Changes are checked here
+// first, and only sent once the app has signed in to the server
 
 static constexpr float kSidebarWidth = 210.0f;
 static constexpr float kHeaderHeight = 88.0f;
@@ -102,16 +101,37 @@ static void DrawPassword(App& app, float width) {
     Field("Confirm new password", "##confirm", ui.confirmPassword,
           sizeof(ui.confirmPassword), ImGuiInputTextFlags_Password);
     ImGui::Dummy(ImVec2(0, 4));
+    if (ui.passwordSending.valid() &&
+        ui.passwordSending.wait_for(std::chrono::seconds(0)) ==
+            std::future_status::ready) {
+        ui.passwordStatus = ui.passwordSending.get();
+        ui.passwordError = !ui.passwordStatus.empty();
+        if (!ui.passwordError) {
+            ui.passwordStatus = "Password changed";
+            ui.currentPassword[0] = ui.newPassword[0] =
+                ui.confirmPassword[0] = '\0';
+        }
+    }
+    bool busy = ui.passwordSending.valid();
+    ImGui::BeginDisabled(busy);
     if (ImGui::Button("Change password")) {
         ui.passwordStatus = PasswordError(ui.currentPassword, ui.newPassword,
                                           ui.confirmPassword);
         ui.passwordError = !ui.passwordStatus.empty();
-        if (!ui.passwordError) {
-            // TODO: send to the change password endpoint. A wrong
-            // current password comes back from the server
+        if (!ui.passwordError && !app.server.Ready()) {
             ui.passwordStatus = kNeedsServer;
+        } else if (!ui.passwordError) {
+            ui.passwordStatus = "Saving...";
+            ui.passwordSending =
+                std::async(std::launch::async,
+                           [server = app.server,
+                            current = std::string(ui.currentPassword),
+                            next = std::string(ui.newPassword)] {
+                               return SendPasswordChange(server, current, next);
+                           });
         }
     }
+    ImGui::EndDisabled();
     Status(ui.passwordStatus, ui.passwordError);
     EndCard();
 }

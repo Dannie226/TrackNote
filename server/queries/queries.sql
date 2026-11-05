@@ -82,6 +82,12 @@ select permission from note_shared_with where user_id=$1 and note_id=$2;
 -- name: UpdateSharePermission :execrows
 update note_shared_with set permission=$1 where user_id=$2 and note_id=$3;
 
+-- name: GetSharedWith :many
+select users.email, users.email_hash, note_shared_with.permission
+from note_shared_with
+inner join users on users.id=note_shared_with.user_id
+where note_id=$1;
+
 -- name: RemoveNoteSharedWith :exec
 delete from note_shared_with where note_id=$1 and user_id=$2;
 

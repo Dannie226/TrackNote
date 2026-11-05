@@ -542,6 +542,39 @@ func (q *Queries) GetSharedNotes(ctx context.Context, userID int64) ([]GetShared
 	return items, nil
 }
 
+const GetSharedWith = `-- name: GetSharedWith :many
+select users.email, users.email_hash, note_shared_with.permission
+from note_shared_with
+inner join users on users.id=note_shared_with.user_id
+where note_id=$1
+`
+
+type GetSharedWithRow struct {
+	Email      []byte
+	EmailHash  []byte
+	Permission PermissionLevel
+}
+
+func (q *Queries) GetSharedWith(ctx context.Context, noteID int64) ([]GetSharedWithRow, error) {
+	rows, err := q.db.Query(ctx, GetSharedWith, noteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetSharedWithRow
+	for rows.Next() {
+		var i GetSharedWithRow
+		if err := rows.Scan(&i.Email, &i.EmailHash, &i.Permission); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const GetSubjectUserID = `-- name: GetSubjectUserID :one
 select user_id from user_oidc_auth where unique_id=$1 and issuer=$2
 `

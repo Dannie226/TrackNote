@@ -179,6 +179,85 @@ func UpdateNoteSharePermission(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
+type sharedWithInfo struct {
+	Email      string `json:"email"`
+	Permission string `json:"permission"`
+}
+
+type sharedWithResponse struct {
+	People []sharedWithInfo `json:"people"`
+}
+
+func GetNoteSharedWith(w http.ResponseWriter, r *http.Request) {
+	logger := middleware.GetLogger(r.Context())
+	userId := middleware.GetUserID(r.Context())
+	userSel := middleware.GetUserSelector(r.Context())
+	globalSel := middleware.GetGlobalSelector(r.Context())
+
+	fileName := r.PathValue("filename")
+
+	if fileName == "" {
+		logger.Error("No file name given")
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	q, _ := middleware.GetQueries(r.Context())
+
+	fileHash := userSel.GetDataHash([]byte(fileName))
+
+	noteID, err := q.GetNoteID(r.Context(), userId, fileHash)
+
+	if err != nil {
+		logger.Error("Failed to get note id", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	shares, err := q.GetSharedWith(r.Context(), noteID)
+
+	if err != nil {
+		logger.Error("Failed to get shares", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	out := sharedWithResponse{
+		People: make([]sharedWithInfo, len(shares)),
+	}
+
+	for i, s := range shares {
+		email, err := globalSel.DecryptData(s.Email, s.EmailHash)
+
+		if err != nil {
+			logger.Error("Failed to decrypt email", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		perm := "Unknown"
+
+		switch s.Permission {
+		case queries.PermissionLevelEditor:
+			perm = "Editor"
+
+		case queries.PermissionLevelViewer:
+			perm = "Viewer"
+		}
+
+		out.People[i] = sharedWithInfo{
+			Email:      string(email),
+			Permission: perm,
+		}
+	}
+
+	err = json.MarshalWrite(w, &out)
+
+	if err != nil {
+		logger.Error("Failed to write json output", "error", err)
+	}
+}
+
 type unshareInfo struct {
 	NoteName   string `json:"note_name"`
 	ShareEmail string `json:"share_email"`

@@ -32,6 +32,22 @@ bool Authenticate(const char* username, char* password, size_t passwordSize,
                   Session& session, std::string& message);
 
 /*
+ * Reads the session token out of a successful login response. The body is
+ * JSON with a string field "token", e.g. {"token":"3f9a..."}. The token has
+ * to be an opaque id: 16 to 512 characters of A-Z a-z 0-9 and -._~+/=.
+ * Anything else is refused, because the token goes straight into a header.
+ * Returns false, leaving token empty, if there isn't a usable one
+ */
+bool ParseLoginResponse(const std::string& body, std::string& token);
+
+/*
+ * Signs out. The token is wiped here right away, and the server is told to
+ * revoke it in the background so a slow or missing connection can't hold up
+ * the UI. If that request fails the token is already gone locally
+ */
+void EndSession(Session& session);
+
+/*
  * Starts signing in with a providers account. Not implemented,
  * does nothing rn
  */

@@ -8,6 +8,7 @@
 #include <memory>
 #include <regex>
 #include <string>
+#include <thread>
 #include <utility>
 
 namespace {
@@ -28,19 +29,6 @@ bool AppendEscapedAndWipe(CURL* curl, const char* s, std::string& out) {
     out.append(esc);
     Wipe(esc, std::strlen(esc));
     curl_free(esc);
-    return true;
-}
-
-// Pulls the session token out of a successful login response.
-// TODO: the server's response format isn't decided yet. Fill this in to
-// read the token (JSON field, header, whatever it ends up being) into
-// `token`. Return false if the response has no usable token, and LogIn
-// will fail instead of signing in without a session. Until then it
-// accepts the response and leaves `token` empty, so the session stays
-// signed out
-bool ParseLoginResponse(const std::string& body, std::string& token) {
-    (void)body;
-    token.clear();
     return true;
 }
 
@@ -81,6 +69,39 @@ bool PostCredentials(const std::string& url, const char* username, char* passwor
 }
 
 }  // namespace
+
+bool ParseLoginResponse(const std::string& body, std::string& token) {
+    token.clear();
+    const std::string key = "\"token\"";
+    size_t at = body.find(key);
+    if (at == std::string::npos) return false;
+    at += key.size();
+    auto skipSpace = [&] {
+        while (at < body.size() && (body[at] == ' ' || body[at] == '\t' ||
+                                    body[at] == '\n' || body[at] == '\r')) {
+            ++at;
+        }
+    };
+    skipSpace();
+    if (at >= body.size() || body[at] != ':') return false;
+    ++at;
+    skipSpace();
+    if (at >= body.size() || body[at] != '"') return false;
+    ++at;
+
+    size_t end = body.find('"', at);
+    if (end == std::string::npos) return false;
+    size_t length = end - at;
+    if (length < 16 || length > 512) return false;
+    for (size_t i = at; i < end; ++i) {
+        char c = body[i];
+        bool allowed = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                       (c >= '0' && c <= '9') || std::strchr("-._~+/=", c);
+        if (!allowed) return false; // also stops escapes and control chars
+    }
+    token.assign(body, at, length);
+    return true;
+}
 
 // TODO: Actually make this link to something
 bool RegisterAccount(const char* username, char* password, size_t passwordSize,
@@ -155,6 +176,8 @@ bool RegisterAccount(const char* username, char* password, size_t passwordSize,
 // TODO: needs actual logic for logging in and authenticating
 bool Authenticate(const char* username, char* password, size_t passwordSize,
                   Session& session, std::string& message) {
+    // A new login never keeps an old token. The server issues a fresh id
+    session.Clear();
     const std::string url = "";  // Must be https
     HttpResponse response;
     if (!PostCredentials(url, username, password, passwordSize, response, message)) {
@@ -185,6 +208,23 @@ bool Authenticate(const char* username, char* password, size_t passwordSize,
 
     message.clear();
     return true;
+}
+
+void EndSession(Session& session) {
+    std::string token = session.Release();
+    if (token.empty()) return;
+
+    // The request gets its own Session holding the token, since this one is
+    // already signed out. The thread wipes everything when it's done
+    std::thread([token = std::move(token)]() mutable {
+        const std::string url = "";  // Must be https
+        Session revoking;
+        revoking.Set(std::move(token));
+        Wipe(token);
+        HttpResponse response;
+        HttpsPost(url, "", response, &revoking);
+        Wipe(response.body);
+    }).detach();
 }
 
 // TODO: OAuth login method

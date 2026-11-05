@@ -267,6 +267,17 @@ target_link_libraries(tracknote_library PUBLIC tracknote_tools)
 # target_link_libraries(DiskNoteSourceTests PRIVATE tracknote_library)
 # add_test(NAME DiskNoteSourceTests COMMAND DiskNoteSourceTests)
 
+add_executable(SessionTests
+    tests/SessionTests.cpp
+    src/auth/Auth.cpp
+    src/auth/Http.cpp
+    src/auth/Session.cpp
+    src/auth/Wipe.cpp
+)
+target_include_directories(SessionTests PRIVATE src)
+target_link_libraries(SessionTests PRIVATE CURL::libcurl)
+add_test(NAME SessionTests COMMAND SessionTests)
+
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         target_sources(TrackNote PRIVATE
                 src/LinuxDrawing/LinuxDrawingBackend.hpp

@@ -282,8 +282,8 @@ void DrawLoginScreen(App& app) {
         }
     }
     if (ModeToggle(app.fonts,
-                   registering ? "Log in"
-                               : "Create an account",
+                   registering ? "Already have an account? Log in"
+                               : "New here? Create an account",
                    "##login-mode", inner)) {
         // Start the other form clean, and don't leave a password behind
         login.registering = !registering;

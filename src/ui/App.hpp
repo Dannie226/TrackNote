@@ -174,7 +174,9 @@ struct App {
     bool LogIn();
 
     /*
-     * Wipes the session and returns to the login screen
+     * Wipes the session, asks the server to revoke it in the background,
+     * and returns to the login screen. Frame() also calls this if a request
+     * got a 401, with loginUi.error saying the session expired
      */
     void LogOut();
 

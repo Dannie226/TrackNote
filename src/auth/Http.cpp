@@ -53,7 +53,7 @@ void SetHttpsOptions(CURL* curl, const std::string& url, std::string* response) 
     curl_easy_setopt(curl, CURLOPT_USERAGENT, "TrackNote");
 }
 
-bool HttpsRequest(const std::string& url, const std::string* postBody, const Session* session,
+bool HttpsRequest(const std::string& url, const std::string* postBody, Session* session,
                   HttpResponse& out) {
     out = {};
     if (!CurlReady()) {
@@ -102,16 +102,19 @@ bool HttpsRequest(const std::string& url, const std::string* postBody, const Ses
         return false;
     }
     curl_easy_getinfo(curl.get(), CURLINFO_RESPONSE_CODE, &out.status);
+    if (session && out.status == 401) {
+        session->Expire();
+    }
     return true;
 }
 
 }  // namespace
 
-bool HttpsGet(const std::string& url, HttpResponse& out, const Session* session) {
+bool HttpsGet(const std::string& url, HttpResponse& out, Session* session) {
     return HttpsRequest(url, nullptr, session, out);
 }
 
 bool HttpsPost(const std::string& url, const std::string& body, HttpResponse& out,
-               const Session* session) {
+               Session* session) {
     return HttpsRequest(url, &body, session, out);
 }

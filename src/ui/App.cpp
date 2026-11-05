@@ -78,7 +78,7 @@ bool App::LogIn() {
 }
 
 void App::LogOut() {
-    session.Clear();
+    EndSession(session);
     loginUi.error.clear();
     loginUi.notice.clear();
     loginUi.registering = false;
@@ -163,6 +163,12 @@ static void DrawEditorBands() {
 
 void App::Frame() {
     now = std::time(nullptr);
+
+    // A request on any thread may have had its token refused
+    if (session.TakeExpired() && screen != Screen::Login) {
+        LogOut();
+        loginUi.error = "Your session expired. Log in again.";
+    }
 
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->WorkPos);

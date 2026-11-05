@@ -107,8 +107,7 @@ static void DrawDialog(App& app, const NoteSummary& note) {
     bool share = ImGui::Button("Share");
     ImGui::EndDisabled();
     if ((share || enter) && !busy) {
-        // TODO: the owner's email is empty until the account's info comes
-        // from the server, so sharing with yourself isn't caught yet
+        // The owner's email is empty until the server sends the account
         ui.error = AddShare(shares, ui.email, ui.role, app.accountUi.email);
         if (ui.error.empty()) {
             ui.email[0] = '\0';

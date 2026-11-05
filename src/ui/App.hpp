@@ -136,10 +136,21 @@ struct MarketplaceUi {
     std::string error;
 };
 
+// What the server said about the account
+struct AccountFetch {
+    std::string email;
+    bool hasPassword = true;
+    std::string error;
+};
+
 // Account settings. Changes are checked here, then sent once the app
 // signs in to the server
 struct AccountUi {
     std::string email; // empty until the server sends the account
+    bool hasPassword = true;
+    bool refresh = true; // ask the server for the account again
+    std::future<AccountFetch> fetch;
+    std::string loadError;
     char currentPassword[64] = "";
     char newPassword[64] = "";
     char confirmPassword[64] = "";
@@ -223,3 +234,9 @@ void DrawEditorScreen(App& app);
 void DrawMarketplaceScreen(App& app);
 void DrawSidebar(App& app, float width);
 void DrawSettingsScreen(App& app);
+
+/*
+ * Asks the server for the account once signed in, and fills accountUi
+ * when it answers. Called every frame
+ */
+void UpdateAccount(App& app);

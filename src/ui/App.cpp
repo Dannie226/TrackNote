@@ -130,6 +130,7 @@ static void DrawEditorBands() {
 
 void App::Frame() {
     now = std::time(nullptr);
+    UpdateAccount(*this);
 
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->WorkPos);

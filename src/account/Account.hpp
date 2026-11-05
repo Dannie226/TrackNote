@@ -1,5 +1,7 @@
 #pragma once
 
+#include "server/Server.hpp"
+
 #include <cstddef>
 #include <string>
 
@@ -22,3 +24,19 @@ std::string FirstName(const std::string& name);
  */
 std::string PasswordError(const std::string& current, const std::string& next,
                           const std::string& confirm);
+
+// What the server says about the signed-in account
+struct AccountInfo {
+    std::string email;
+    bool hasPassword = false; // false for Google accounts
+};
+
+/*
+ * Reads the server's account reply. Returns false if the body isn't one
+ */
+bool ParseAccountInfo(const std::string& body, AccountInfo& out);
+
+/*
+ * Asks the server for it. Returns why it failed, or empty if it worked
+ */
+std::string FetchAccountInfo(const ServerClient& server, AccountInfo& out);

@@ -4,6 +4,7 @@
 #include "account/Account.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <string>
 
 // Profile, password and account deletion. The app doesn't sign in to
@@ -70,7 +71,10 @@ static void DrawProfile(App& app, float width) {
     BeginCard(app, "##profile", "Profile",
               "Your email is your name on notes you share.", width);
     ImGui::TextUnformatted("Email");
-    if (ui.email.empty()) {
+    if (!ui.loadError.empty()) {
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
+                           "%s", ui.loadError.c_str());
+    } else if (ui.email.empty()) {
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
                            "Shown once you sign in");
     } else {
@@ -83,6 +87,13 @@ static void DrawPassword(App& app, float width) {
     AccountUi& ui = app.accountUi;
     std::string tip = "At least " + std::to_string(kMinPasswordLength) +
                       " characters";
+    if (!ui.hasPassword) {
+        BeginCard(app, "##password", "Password",
+                  "You sign in with Google, so there's no password to change.",
+                  width);
+        EndCard();
+        return;
+    }
     BeginCard(app, "##password", "Password", tip.c_str(), width);
     Field("Current password", "##current", ui.currentPassword,
           sizeof(ui.currentPassword), ImGuiInputTextFlags_Password);
@@ -149,6 +160,32 @@ static void DrawDeleteAccount(App& app, float width) {
     }
     Status(ui.deleteStatus, false);
     EndCard();
+}
+
+// Every screen greets by the account, so this runs from App::Frame
+void UpdateAccount(App& app) {
+    AccountUi& ui = app.accountUi;
+    if (ui.fetch.valid() && ui.fetch.wait_for(std::chrono::seconds(0)) ==
+                                std::future_status::ready) {
+        AccountFetch result = ui.fetch.get();
+        ui.loadError = result.error;
+        if (result.error.empty()) {
+            ui.email = result.email;
+            ui.hasPassword = result.hasPassword;
+        }
+    }
+    if (!ui.refresh || !app.server.Ready() || ui.fetch.valid()) {
+        return;
+    }
+    ui.refresh = false;
+    ui.fetch = std::async(std::launch::async, [server = app.server] {
+        AccountInfo info;
+        AccountFetch result;
+        result.error = FetchAccountInfo(server, info);
+        result.email = info.email;
+        result.hasPassword = info.hasPassword;
+        return result;
+    });
 }
 
 void DrawSettingsScreen(App& app) {

@@ -1,5 +1,11 @@
 #include "./Account.hpp"
 
+#include <nlohmann/json.hpp>
+
+#include <utility>
+
+using json = nlohmann::json;
+
 bool IsValidEmail(const std::string& email) {
     size_t at = email.find('@');
     if (at == 0 || at == std::string::npos ||
@@ -33,4 +39,27 @@ std::string PasswordError(const std::string& current, const std::string& next,
         return "The new password is the same as the current one";
     }
     return "";
+}
+
+bool ParseAccountInfo(const std::string& body, AccountInfo& out) {
+    AccountInfo info;
+    try {
+        json reply = json::parse(body);
+        info.email = reply.at("email").get<std::string>();
+        info.hasPassword = reply.at("has_password").get<bool>();
+    } catch (const json::exception&) {
+        return false;
+    }
+    out = std::move(info);
+    return true;
+}
+
+std::string FetchAccountInfo(const ServerClient& server, AccountInfo& out) {
+    ServerResponse response;
+    std::string error =
+        RequestError(server.get("/account/get_info", response), response);
+    if (error.empty() && !ParseAccountInfo(response.body, out)) {
+        error = "The server's account info couldn't be read";
+    }
+    return error;
 }

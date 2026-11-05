@@ -47,9 +47,52 @@ static void TestPasswordError() {
     CHECK(!PasswordError("oldpassword", seven, seven).empty());
 }
 
+static void TestParseAccountInfo() {
+    AccountInfo info;
+    CHECK(ParseAccountInfo(
+        R"({"email":"pedro@purdue.edu","has_password":true})", info));
+    CHECK(info.email == "pedro@purdue.edu");
+    CHECK(info.hasPassword);
+
+    // Google accounts have no password
+    CHECK(ParseAccountInfo(
+        R"({"email":"pedro@gmail.com","has_password":false})", info));
+    CHECK(!info.hasPassword);
+
+    CHECK(!ParseAccountInfo("", info));
+    CHECK(!ParseAccountInfo(R"({"email":"pedro@purdue.edu"})", info));
+    CHECK(!ParseAccountInfo(R"({"email":3,"has_password":true})", info));
+}
+
+static void TestFetchAccountInfo() {
+    std::string asked;
+    long status = 200;
+    bool reached = true;
+    ServerClient server;
+    server.get = [&](const std::string& path, ServerResponse& out) {
+        asked = path;
+        out.status = status;
+        out.body = R"({"email":"pedro@purdue.edu","has_password":true})";
+        return reached;
+    };
+
+    AccountInfo info;
+    CHECK(FetchAccountInfo(server, info).empty());
+    CHECK(asked == "/account/get_info");
+    CHECK(info.email == "pedro@purdue.edu");
+
+    status = 500;
+    CHECK(FetchAccountInfo(server, info) ==
+          "The server couldn't do that (500)");
+    reached = false;
+    CHECK(FetchAccountInfo(server, info) == "Couldn't reach the server");
+}
+
 int main() {
     TestValidEmail();
     TestFirstName();
     TestPasswordError();
+    TestParseAccountInfo();
+    TestFetchAccountInfo();
     return CheckResult("AccountTests");
 }

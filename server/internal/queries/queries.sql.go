@@ -174,13 +174,16 @@ func (q *Queries) DeleteIfExpired(ctx context.Context, id int64) error {
 	return err
 }
 
-const DeleteKey = `-- name: DeleteKey :exec
+const DeleteKey = `-- name: DeleteKey :execrows
 delete from keys where name=$1
 `
 
-func (q *Queries) DeleteKey(ctx context.Context, name string) error {
-	_, err := q.db.Exec(ctx, DeleteKey, name)
-	return err
+func (q *Queries) DeleteKey(ctx context.Context, name string) (int64, error) {
+	result, err := q.db.Exec(ctx, DeleteKey, name)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const DeleteNote = `-- name: DeleteNote :execrows

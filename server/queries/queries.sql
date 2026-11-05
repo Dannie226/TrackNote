@@ -68,7 +68,7 @@ select id, key_cipher from keys where name=$1;
 -- name: AddKey :one
 insert into keys (name, key_cipher) values ($1, $2) returning id;
 
--- name: DeleteKey :exec
+-- name: DeleteKey :execrows
 delete from keys where name=$1;
 
 -- name: HasKey :one

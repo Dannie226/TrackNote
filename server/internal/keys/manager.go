@@ -278,6 +278,37 @@ func (m *KeyManager) GetKey(ctx context.Context, name string, t keyType) ([]byte
 	return decKey, key.ID, nil
 }
 
+func (m *KeyManager) DeleteKey(ctx context.Context, name string) error {
+	m.m.Lock()
+	defer m.m.Unlock()
+
+	if _, ok := m.cache[name]; ok {
+		delete(m.cache, name)
+	}
+
+	c, err := m.pool.Acquire(ctx)
+
+	if err != nil {
+		return err
+	}
+
+	defer c.Release()
+
+	q := queries.New(c)
+
+	rows, err := q.DeleteKey(ctx, name)
+
+	if err != nil {
+		return err
+	}
+
+	if rows != 1 {
+		return fmt.Errorf("No keys with name \"%s\" exist")
+	}
+
+	return nil
+}
+
 func (m *KeyManager) GetSelectingEncryptor(ctx context.Context, name string) (*SelectingEncrypter, error) {
 	encKey, _, err := m.GetKey(ctx, name+"_enc_key", Encryption)
 
@@ -300,6 +331,67 @@ func (m *KeyManager) GetSelectingEncryptor(ctx context.Context, name string) (*S
 	return s, nil
 }
 
+// I know, super small function, but it is vitally important
+// that the user name generation is consistent because otherwise
+// users might not be able to get their encryption keys. This just
+// makes sure that user key names are consistent across uses
+func (m *KeyManager) getUserKeyName(userId int64) string {
+	return fmt.Sprintf("user_%d", userId)
+}
+
 func (m *KeyManager) GetUserEncrypter(ctx context.Context, userId int64) (*SelectingEncrypter, error) {
-	return m.GetSelectingEncryptor(ctx, fmt.Sprintf("user_%d", userId))
+	return m.GetSelectingEncryptor(ctx, m.getUserKeyName(userId))
+}
+
+func (m *KeyManager) DeleteUserKey(ctx context.Context, userId int64) error {
+	userKeyName := m.getUserKeyName(userId)
+
+	m.m.Lock()
+	defer m.m.Unlock()
+
+	encName := userKeyName + "_enc_key"
+	hashName := userKeyName + "_hash_key"
+
+	if _, ok := m.cache[encName]; ok {
+		delete(m.cache, encName)
+	}
+
+	if _, ok := m.cache[hashName]; ok {
+		delete(m.cache, hashName)
+	}
+
+	tx, err := m.pool.BeginTx(ctx, pgx.TxOptions{
+		IsoLevel:   pgx.RepeatableRead,
+		AccessMode: pgx.ReadWrite,
+	})
+
+	if err != nil {
+		return err
+	}
+
+	defer tx.Rollback(context.Background())
+
+	q := queries.New(tx)
+
+	rows, err := q.DeleteKey(ctx, encName)
+
+	if err != nil {
+		return fmt.Errorf("Failed to delete user encryption key: %w", err)
+	}
+
+	if rows != 1 {
+		return fmt.Errorf("No user encryption key exists: %w", err)
+	}
+
+	rows, err = q.DeleteKey(ctx, hashName)
+
+	if err != nil {
+		return fmt.Errorf("Failed to delete user hash key: %w", err)
+	}
+
+	if rows != 1 {
+		return fmt.Errorf("No user hash key exists: %w", err)
+	}
+
+	return nil
 }

@@ -54,6 +54,12 @@ func (ns NullPermissionLevel) Value() (driver.Value, error) {
 	return string(ns.PermissionLevel), nil
 }
 
+type DeleteToken struct {
+	UserID int64
+	Token  []byte
+	Expiry time.Time
+}
+
 type Key struct {
 	ID        int64
 	Name      string

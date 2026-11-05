@@ -15,19 +15,123 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/tools/go/types/objectpath"
 )
 
+type idQueue struct {
+	items []string
+	head  int
+	tail  int
+
+	hasElements bool
+}
+
+func (q *idQueue) insert(id string) {
+	if q.head == q.tail && q.hasElements {
+
+		newBuf := make([]string, len(q.items)*2)
+
+		l := copy(newBuf, q.items[q.head:])
+		copy(newBuf[l:], q.items[:q.head])
+
+		q.head = 0
+		q.tail = len(q.items)
+		q.items = newBuf
+	}
+
+	q.items[q.tail] = id
+
+	q.tail++
+	q.hasElements = true
+
+	if q.tail == len(q.items) {
+		q.tail = 0
+	}
+}
+
+func (q *idQueue) remove() string {
+	if q.head == q.tail && !q.hasElements {
+		return ""
+	}
+
+	id := q.items[q.head]
+	q.head++
+
+	if q.head == len(q.items) {
+		q.head = 0
+	}
+
+	if q.head == q.tail {
+		q.hasElements = false
+	}
+
+	return id
+}
+
+func (q *idQueue) len() int {
+	if q.head > q.tail {
+		return q.tail + len(q.items) - q.head
+	} else if q.head == q.tail {
+		if q.hasElements {
+			return len(q.items)
+		} else {
+			return 0
+		}
+	} else {
+		return q.tail - q.head
+	}
+}
+
 type S3FileStore struct {
-	client *s3.Client
-	bucket *string
+	client     *s3.Client
+	bucket     *string
+	deleteChan chan string
+}
+
+func deleteItems(c chan string, bucket *string, client *s3.Client) {
+	q := idQueue{
+		items: make([]string, 8),
+	}
+	for {
+		if q.len() == 0 {
+			q.insert(<-c)
+		} else {
+		outer:
+			for {
+				select {
+				case id := <-c:
+					q.insert(id)
+
+				default:
+					break outer
+				}
+			}
+		}
+
+		id := q.remove()
+		_, err := client.DeleteObject(context.Background(), &s3.DeleteObjectInput{
+			Bucket: bucket,
+			Key:    &id,
+		})
+
+		if err != nil {
+			q.insert(id)
+		}
+	}
 }
 
 func NewFileStore(cfg aws.Config, bucket string) *S3FileStore {
 	client := s3.NewFromConfig(cfg)
+	b := aws.String(bucket)
+
+	c := make(chan string, 16)
+
+	go deleteItems(c, b, client)
 
 	return &S3FileStore{
-		client: client,
-		bucket: aws.String(bucket),
+		client:     client,
+		bucket:     b,
+		deleteChan: c,
 	}
 }
 
@@ -392,6 +496,10 @@ func (s *S3FileStore) GetPlugin(
 	return w, err
 }
 
+func (s *S3FileStore) getNoteObjectId(objectId []byte) string {
+	return "note_obj_" + base64.RawURLEncoding.EncodeToString(objectId)
+}
+
 func (s *S3FileStore) DeleteNote(
 	ctx context.Context,
 	fileName string,
@@ -406,7 +514,7 @@ func (s *S3FileStore) DeleteNote(
 		return fmt.Errorf("Failed to get note information: %w", err)
 	}
 
-	objectIdStr := "note_obj_" + base64.RawURLEncoding.EncodeToString(info.ObjectID)
+	objectIdStr := s.getNoteObjectId(info.ObjectID)
 
 	rows, err := q.DeleteNote(ctx, info.ID)
 
@@ -418,14 +526,7 @@ func (s *S3FileStore) DeleteNote(
 		return fmt.Errorf("Failed to delete note: no rows found")
 	}
 
-	_, err = s.client.DeleteObject(ctx, &s3.DeleteObjectInput{
-		Bucket: s.bucket,
-		Key:    &objectIdStr,
-	})
-
-	if err != nil {
-		return fmt.Errorf("Failed to remove note from S3: %w", err)
-	}
+	s.deleteChan <- objectIdStr
 
 	return nil
 }
@@ -454,14 +555,12 @@ func (s *S3FileStore) DeletePlugin(
 		return fmt.Errorf("Failed to delete plugin: no rows found")
 	}
 
-	_, err = s.client.DeleteObject(ctx, &s3.DeleteObjectInput{
-		Bucket: s.bucket,
-		Key:    &objectIdStr,
-	})
-
-	if err != nil {
-		return fmt.Errorf("Failed to remove plugin from S3: %w", err)
-	}
+	s.deleteChan <- objectIdStr
 
 	return nil
+}
+
+func (s *S3FileStore) DirectDeleteNote(objectId []byte) {
+	key := s.getNoteObjectId(objectId)
+	s.deleteChan <- key
 }

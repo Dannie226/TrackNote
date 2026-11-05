@@ -49,6 +49,10 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 	mux.HandleFunc("GET /account/get_info", routes.GetAccountInfo)
 	mux.HandleFunc("POST /account/change_password", routes.ChangePassword)
 
+	mux.HandleFunc("POST /account/delete", routes.RequestDelete(client))
+	mux.HandleFunc("GET /account/delete/page", routes.GetDeletePage)
+	mux.HandleFunc("POST /account/delete/verify", routes.DeleteAccount)
+
 	mux.HandleFunc("POST /upload/upload_token", routes.CreateUploadToken)
 
 	mux.HandleFunc("POST /notes/share", routes.ShareNote)
@@ -92,6 +96,7 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 		middleware.AuthMiddleware([]string{
 			"/account/basic",
 			"/account/oidc",
+			"/account/delete/",
 			"/public",
 			"/notes/public/",
 		}, userSelector, m),

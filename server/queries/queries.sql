@@ -137,7 +137,8 @@ inner join public_notes on public_notes.note_id=notes.id
 where owner=$1 and name_hash=$2;
 
 -- name: GetPublishedNote :one
-select notes.id, notes.last_update, notes.owner, notes.name, notes.name_hash from public_notes 
+select notes.id, notes.last_update, notes.owner,
+notes.name, notes.name_hash from public_notes
 inner join notes on notes.id=public_notes.note_id
 where public_id=$1;
 
@@ -173,8 +174,7 @@ select checksum from plugins where owner=$1 and name=$2;
 -- name: GetPlugins :many
 select plugins.name, plugins.description,
 users.email as owner_email, users.email_hash as owner_email_hash
-from plugins 
-inner join users on users.id=plugins.owner
+from plugins inner join users on users.id=plugins.owner
 where name like concat('%', sqlc.arg(search_string)::text, '%') escape '\';
 
 -- name: UpdatePluginDescription :exec
@@ -185,3 +185,12 @@ update plugins set checksum=$1 where id=$2;
 
 -- name: DeletePlugin :execrows
 delete from plugins where id=$1;
+
+-- name: AddDeleteToken :exec
+insert into delete_tokens(token, user_id, expiry) values ($1, $2, $3);
+
+-- name: RemoveDeleteToken :one
+delete from delete_tokens where token=$1 returning user_id, expiry;
+
+-- name: DeleteUserNotes :many
+delete from notes where owner=$1 returning object_id;

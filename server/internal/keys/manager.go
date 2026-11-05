@@ -343,7 +343,7 @@ func (m *KeyManager) GetUserEncrypter(ctx context.Context, userId int64) (*Selec
 	return m.GetSelectingEncrypter(ctx, m.getUserKeyName(userId))
 }
 
-func (m *KeyManager) DeleteUserKeys(ctx context.Context, userId int64) error {
+func (m *KeyManager) DeleteUserKeys(ctx context.Context, userId int64, q *queries.Queries) error {
 	userKeyName := m.getUserKeyName(userId)
 
 	m.m.Lock()
@@ -359,19 +359,6 @@ func (m *KeyManager) DeleteUserKeys(ctx context.Context, userId int64) error {
 	if _, ok := m.cache[hashName]; ok {
 		delete(m.cache, hashName)
 	}
-
-	tx, err := m.pool.BeginTx(ctx, pgx.TxOptions{
-		IsoLevel:   pgx.RepeatableRead,
-		AccessMode: pgx.ReadWrite,
-	})
-
-	if err != nil {
-		return err
-	}
-
-	defer tx.Rollback(context.Background())
-
-	q := queries.New(tx)
 
 	rows, err := q.DeleteKey(ctx, encName)
 

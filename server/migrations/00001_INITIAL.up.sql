@@ -73,6 +73,12 @@ create table upload_tokens (
     expiry timestamptz not null
 );
 
+create table delete_tokens (
+    user_id bigint primary key references users(id) on delete cascade,
+    token bytea not null unique,
+    expiry timestamptz not null
+);
+
 create type permission_level as enum ('Viewer', 'Editor');
 
 create table note_shared_with (

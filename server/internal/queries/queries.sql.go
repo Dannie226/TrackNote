@@ -12,6 +12,15 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const AddDeleteToken = `-- name: AddDeleteToken :exec
+insert into delete_tokens(token, user_id, expiry) values ($1, $2, $3)
+`
+
+func (q *Queries) AddDeleteToken(ctx context.Context, token []byte, userID int64, expiry time.Time) error {
+	_, err := q.db.Exec(ctx, AddDeleteToken, token, userID, expiry)
+	return err
+}
+
 const AddKey = `-- name: AddKey :one
 insert into keys (name, key_cipher) values ($1, $2) returning id
 `
@@ -239,6 +248,30 @@ func (q *Queries) DeleteUser(ctx context.Context, id int64) error {
 	return err
 }
 
+const DeleteUserNotes = `-- name: DeleteUserNotes :many
+delete from notes where owner=$1 returning object_id
+`
+
+func (q *Queries) DeleteUserNotes(ctx context.Context, owner int64) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, DeleteUserNotes, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items [][]byte
+	for rows.Next() {
+		var object_id []byte
+		if err := rows.Scan(&object_id); err != nil {
+			return nil, err
+		}
+		items = append(items, object_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const GetBasicEmailVerificationInfo = `-- name: GetBasicEmailVerificationInfo :one
 select user_id, verify_expiry from user_basic_auth
 inner join users on user_basic_auth.user_id=users.id
@@ -428,8 +461,7 @@ func (q *Queries) GetPluginInfo(ctx context.Context, owner int64, name string) (
 const GetPlugins = `-- name: GetPlugins :many
 select plugins.name, plugins.description,
 users.email as owner_email, users.email_hash as owner_email_hash
-from plugins 
-inner join users on users.id=plugins.owner
+from plugins inner join users on users.id=plugins.owner
 where name like concat('%', $1::text, '%') escape '\'
 `
 
@@ -479,7 +511,8 @@ func (q *Queries) GetPublishID(ctx context.Context, owner int64, nameHash []byte
 }
 
 const GetPublishedNote = `-- name: GetPublishedNote :one
-select notes.id, notes.last_update, notes.owner, notes.name, notes.name_hash from public_notes 
+select notes.id, notes.last_update, notes.owner,
+notes.name, notes.name_hash from public_notes
 inner join notes on notes.id=public_notes.note_id
 where public_id=$1
 `
@@ -690,6 +723,22 @@ insert into public_notes(note_id, public_id) values ($1, $2)
 func (q *Queries) PublishNote(ctx context.Context, noteID int64, publicID string) error {
 	_, err := q.db.Exec(ctx, PublishNote, noteID, publicID)
 	return err
+}
+
+const RemoveDeleteToken = `-- name: RemoveDeleteToken :one
+delete from delete_tokens where token=$1 returning user_id, expiry
+`
+
+type RemoveDeleteTokenRow struct {
+	UserID int64
+	Expiry time.Time
+}
+
+func (q *Queries) RemoveDeleteToken(ctx context.Context, token []byte) (RemoveDeleteTokenRow, error) {
+	row := q.db.QueryRow(ctx, RemoveDeleteToken, token)
+	var i RemoveDeleteTokenRow
+	err := row.Scan(&i.UserID, &i.Expiry)
+	return i, err
 }
 
 const RemoveNoteSharedWith = `-- name: RemoveNoteSharedWith :exec

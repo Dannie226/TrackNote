@@ -5,7 +5,6 @@
 #ifndef TRACKNOTE_WINDOWSPACAKAGE_H
 #define TRACKNOTE_WINDOWSPACAKAGE_H
 #pragma once
-#include <windows.h>
 #include <filesystem>
 
 namespace AppPaths {

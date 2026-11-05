@@ -29,6 +29,9 @@
 #include <iterator>
 #include <sstream>
 
+#include "../../packaging/AppPaths.hpp"
+#include "ml/NoteIndex.h"
+
 // Draws the lassoed strokes into a 28 by 28 picture. False if nothing is lassoed
 static bool BuildGlyph(Canvas& canvas, std::vector<unsigned char>& img) {
     std::vector<Polyline> strokes;
@@ -151,45 +154,76 @@ static void SaveStrokeSample(Canvas& canvas, const char* label, std::string& mes
     message = WriteStrokesJson(strokes, path) ? "Saved " + name : "Couldn't write the file";
 }
 
-static void ConvertPage(Canvas& canvas, std::string& text) {
-    text.clear();
-    std::vector<const Stroke*> strokes = PageStrokes(canvas);
-    if (strokes.empty()) return;   // blank page: store nothing, say nothing
+struct FindState {
+    bool open = false;
+    bool focusBox = false;
+    char query[96] = "";
+    std::string loadedNote;            // which note's index is loaded; cleared to force a reload
+    std::vector<PageIndex> pages;
+    std::vector<Match> matches;
+    int current = -1;
+};
+static FindState gFind;
+
+// Where a note's recognized text lives: %APPDATA%\TrackNote\index\<note>\page0.tsv ...
+static std::filesystem::path IndexDir(const std::string& noteId) {
+    std::string key;
+    for (char c : noteId) key += std::isalnum(static_cast<unsigned char>(c)) ? c : '_';
+    if (key.empty()) key = "note";
+    return AppPaths::DataDir() / "index" / key;
+}
+
+// Reads one page's handwriting and keeps the result in the note's index folder.
+// A page with no handwriting keeps nothing and says nothing. Returns an error message, or ""
+static std::string IndexPage(Canvas& canvas, int page, const std::string& noteId) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    fs::path dir = IndexDir(noteId);
+    fs::create_directories(dir, ec);
+    std::string base = (dir / ("page" + std::to_string(page))).string();
+    auto forget = [&]() {
+        fs::remove(base + ".txt", ec);
+        fs::remove(base + ".tsv", ec);
+        fs::remove(base + ".json", ec);
+    };
+
+    std::vector<const Stroke*> strokes = PageStrokes(canvas.page(page));
+    if (strokes.empty()) { forget(); return ""; }
 
     WriteStrokesJson(strokes, "page_strokes.json");
-    int code = std::system(".venv\\Scripts\\python.exe src\\ml\\pipeline.py page_strokes.json page_result.txt 2> error.txt");
+    std::string command = ".venv\\Scripts\\python.exe src\\ml\\pipeline.py page_strokes.json \"" +
+                          base + ".txt\" 2> error.txt";
+    int code = std::system(command.c_str());
     if (code != 0) {
         std::ifstream err("error.txt");
         std::string e((std::istreambuf_iterator<char>(err)), std::istreambuf_iterator<char>());
-        text = "Failed (code " + std::to_string(code) + "): " + (e.size() > 300 ? e.substr(e.size() - 300) : e);
-        return;
+        return "Failed (code " + std::to_string(code) + "): " +
+               (e.size() > 300 ? e.substr(e.size() - 300) : e);
     }
-    std::ifstream in("page_result.txt");
+    if (!fs::exists(base + ".tsv", ec) || fs::file_size(base + ".tsv", ec) == 0) forget();
+    return "";
+}
+
+static void ConvertPage(Canvas& canvas, const std::string& noteId, std::string& text) {
+    text.clear();
+    int page = canvas.curPageIndex();
+    std::string error = IndexPage(canvas, page, noteId);
+    gFind.loadedNote.clear();          // the Find window reloads the index next time it draws
+    if (!error.empty()) { text = error; return; }
+    std::ifstream in(IndexDir(noteId) / ("page" + std::to_string(page) + ".txt"));
     text.assign((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 }
 
-static void DrawRecognitionTest(Canvas& canvas) {
+static void DrawRecognitionTest(Canvas& canvas, const std::string& noteId) {
+
     static char expected[2] = "";
     static std::string result;
     ImGui::Begin("Recognition test");
     ImGui::TextUnformatted("Lasso one letter, type what it is, then press the button");
     ImGui::SetNextItemWidth(60);
     ImGui::InputText("Expected letter", expected, sizeof(expected));
-    if (ImGui::Button("Test recognize")) TestRecognize(canvas, expected, result);
     ImGui::TextWrapped("Model says: %s", result.c_str());
-    ImGui::Separator();
-    ImGui::TextUnformatted("Record a word: lasso it, type it, press Save");
-    static char wordLabel[32] = "";
-    static std::string wordMessage;
-    ImGui::SetNextItemWidth(160);
-    ImGui::InputText("Word", wordLabel, sizeof(wordLabel));
-    if (ImGui::Button("Save word sample")) SaveWordSample(canvas, wordLabel, wordMessage);
-    ImGui::TextWrapped("%s", wordMessage.c_str());
 
-    int saved = 0;
-    std::error_code ec;
-    for (auto& entry : std::filesystem::directory_iterator("ml/data/words", ec)) { (void)entry; saved++; }
-    ImGui::Text("Words saved: %d", saved);
     ImGui::Separator();
     static char sampleLabel[32] = "";
     static std::string sampleMessage, pageText;
@@ -197,7 +231,7 @@ static void DrawRecognitionTest(Canvas& canvas) {
     ImGui::InputText("What you wrote", sampleLabel, sizeof(sampleLabel));
     if (ImGui::Button("Save stroke sample")) SaveStrokeSample(canvas, sampleLabel, sampleMessage);
     ImGui::TextWrapped("%s", sampleMessage.c_str());
-    if (ImGui::Button("Convert page")) ConvertPage(canvas, pageText);
+    if (ImGui::Button("Convert page")) ConvertPage(canvas, noteId, pageText);
     ImGui::TextWrapped("%s", pageText.c_str());
     ImGui::End();
 }
@@ -833,6 +867,138 @@ static void DrawSelectionOverlay(ImDrawList* draw,
     }
 }
 
+// Centers the camera on a match and zooms so it's easy to read
+static void SnapTo(EditorUi& ui, Canvas& canvas, const Match& m) {
+    if (m.page != canvas.curPageIndex()) canvas.goToPage(m.page);
+    Vector2 px = ui.cameraCanvas;                      // the canvas size in pixels
+    if (px.x <= 0 || px.y <= 0) return;
+    double aspect = px.x / px.y;
+    double boxW = m.x1 - m.x0, boxH = m.y1 - m.y0;
+    double visibleW = std::max(boxW * 4.0, boxH * 4.0 * aspect);
+    visibleW = std::clamp(visibleW, px.x / 4.0, px.x * 4.0);   // at most 4x in or out
+    ui.camera.SetRotation(0.0);
+    ui.camera.SetSize(Vector2(visibleW, visibleW / aspect));
+    ui.camera.SetPosition(Vector2((m.x0 + m.x1) / 2.0, (m.y0 + m.y1) / 2.0));
+}
+
+static void RunSearch(EditorUi& ui, Canvas& canvas, bool snap) {
+    FindState& f = gFind;
+    f.matches = FindMatches(f.pages, f.query);
+    f.current = f.matches.empty() ? -1 : 0;
+    if (snap && f.current >= 0) SnapTo(ui, canvas, f.matches[0]);
+}
+
+static void StepMatch(EditorUi& ui, Canvas& canvas, int direction) {
+    FindState& f = gFind;
+    if (f.matches.empty()) return;
+    int n = static_cast<int>(f.matches.size());
+    f.current = ((f.current + direction) % n + n) % n;
+    SnapTo(ui, canvas, f.matches[f.current]);
+}
+
+// A yellow box over every match on this page, stronger on the current one
+static void DrawFindHighlights(ImDrawList* draw,
+                               const std::function<ImVec2(float, float)>& project, int page) {
+    const FindState& f = gFind;
+    if (!f.open) return;
+    for (int i = 0; i < static_cast<int>(f.matches.size()); i++) {
+        const Match& m = f.matches[i];
+        if (m.page != page) continue;
+        bool current = i == f.current;
+        const float pad = 6.0f;   // world units
+        ImVec2 p[4] = {project(m.x0 - pad, m.y0 - pad), project(m.x1 + pad, m.y0 - pad),
+                       project(m.x1 + pad, m.y1 + pad), project(m.x0 - pad, m.y1 + pad)};
+        draw->AddConvexPolyFilled(p, 4, current ? IM_COL32(255, 214, 0, 110) : IM_COL32(255, 214, 0, 55));
+        draw->AddPolyline(p, 4, current ? IM_COL32(230, 150, 0, 255) : IM_COL32(230, 170, 0, 140),
+                          ImDrawFlags_Closed, current ? 2.5f : 1.0f);
+    }
+}
+
+static void DrawFindWindow(EditorUi& ui, Canvas& canvas, const std::string& noteId) {
+    FindState& f = gFind;
+    if (!f.open) return;
+
+    if (f.loadedNote != noteId) {
+        f.loadedNote = noteId;
+        f.pages = LoadNoteIndex(IndexDir(noteId));
+        RunSearch(ui, canvas, false);
+    }
+
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x - 380, vp->WorkPos.y + 110),
+                            ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(360, 0), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Find in note", &f.open)) {
+        ImGui::End();
+        return;
+    }
+
+    if (f.focusBox) { ImGui::SetKeyboardFocusHere(); f.focusBox = false; }
+    ImGui::SetNextItemWidth(-1);
+    bool edited = ImGui::InputTextWithHint("##find", "Word or phrase", f.query, sizeof(f.query));
+    // Enter takes the focus off a one line box, so it's seen as the box being left
+    bool enter = ImGui::IsItemDeactivated() &&
+                 (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter));
+    if (edited) RunSearch(ui, canvas, true);
+    if (enter) { StepMatch(ui, canvas, +1); f.focusBox = true; }
+
+    ImGui::Text("Indexed pages: %d", static_cast<int>(f.pages.size()));
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Index this page")) {
+        IndexPage(canvas, canvas.curPageIndex(), noteId);
+        f.pages = LoadNoteIndex(IndexDir(noteId));
+        RunSearch(ui, canvas, false);
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Index all")) {
+        for (int i = 0; i < canvas.pageCount(); i++) IndexPage(canvas, i, noteId);
+        f.pages = LoadNoteIndex(IndexDir(noteId));
+        RunSearch(ui, canvas, false);
+    }
+    ImGui::Separator();
+
+    if (f.matches.empty()) {
+        if (f.pages.empty()) ImGui::TextDisabled("Nothing indexed yet. Press \"Index this page\".");
+        else if (!f.query[0]) ImGui::TextDisabled("Type a word to find it.");
+        else ImGui::TextDisabled("No match.");
+        ImGui::End();
+        return;
+    }
+
+    const Match& m = f.matches[f.current];
+    ImGui::Text("Match %d of %d, page %d", f.current + 1, static_cast<int>(f.matches.size()), m.page + 1);
+    ImGui::SameLine();
+    if (ImGui::SmallButton("<")) StepMatch(ui, canvas, -1);
+    ImGui::SameLine();
+    if (ImGui::SmallButton(">")) StepMatch(ui, canvas, +1);
+
+    // Reading what's here again, since the match may not be the model's first choice
+    const Match& shown = f.matches[f.current];
+    ImGui::Text("Read as \"%s\"   confidence %d%%", shown.read.c_str(),
+                static_cast<int>(std::lround(shown.confidence * 100)));
+
+    // For each letter, what the model thought it might be. The typed letter is highlighted
+    float rows = std::min(8.0f, static_cast<float>(shown.chars.size()));
+    ImVec4 accent = ImGui::ColorConvertU32ToFloat4(Palette::Accent);
+    if (ImGui::BeginChild("##confidence", ImVec2(0, rows * ImGui::GetTextLineHeightWithSpacing() + 8),
+                          ImGuiChildFlags_None)) {
+        for (const MatchChar& mc : shown.chars) {
+            ImGui::Text("%c", mc.wanted);
+            for (int g = 0; g < 3; g++) {
+                if (mc.guess[g].empty()) continue;
+                ImGui::SameLine(40.0f + g * 90.0f);
+                bool wanted = mc.guess[g].size() == 1 &&
+                              std::tolower(static_cast<unsigned char>(mc.guess[g][0])) == mc.wanted;
+                ImGui::TextColored(wanted ? accent : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled),
+                                   "%s %d%%", mc.guess[g].c_str(),
+                                   static_cast<int>(std::lround(mc.conf[g] * 100)));
+            }
+        }
+    }
+    ImGui::EndChild();
+    ImGui::End();
+}
+
 static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
                        InputManager& input) {
     ImVec2 min = ImGui::GetCursorScreenPos();
@@ -978,6 +1144,10 @@ static void DrawCanvas(EditorUi& ui, Canvas& canvas, const std::string& noteId,
     DrawStrokes(draw, min, ui, dSize, canvas);
     if (!capturing) {
         DrawStrokes(draw, min, ui, dSize, ui.cueCanvas);
+    }
+
+    if (!capturing) {
+        DrawFindHighlights(draw, toScreen, canvas.curPageIndex());
     }
 
     if (!capturing && !ui.shapeTool && ui.tool == Tool::Lasso) {
@@ -1681,6 +1851,11 @@ void DrawEditorScreen(App& app) {
     }
     ImGui::SetItemTooltip("The draw key, and the keys for the drawing mode, "
                           "cue, pen, eraser and trackpad area");
+    ImGui::SameLine();
+    if (ImGui::Button("Find")) {
+        gFind.open = !gFind.open;
+        gFind.focusBox = gFind.open;
+    }
     ImGui::EndGroup();
     ui.headerWidth = ImGui::GetItemRectSize().x;
 
@@ -1699,7 +1874,13 @@ void DrawEditorScreen(App& app) {
         if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_V)) canvas.pasteClipboard();
         if (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace))
             canvas.deleteSelection();
+
+        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_F)) {
+            gFind.open = true;
+            gFind.focusBox = true;
+        }
     }
+
     if (ui.selectTool && !ImGui::GetIO().WantTextInput &&
         (ImGui::IsKeyPressed(ImGuiKey_Delete) ||
          ImGui::IsKeyPressed(ImGuiKey_Backspace))) {
@@ -1709,7 +1890,8 @@ void DrawEditorScreen(App& app) {
     if (!ui.exporter.IsCapturing()) {
         DrawShapeWindow(ui);
         DrawPagesWindow(ui, canvas, note->id);
-        DrawRecognitionTest(canvas);
+        DrawFindWindow(ui, canvas, note->id);
+        DrawRecognitionTest(canvas, note->id);
         DrawTrackpadAreaWindow(ui, app.input);
         DrawShortcutsWindow(ui.shortcuts, ui.drawKey, ui.showShortcuts);
         DrawUndoHistory(canvas, ui.showHistory);

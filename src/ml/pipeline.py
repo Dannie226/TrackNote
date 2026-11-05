@@ -165,6 +165,19 @@ def classify_top(char_strokes, k=3):
     return [(labels[i] if i < len(labels) else "?", float(scores[i])) for i in order]
 
 
+def write_index(page, path):
+    """One line per character: line, word, box, then the model's top three guesses."""
+    with open(path, "w", encoding="utf-8") as f:
+        for li, words in enumerate(page):
+            for wi, w in enumerate(words):
+                for c in w:
+                    x0, y0, x1, y1 = c["box"]
+                    opts = (c["options"] + [("", 0.0)] * 3)[:3]
+                    cols = [li, wi, f"{x0:.1f}", f"{y0:.1f}", f"{x1:.1f}", f"{y1:.1f}"]
+                    for t, p in opts:
+                        cols += [t, f"{p:.3f}"]
+                    f.write("\t".join(str(x) for x in cols) + "\n")
+
 def classify(char_strokes):
     """The model's best guess for one character, as (letter, confidence)."""
     return classify_top(char_strokes, 1)[0]
@@ -185,9 +198,12 @@ def recognize(strokes):
         for c in line:
             symbol = geometry_symbol(c, strokes, ref_top, ref_bottom, H)
             if symbol:
-                c["text"], c["conf"] = symbol, 1.0
+                c["options"] = [(symbol, 1.0)]
             else:
-                c["text"], c["conf"] = classify([strokes[i] for i in c["strokes"]])
+                c["options"] = classify_top([strokes[i] for i in c["strokes"]], 3)
+
+            c["text"], c["conf"] = c["options"][0]
+
             if prev is not None and c["box"][0] - prev["box"][2] > SPACE_GAP * H:
                 words.append(current)
                 current = []
@@ -209,6 +225,8 @@ def main():
 
     with open(out_path, "w", encoding="utf-8") as f:
         f.write(page_text(page))
+
+    write_index(page, os.path.splitext(out_path)[0] + ".tsv")
 
     # Word boxes and stroke numbers, for search results and camera snapping later
     details = {"lines": [[{

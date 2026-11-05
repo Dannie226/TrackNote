@@ -49,8 +49,16 @@ void App::UseSampleNotes() {
 
 
 bool App::Register() {
-    return RegisterAccount(loginUi.username, loginUi.password,
-                           sizeof(loginUi.password), loginUi.error);
+    loginUi.notice.clear();
+    if (!RegisterAccount(loginUi.username, loginUi.password,
+                         sizeof(loginUi.password), loginUi.error)) {
+        return false;
+    }
+    // RegisterAccount reports success in the same string as errors
+    loginUi.notice = std::move(loginUi.error);
+    loginUi.error.clear();
+    loginUi.registering = false;
+    return true;
 }
 
 // no login management yet so any two non-empty inputs gets "logged in"
@@ -72,6 +80,8 @@ bool App::LogIn() {
 void App::LogOut() {
     session.Clear();
     loginUi.error.clear();
+    loginUi.notice.clear();
+    loginUi.registering = false;
     screen = Screen::Login;
 }
 

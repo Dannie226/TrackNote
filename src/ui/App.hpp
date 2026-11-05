@@ -23,6 +23,8 @@ struct LoginUi {
     char username[64] = "";
     char password[64] = "";
     std::string error;
+    std::string notice;       // good news, like "confirmation email sent"
+    bool registering = false; // the card creates an account instead of logging in
     // provider icons loaded on the first frame. 0 if a
     // logo couldn't be loaded.
     uint32_t providerIcons[static_cast<int>(OAuthProvider::Count)] = {};
@@ -159,7 +161,9 @@ struct App {
     void UseSampleNotes();
     
     /*
-     * Unused
+     * Creates an account from the login fields. On success loginUi.notice
+     * says what to do next and the card goes back to logging in. Returns
+     * false, with loginUi.error set, if it can't
      */
     bool Register();
 

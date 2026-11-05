@@ -2,6 +2,8 @@
 #include "./ImageTexture.hpp"
 #include "./Widgets.hpp"
 
+#include "auth/Wipe.hpp"
+
 #ifdef __APPLE__
 #include "MacBundle/BundlePaths.hpp"
 #endif
@@ -20,7 +22,11 @@ static constexpr float kLogoWidth = 176.0f;
 // Height over width of tracknote-logo.svg's viewBox (1000 x 192)
 static constexpr float kLogoAspect = 192.0f / 1000.0f;
 static constexpr float kLogoHeight = kLogoWidth * kLogoAspect;
-static constexpr const char* kSubtitle = "Sign in to your workspace";
+static constexpr float kToggleHeight = 24.0f;
+
+static const char* Subtitle(const LoginUi& login) {
+    return login.registering ? "Create your account" : "Sign in to your workspace";
+}
 
 struct ProviderButtonInfo {
     OAuthProvider provider;
@@ -77,7 +83,7 @@ static float LogoHeight(const LoginUi& login, const Fonts& fonts) {
 // From the top of the logo to the first field
 static float HeaderHeight(const LoginUi& login, const Fonts& fonts) {
     return LogoHeight(login, fonts) + kSubtitleGap +
-           ui::Measure(fonts.body, kSubtitle).y + kHeaderGap;
+           ui::Measure(fonts.body, Subtitle(login)).y + kHeaderGap;
 }
 
 // The logo with a muted line under it, centred over the fields. Without
@@ -98,9 +104,9 @@ static void Header(const LoginUi& login, const Fonts& fonts, ImVec2 pos,
                      Palette::Text, "TrackNote");
     }
     float y = pos.y + LogoHeight(login, fonts) + kSubtitleGap;
-    ImVec2 subtitle = ui::Measure(fonts.body, kSubtitle);
+    ImVec2 subtitle = ui::Measure(fonts.body, Subtitle(login));
     ui::DrawText(draw, fonts.body, ImVec2(pos.x + (width - subtitle.x) / 2, y),
-                 Palette::TextMuted, kSubtitle);
+                 Palette::TextMuted, Subtitle(login));
 }
 
 // Field with the theme's frame, made as tall as the button
@@ -115,8 +121,9 @@ static bool Field(const char* id, const char* hint, char* buffer,
     return entered;
 }
 
-// Full width, filled with the accent like ui::Button's primary style
-static bool LoginButton(const Fonts& fonts, float width) {
+// Full width, filled with the accent like ui::Button's primary style.
+// `label` carries its own ImGui id
+static bool LoginButton(const Fonts& fonts, const char* label, float width) {
     ImGui::PushFont(fonts.medium, fonts.medium->LegacySize);
     ImGui::PushStyleColor(ImGuiCol_Button, Palette::Accent);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Palette::AccentHover);
@@ -124,10 +131,28 @@ static bool LoginButton(const Fonts& fonts, float width) {
     ImGui::PushStyleColor(ImGuiCol_Text, Palette::White);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
-    bool clicked = ImGui::Button("Log in##login", ImVec2(width, kRowHeight));
+    bool clicked = ImGui::Button(label, ImVec2(width, kRowHeight));
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor(4);
     ImGui::PopFont();
+    return clicked;
+}
+
+// Text-only button, centred, that flips the card between logging in and
+// registering
+static bool ModeToggle(const Fonts& fonts, const char* label, const char* id,
+                       float width) {
+    ImVec2 pos = ImGui::GetCursorScreenPos();
+    bool clicked = ImGui::InvisibleButton(id, ImVec2(width, kToggleHeight));
+    bool hovered = ImGui::IsItemHovered();
+    ImVec2 text = ui::Measure(fonts.medium, label);
+    ui::DrawText(ImGui::GetWindowDrawList(), fonts.medium,
+                 ImVec2(pos.x + (width - text.x) / 2,
+                        pos.y + (kToggleHeight - text.y) / 2),
+                 hovered ? Palette::AccentHover : Palette::Accent, label);
+    if (hovered) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    }
     return clicked;
 }
 
@@ -188,11 +213,17 @@ void DrawLoginScreen(App& app) {
     float spacing = ImGui::GetStyle().ItemSpacing.y;
     float inner = kCardWidth - 2 * kCardPad;
 
-    // Two fields, the login button, the divider, and the provider buttons
+    // Two fields, the main button, the divider, the provider buttons, and
+    // the toggle between logging in and registering
     int providers = static_cast<int>(OAuthProvider::Count);
-    int items = 4 + providers;
-    float content = (3 + providers) * kRowHeight + ImGui::GetFontSize();
+    int items = 5 + providers;
+    float content = (3 + providers) * kRowHeight + ImGui::GetFontSize() +
+                    kToggleHeight;
     if (!login.error.empty()) {
+        items++;
+        content += ImGui::GetFontSize();
+    }
+    if (!login.notice.empty()) {
         items++;
         content += ImGui::GetFontSize();
     }
@@ -213,20 +244,34 @@ void DrawLoginScreen(App& app) {
     Header(login, app.fonts, ImVec2(left, card.y + kCardPad), inner);
     ImGui::SetCursorScreenPos(ImVec2(left, card.y + kCardPad + header));
     ImGui::BeginGroup();
-    Field("##login-username", "Username", login.username,
+    bool registering = login.registering;
+    Field("##login-username", registering ? "Email" : "Username", login.username,
           sizeof(login.username), inner, ImGuiInputTextFlags_None);
-    // Enter in the password field logs in, like the button
-    bool entered = Field("##login-password", "Password", login.password,
+    // Enter in the password field submits, like the button
+    bool entered = Field("##login-password",
+                         registering ? "Password (15 to 64 characters)"
+                                     : "Password",
+                         login.password,
                          sizeof(login.password), inner,
                          ImGuiInputTextFlags_Password |
                              ImGuiInputTextFlags_EnterReturnsTrue);
-    if (LoginButton(app.fonts, inner) || entered) {
-        app.LogIn();
+    if (LoginButton(app.fonts,
+                    registering ? "Create account##register" : "Log in##login",
+                    inner) ||
+        entered) {
+        if (registering) {
+            app.Register();
+        } else {
+            app.LogIn();
+        }
     }
     if (!login.error.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, Palette::Error);
         ImGui::TextUnformatted(login.error.c_str());
         ImGui::PopStyleColor();
+    }
+    if (!login.notice.empty()) {
+        ImGui::TextUnformatted(login.notice.c_str());
     }
 
     Divider(app.fonts, inner);
@@ -235,6 +280,16 @@ void DrawLoginScreen(App& app) {
         if (ProviderButton(info, app.fonts, icon, inner)) {
             app.LogInWith(info.provider);
         }
+    }
+    if (ModeToggle(app.fonts,
+                   registering ? "Log in"
+                               : "Create an account",
+                   "##login-mode", inner)) {
+        // Start the other form clean, and don't leave a password behind
+        login.registering = !registering;
+        login.error.clear();
+        login.notice.clear();
+        Wipe(login.password, sizeof(login.password));
     }
     ImGui::EndGroup();
 }

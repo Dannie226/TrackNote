@@ -210,7 +210,7 @@ void UpdateAccount(App& app) {
                                 std::future_status::ready) {
         AccountFetch result = ui.fetch.get();
         ui.loadError = result.error;
-        if (result.error.empty()) {
+        if (result.error.empty() && app.server.Ready()) {
             ui.email = result.email;
             ui.hasPassword = result.hasPassword;
         }

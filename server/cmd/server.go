@@ -42,9 +42,9 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 
 	storage := storage.NewFileStore(awsCfg, "tracknote-bucket")
 
-	mux.Handle("/account/basic/", http.StripPrefix("/account/basic/", basicAuthenticator.GetHandler()))
+	mux.Handle("/account/basic/", http.StripPrefix("/account/basic", basicAuthenticator.GetHandler()))
 
-	mux.Handle("/account/oidc/google", googleOIDC.GetHandler())
+	mux.Handle("/account/oidc/google/", googleOIDC.GetHandler())
 
 	mux.HandleFunc("POST /upload/upload_token", routes.CreateUploadToken)
 
@@ -56,7 +56,7 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 	mux.HandleFunc("POST /notes/upload_shared", routes.UploadSharedNoteFile(storage))
 
 	mux.HandleFunc("GET /notes/get_note/{filename}", routes.GetNoteFile(storage))
-	mux.HandleFunc("GET /notes/get_shared/{owner}/{filename}", routes.GetNoteFile(storage))
+	mux.HandleFunc("GET /notes/get_shared/{owner}/{filename}", routes.GetSharedNoteFile(storage))
 
 	mux.HandleFunc("POST /notes/delete", routes.DeleteNoteFile(storage))
 
@@ -80,13 +80,16 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 		mux,
 		middleware.LoggingMiddleware,
 		middleware.MaxBytesMiddleware(4*1024, 8*1024*1024*1024, map[string]bool{
-			"/notes/upload": true,
+			"/notes/upload":        true,
+			"/notes/upload_shared": true,
+			"/plugins/upload":      true,
 		}),
 		middleware.SqlMiddleware(pool),
 		middleware.AuthMiddleware([]string{
-			"/account/create",
-			"/account/verify",
-			"/notes/public",
+			"/account/basic",
+			"/account/oidc",
+			"/public",
+			"/notes/public/",
 		}, userSelector, m),
 	), nil
 }

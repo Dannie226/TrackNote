@@ -23,13 +23,13 @@ create table user_basic_auth (
     verify_expiry timestamptz
 );
 
-create table oicd_auth_states (
+create table oidc_auth_states (
     issuer text not null,
     state bytea not null unique,
     client_nonce bytea not null unique
 );
 
-create table user_oicd_auth (
+create table user_oidc_auth (
     user_id bigint not null unique references users(id) on delete cascade,
 
     issuer text not null,
@@ -64,7 +64,7 @@ create table plugins (
     unique (owner, name)
 );
 
-create index plugin_name_search on plugins using GIN(plugin_name_search gin_trgm_ops);
+create index plugin_name_search on plugins using GIN(name gin_trgm_ops);
 
 create table upload_tokens (
     id bigserial primary key,

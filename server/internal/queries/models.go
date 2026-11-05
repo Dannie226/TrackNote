@@ -77,7 +77,7 @@ type NoteSharedWith struct {
 	Permission PermissionLevel
 }
 
-type OicdAuthState struct {
+type OidcAuthState struct {
 	Issuer      string
 	State       []byte
 	ClientNonce []byte
@@ -124,7 +124,7 @@ type UserBasicAuth struct {
 	VerifyExpiry pgtype.Timestamptz
 }
 
-type UserOicdAuth struct {
+type UserOidcAuth struct {
 	UserID   int64
 	Issuer   string
 	UniqueID string

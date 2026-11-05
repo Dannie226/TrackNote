@@ -90,6 +90,12 @@ func (c *EmailClient) SendEmail(message string, to string) error {
 		return fmt.Errorf("Failed to start email: %w", err)
 	}
 
+	err = conn.Rcpt(to, nil)
+
+	if err != nil {
+		return fmt.Errorf("Failed to add email recipient: %w", err)
+	}
+
 	fmt.Fprintf(buf, "From: %s\n", c.cfg.Emailer)
 	fmt.Fprintf(buf, "To: %s\n", to)
 

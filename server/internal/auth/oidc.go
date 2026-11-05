@@ -36,9 +36,8 @@ type OIDCAuthenticator struct {
 }
 
 type OIDCInfo struct {
-	State       string
-	OIDCCode    string
-	ClientNonce string
+	State    string
+	OIDCCode string
 }
 
 func NewOIDCAuthenticator(
@@ -81,6 +80,7 @@ func NewOIDCAuthenticator(
 
 func (a *OIDCAuthenticator) redirHandler(w http.ResponseWriter, r *http.Request, s string) {
 	logger := middleware.GetLogger(r.Context())
+	pool := middleware.GetPool(r.Context())
 
 	waitNonce := r.URL.Query().Get("oidc_wait_nonce")
 
@@ -98,7 +98,7 @@ func (a *OIDCAuthenticator) redirHandler(w http.ResponseWriter, r *http.Request,
 		return
 	}
 
-	c := make(chan []byte)
+	c := make(chan []byte, 1)
 
 	_, loaded := a.waitMap.LoadOrStore(waitNonce, c)
 
@@ -114,13 +114,31 @@ func (a *OIDCAuthenticator) redirHandler(w http.ResponseWriter, r *http.Request,
 
 	encState := base64.RawURLEncoding.EncodeToString(state[:])
 
-	q, tx := middleware.GetQueries(r.Context())
+	tx, err := pool.BeginTx(r.Context(), pgx.TxOptions{
+		IsoLevel:   pgx.RepeatableRead,
+		AccessMode: pgx.ReadWrite,
+	})
 
-	err = q.AddOICDAuthState(r.Context(), a.issuer, state[:], n)
+	if err != nil {
+		logger.Error("Failed to create redirect transaction", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	q := queries.New(tx)
+
+	err = q.AddOIDCAuthState(r.Context(), a.issuer, state[:], n)
 
 	if err != nil {
 		logger.Error("Failed to add OIDC state to database", "error", err)
 		w.WriteHeader(http.StatusInternalServerError)
+
+		err = tx.Rollback(context.Background())
+
+		if err != nil {
+			logger.Error("Failed to rollback redirect transaction", "error", err)
+		}
+
 		return
 
 	}
@@ -171,20 +189,24 @@ type oidcClaims struct {
 	Email   string `json:"email"`
 }
 
-func (a *OIDCAuthenticator) getSubjectClaim(ctx context.Context, q *queries.Queries, info *OIDCInfo) (oidcClaims, string, error) {
+func (a *OIDCAuthenticator) getSubjectClaim(ctx context.Context, q *queries.Queries, callbackURI string, info *OIDCInfo) (oidcClaims, string, error) {
 	returnedState, err := base64.RawURLEncoding.DecodeString(info.State)
 
 	if err != nil {
 		return oidcClaims{}, "", fmt.Errorf("Failed to decode returned state: %w", err)
 	}
 
-	clientNonce, err := q.DeleteOICDAuthState(ctx, returnedState, a.issuer)
+	clientNonce, err := q.DeleteOIDCAuthState(ctx, returnedState, a.issuer)
 
 	if err != nil {
 		return oidcClaims{}, "", fmt.Errorf("Failed to check if database has state: %w", err)
 	}
 
-	oauth2Token, err := a.cfg.Exchange(ctx, info.OIDCCode)
+	oauth2Token, err := a.cfg.Exchange(
+		ctx,
+		info.OIDCCode,
+		oauth2.SetAuthURLParam("redirect_uri", callbackURI),
+	)
 
 	if err != nil {
 		return oidcClaims{}, "", fmt.Errorf("Failed to get oauth token: %w", err)
@@ -218,14 +240,11 @@ func (a *OIDCAuthenticator) AuthenticateUser(ctx context.Context, q *queries.Que
 		return session.SessionInfo{}, ErrIncorrectInfo
 	}
 
-	claims, clientNonce, err := a.getSubjectClaim(ctx, q, oidcInfo)
+	redirectURL := a.redirectBase + a.pathBase + a.name + "/verify/redirect"
+	claims, clientNonce, err := a.getSubjectClaim(ctx, q, redirectURL, oidcInfo)
 
 	if err != nil {
 		return session.SessionInfo{}, err
-	}
-
-	if clientNonce != oidcInfo.ClientNonce {
-		return session.SessionInfo{}, fmt.Errorf("Client nonce mismatch")
 	}
 
 	id, err := q.GetSubjectUserID(ctx, claims.Subject, a.issuer)
@@ -259,14 +278,11 @@ func (a *OIDCAuthenticator) CreateUser(ctx context.Context, q *queries.Queries, 
 		return session.SessionInfo{}, ErrIncorrectInfo
 	}
 
-	claims, clientNonce, err := a.getSubjectClaim(ctx, q, oidcInfo)
+	redirectURL := a.redirectBase + a.pathBase + a.name + "/create/redirect"
+	claims, clientNonce, err := a.getSubjectClaim(ctx, q, redirectURL, oidcInfo)
 
 	if err != nil {
 		return session.SessionInfo{}, err
-	}
-
-	if clientNonce != oidcInfo.ClientNonce {
-		return session.SessionInfo{}, fmt.Errorf("Client nonce mismatch")
 	}
 
 	_, err = q.GetSubjectUserID(ctx, claims.Subject, a.issuer)
@@ -293,10 +309,10 @@ func (a *OIDCAuthenticator) CreateUser(ctx context.Context, q *queries.Queries, 
 		return session.SessionInfo{}, fmt.Errorf("Failed to create selector for user: %w", err)
 	}
 
-	err = q.CreateOICDInfo(ctx, userId, a.issuer, claims.Subject)
+	err = q.CreateOIDCInfo(ctx, userId, a.issuer, claims.Subject)
 
 	if err != nil {
-		return session.SessionInfo{}, fmt.Errorf("Failed to create OICD authentication info: %w", err)
+		return session.SessionInfo{}, fmt.Errorf("Failed to create OIDC authentication info: %w", err)
 	}
 
 	s := session.SessionInfo{}
@@ -321,21 +337,38 @@ func (a *OIDCAuthenticator) GetHandler() http.Handler {
 		a.redirHandler(w, r, redirectURL)
 	})
 
-	mux.HandleFunc("POST /create/redirect", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /create/redirect", func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
+		pool := middleware.GetPool(r.Context())
 
 		i := OIDCInfo{}
 
 		i.OIDCCode = r.URL.Query().Get("code")
 		i.State = r.URL.Query().Get("state")
 
-		q, tx := middleware.GetQueries(r.Context())
+		tx, err := pool.BeginTx(r.Context(), pgx.TxOptions{
+			IsoLevel:   pgx.RepeatableRead,
+			AccessMode: pgx.ReadWrite,
+		})
 
-		_, err := a.CreateUser(r.Context(), q, &i)
+		if err != nil {
+			logger.Error("Failed to start OIDC transaction", "error", err)
+			http.Error(w, "Failed to create user", http.StatusInternalServerError)
+			return
+		}
+
+		q := queries.New(tx)
+
+		_, err = a.CreateUser(r.Context(), q, &i)
 
 		if err != nil {
 			logger.Error("Failed to create user", "error", err)
 			http.Error(w, "Failed to create user", http.StatusInternalServerError)
+			err = tx.Rollback(context.Background())
+
+			if err != nil {
+				logger.Error("Failed to rollback transaction", "error", err)
+			}
 			return
 		}
 
@@ -377,26 +410,45 @@ func (a *OIDCAuthenticator) GetHandler() http.Handler {
 		w.Write(idStr)
 	})
 
-	mux.HandleFunc("/verify/verify", func(w http.ResponseWriter, r *http.Request) {
-		redirectURL := a.redirectBase + a.pathBase + a.name + "/create/verify"
+	mux.HandleFunc("GET /verify/verify", func(w http.ResponseWriter, r *http.Request) {
+		redirectURL := a.redirectBase + a.pathBase + a.name + "/verify/redirect"
 		a.redirHandler(w, r, redirectURL)
 	})
 
-	mux.HandleFunc("/verify/redirect", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /verify/redirect", func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
+		pool := middleware.GetPool(r.Context())
 
 		i := OIDCInfo{}
 
 		i.OIDCCode = r.URL.Query().Get("code")
 		i.State = r.URL.Query().Get("state")
 
-		q, tx := middleware.GetQueries(r.Context())
+		tx, err := pool.BeginTx(r.Context(), pgx.TxOptions{
+			IsoLevel:   pgx.RepeatableRead,
+			AccessMode: pgx.ReadWrite,
+		})
+
+		if err != nil {
+			logger.Error("Failed to start OIDC transaction", "error", err)
+			http.Error(w, "Failed to authenticate user", http.StatusInternalServerError)
+			return
+		}
+
+		q := queries.New(tx)
 
 		s, err := a.AuthenticateUser(r.Context(), q, &i)
 
 		if err != nil {
 			logger.Error("Failed to authenticate user", "error", err)
 			http.Error(w, "Failed to authenticate user", http.StatusInternalServerError)
+
+			err = tx.Rollback(context.Background())
+
+			if err != nil {
+				logger.Error("Failed to rollback transaction", "error", err)
+			}
+
 			return
 		}
 

@@ -171,7 +171,7 @@ func (a *BasicAuthenticator) CreateUser(ctx context.Context, q *queries.Queries,
 	fmt.Fprintf(&b, `You are recieving this email because an account with TrackNote was registered using this email.
 If you did not register with us, please disregard the email.
 If you did register with us, please click the following link.
-<a href="https://tracknoteapp.com/account/create/basic/page?verification_id=%s">https://tracknoteapp.com/account/create/basic/page?verification_id=%s</a>`,
+<a href="https://tracknoteapp.com/account/basic/create/page?verification_id=%s">https://tracknoteapp.com/account/basic/create/page?verification_id=%s</a>`,
 		verString, verString,
 	)
 
@@ -239,7 +239,7 @@ func (a *BasicAuthenticator) GetHandler() http.Handler {
 		w.Write([]byte("Created new user"))
 	})
 
-	http.HandleFunc("POST /create/verify", func(w http.ResponseWriter, r *http.Request) {
+	m.HandleFunc("POST /create/verify", func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
 
 		verId := r.URL.Query().Get("verification_id")
@@ -304,10 +304,10 @@ func (a *BasicAuthenticator) GetHandler() http.Handler {
 		const res = document.getElementById("result")
 		const params = new URLSearchParams(window.location.search);
 
-		fetch("account/create/basic/verify?verification_id=" + params.get("verification_id"), {
+		fetch("/account/basic/create/verify?verification_id=" + params.get("verification_id"), {
 			method: "POST",
 		}).then(r => {
-			if (!response.ok) {
+			if (!r.ok) {
 				res.innerText = "Account Verification Failed";
 			} else {
 				res.innerText = "Account Verification Succeeded";

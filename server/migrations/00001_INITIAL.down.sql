@@ -1,8 +1,11 @@
+drop table public_notes;
 drop table note_shared_with;
 drop type permission_level;
+drop table upload_tokens;
+drop table plugins;
 drop table notes;
-drop table user_oicd_auth;
-drop table oicd_auth_states;
+drop table user_oidc_auth;
+drop table oidc_auth_states;
 drop table user_basic_auth;
 drop table users;
 drop table keys;

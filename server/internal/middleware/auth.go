@@ -74,6 +74,12 @@ func AuthMiddleware(whitelist []string, userSelector *keys.SelectingEncrypter, m
 
 			sel, err := manager.GetUserEncrypter(r.Context(), id)
 
+			if err != nil {
+				logger.Error("Failed to get user encrypter", "error", err)
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+
 			info := &authInfo{
 				userId:         id,
 				globalSelector: userSelector,

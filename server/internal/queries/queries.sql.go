@@ -32,12 +32,12 @@ func (q *Queries) AddNoteSharedWith(ctx context.Context, noteID int64, userID in
 	return err
 }
 
-const AddOICDAuthState = `-- name: AddOICDAuthState :exec
-insert into oicd_auth_states (issuer, state, client_nonce) values ($1, $2, $3)
+const AddOIDCAuthState = `-- name: AddOIDCAuthState :exec
+insert into oidc_auth_states (issuer, state, client_nonce) values ($1, $2, $3)
 `
 
-func (q *Queries) AddOICDAuthState(ctx context.Context, issuer string, state []byte, clientNonce []byte) error {
-	_, err := q.db.Exec(ctx, AddOICDAuthState, issuer, state, clientNonce)
+func (q *Queries) AddOIDCAuthState(ctx context.Context, issuer string, state []byte, clientNonce []byte) error {
+	_, err := q.db.Exec(ctx, AddOIDCAuthState, issuer, state, clientNonce)
 	return err
 }
 
@@ -101,12 +101,12 @@ func (q *Queries) CreateNoteInfo(ctx context.Context, arg CreateNoteInfoParams) 
 	return err
 }
 
-const CreateOICDInfo = `-- name: CreateOICDInfo :exec
-insert into user_oicd_auth (user_id, issuer, unique_id) values ($1, $2, $3)
+const CreateOIDCInfo = `-- name: CreateOIDCInfo :exec
+insert into user_oidc_auth (user_id, issuer, unique_id) values ($1, $2, $3)
 `
 
-func (q *Queries) CreateOICDInfo(ctx context.Context, userID int64, issuer string, uniqueID string) error {
-	_, err := q.db.Exec(ctx, CreateOICDInfo, userID, issuer, uniqueID)
+func (q *Queries) CreateOIDCInfo(ctx context.Context, userID int64, issuer string, uniqueID string) error {
+	_, err := q.db.Exec(ctx, CreateOIDCInfo, userID, issuer, uniqueID)
 	return err
 }
 
@@ -166,7 +166,7 @@ func (q *Queries) CreateUser(ctx context.Context, emailHash []byte, email []byte
 const DeleteIfExpired = `-- name: DeleteIfExpired :exec
 delete from users using user_basic_auth
 where users.id=user_basic_auth.user_id
-and users.id=$1 and user_basic_auth.verify_expiry is null
+and users.id=$1 and user_basic_auth.verify_expiry is not null
 `
 
 func (q *Queries) DeleteIfExpired(ctx context.Context, id int64) error {
@@ -195,12 +195,12 @@ func (q *Queries) DeleteNote(ctx context.Context, id int64) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
-const DeleteOICDAuthState = `-- name: DeleteOICDAuthState :one
-delete from oicd_auth_states where state=$1 and issuer=$2 returning client_nonce
+const DeleteOIDCAuthState = `-- name: DeleteOIDCAuthState :one
+delete from oidc_auth_states where state=$1 and issuer=$2 returning client_nonce
 `
 
-func (q *Queries) DeleteOICDAuthState(ctx context.Context, state []byte, issuer string) ([]byte, error) {
-	row := q.db.QueryRow(ctx, DeleteOICDAuthState, state, issuer)
+func (q *Queries) DeleteOIDCAuthState(ctx context.Context, state []byte, issuer string) ([]byte, error) {
+	row := q.db.QueryRow(ctx, DeleteOIDCAuthState, state, issuer)
 	var client_nonce []byte
 	err := row.Scan(&client_nonce)
 	return client_nonce, err
@@ -543,7 +543,7 @@ func (q *Queries) GetSharedNotes(ctx context.Context, userID int64) ([]GetShared
 }
 
 const GetSubjectUserID = `-- name: GetSubjectUserID :one
-select user_id from user_oicd_auth where unique_id=$1 and issuer=$2
+select user_id from user_oidc_auth where unique_id=$1 and issuer=$2
 `
 
 func (q *Queries) GetSubjectUserID(ctx context.Context, uniqueID string, issuer string) (int64, error) {
@@ -554,7 +554,7 @@ func (q *Queries) GetSubjectUserID(ctx context.Context, uniqueID string, issuer 
 }
 
 const GetUploadTokenId = `-- name: GetUploadTokenId :one
-select id from upload_tokens where token=$1 and user_id=$2 and expiry<$3
+select id from upload_tokens where token=$1 and user_id=$2 and expiry>$3
 `
 
 func (q *Queries) GetUploadTokenId(ctx context.Context, token []byte, userID int64, expiry time.Time) (int64, error) {

@@ -126,23 +126,24 @@ func (m *KeyManager) CreateKey(ctx context.Context, q *queries.Queries, name str
 	exp := time.Now().Add(30 * time.Minute).Unix()
 
 	keyLen := getKeyLength(t)
-	hashNonceSize := m.keyHMAC.BlockSize() + m.keyCipher.BlockSize()
+	hashNonceSize := m.keyHMAC.Size() + m.keyCipher.BlockSize()
 
 	key := make([]byte, hashNonceSize+keyLen)
 	cachedKey := make([]byte, keyLen)
 
 	// Fill nonce and key
-	rand.Read(key[m.keyHMAC.BlockSize():])
+	rand.Read(key[m.keyHMAC.Size():])
 
-	copy(key[hashNonceSize:], cachedKey)
+	copy(cachedKey, key[hashNonceSize:])
 
+	m.keyHMAC.Reset()
 	// Write nonce and key into hmac
-	m.keyHMAC.Write(key[m.keyHMAC.BlockSize():])
+	m.keyHMAC.Write(key[m.keyHMAC.Size():])
 
 	// Write the HMAC sum into the start of the key
 	m.keyHMAC.Sum(key[:0])
 
-	enc := cipher.NewCBCEncrypter(m.keyCipher, key[m.keyHMAC.BlockSize():hashNonceSize])
+	enc := cipher.NewCBCEncrypter(m.keyCipher, key[m.keyHMAC.Size():hashNonceSize])
 
 	enc.CryptBlocks(key[hashNonceSize:], key[hashNonceSize:])
 
@@ -192,6 +193,8 @@ func (m *KeyManager) GetKey(ctx context.Context, name string, t keyType) ([]byte
 		return nil, 0, fmt.Errorf("Failed to acquire database connection")
 	}
 
+	defer conn.Release()
+
 	q := queries.New(conn)
 
 	key, err := q.GetKey(ctx, name)
@@ -201,7 +204,7 @@ func (m *KeyManager) GetKey(ctx context.Context, name string, t keyType) ([]byte
 	}
 
 	m.keyHMAC.Reset()
-	hashNonceSize := m.keyHMAC.BlockSize() + m.keyCipher.BlockSize()
+	hashNonceSize := m.keyHMAC.Size() + m.keyCipher.BlockSize()
 	keyLen := getKeyLength(t)
 
 	// No key in DB
@@ -210,17 +213,17 @@ func (m *KeyManager) GetKey(ctx context.Context, name string, t keyType) ([]byte
 		cachedKey := make([]byte, keyLen)
 
 		// Fill nonce and key
-		rand.Read(key[m.keyHMAC.BlockSize():])
+		rand.Read(key[m.keyHMAC.Size():])
 
-		copy(key[hashNonceSize:], cachedKey)
+		copy(cachedKey, key[hashNonceSize:])
 
 		// Write nonce and key into hmac
-		m.keyHMAC.Write(key[m.keyHMAC.BlockSize():])
+		m.keyHMAC.Write(key[m.keyHMAC.Size():])
 
 		// Write the HMAC sum into the start of the key
 		m.keyHMAC.Sum(key[:0])
 
-		enc := cipher.NewCBCEncrypter(m.keyCipher, key[m.keyHMAC.BlockSize():hashNonceSize])
+		enc := cipher.NewCBCEncrypter(m.keyCipher, key[m.keyHMAC.Size():hashNonceSize])
 
 		enc.CryptBlocks(key[hashNonceSize:], key[hashNonceSize:])
 
@@ -242,8 +245,8 @@ func (m *KeyManager) GetKey(ctx context.Context, name string, t keyType) ([]byte
 		return cachedKey, id, nil
 	}
 
-	keyHMAC := key.KeyCipher[:m.keyHMAC.BlockSize()]
-	keyNonce := key.KeyCipher[m.keyHMAC.BlockSize():hashNonceSize]
+	keyHMAC := key.KeyCipher[:m.keyHMAC.Size()]
+	keyNonce := key.KeyCipher[m.keyHMAC.Size():hashNonceSize]
 	keyCipher := key.KeyCipher[hashNonceSize:]
 
 	if len(keyCipher) != keyLen {

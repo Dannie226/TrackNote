@@ -61,6 +61,14 @@ func (s *S3FileStore) writeToBucket(
 			return
 		}
 
+		err = w.Close()
+		if err != nil {
+			err = fmt.Errorf("Failed to close gzip writer: %w", err)
+			pipeWrite.CloseWithError(err)
+			errCh <- err
+			return
+		}
+
 		err = enc.Close()
 		if err != nil {
 			err = fmt.Errorf("Failed to read close encrypter: %w", err)
@@ -77,6 +85,8 @@ func (s *S3FileStore) writeToBucket(
 		Key:    &objectID,
 		Body:   pipeRead,
 	})
+
+	pipeRead.Close()
 
 	if ferr, ok := <-errCh; ok {
 		return fmt.Errorf("Failed to read input file: %w", ferr)
@@ -110,7 +120,7 @@ func (s *S3FileStore) StoreNote(
 	if err != nil {
 		rand.Read(noteKey[:])
 		rand.Read(iv[:])
-		objectId := make([]byte, 256)
+		objectId = make([]byte, 256)
 
 		rand.Read(objectId)
 
@@ -181,7 +191,7 @@ func (s *S3FileStore) StorePlugin(
 	if err != nil {
 		rand.Read(noteKey[:])
 		rand.Read(iv[:])
-		objectId := make([]byte, 256)
+		objectId = make([]byte, 256)
 
 		rand.Read(objectId)
 
@@ -193,7 +203,7 @@ func (s *S3FileStore) StorePlugin(
 			Owner:       userId,
 			Name:        pluginName,
 			Description: description,
-			Checksum:    nil,
+			Checksum:    make([]byte, 0),
 			ObjectID:    objectId[:],
 		})
 

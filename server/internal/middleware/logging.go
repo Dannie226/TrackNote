@@ -35,6 +35,10 @@ func (w *statusResponseWriter) WriteHeader(code int) {
 }
 
 func (w *statusResponseWriter) Write(p []byte) (int, error) {
+	if !w.writtenHeader {
+		w.WriteHeader(http.StatusOK)
+	}
+
 	return w.w.Write(p)
 }
 

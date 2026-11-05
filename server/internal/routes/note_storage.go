@@ -71,7 +71,7 @@ func UploadSharedNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 		err := ValidateUploadToken(r, userId, q)
 
 		if err != nil {
-			logger.Error("Failed to validate upload token: %w", err)
+			logger.Error("Failed to validate upload token", "error", err)
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
@@ -115,6 +115,7 @@ func UploadSharedNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 		if err != nil {
 			logger.Error("Failed to get owner encrypter", "error", err)
 			w.WriteHeader(http.StatusInternalServerError)
+			return
 		}
 
 		nameHash := ownerSel.GetDataHash([]byte(fileName))
@@ -226,6 +227,7 @@ func GetSharedNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 		if err != nil {
 			logger.Error("Failed to get owner encrypter", "error", err)
 			http.Error(w, "Failed to get shared note", http.StatusInternalServerError)
+			return
 		}
 
 		nameHash := ownerSel.GetDataHash([]byte(fileName))
@@ -369,12 +371,20 @@ func DeleteNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 			return
 		}
 
-		q, _ := middleware.GetQueries(r.Context())
+		q, tx := middleware.GetQueries(r.Context())
 
 		err = storage.DeleteNote(r.Context(), info.FileName, userId, userSel, q)
 
 		if err != nil {
 			logger.Error("Failed to delete note", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		err = tx.Commit(r.Context())
+
+		if err != nil {
+			logger.Error("Failed to commit deletion", "error", err)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}

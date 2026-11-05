@@ -22,7 +22,7 @@ func UploadPlugin(storage *storage.S3FileStore) http.HandlerFunc {
 		err := ValidateUploadToken(r, userId, q)
 
 		if err != nil {
-			logger.Error("Failed to validate upload token: %w", err)
+			logger.Error("Failed to validate upload token", "error", err)
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
@@ -123,12 +123,20 @@ func DeletePlugin(storage *storage.S3FileStore) http.HandlerFunc {
 			return
 		}
 
-		q, _ := middleware.GetQueries(r.Context())
+		q, tx := middleware.GetQueries(r.Context())
 
 		err = storage.DeletePlugin(r.Context(), info.PluginName, userId, userSel, q)
 
 		if err != nil {
 			logger.Error("Failed to delete plugin", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		err = tx.Commit(r.Context())
+
+		if err != nil {
+			logger.Error("Failed to commit deletion", "error", err)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
@@ -157,17 +165,17 @@ func ListPlugins(w http.ResponseWriter, r *http.Request) {
 
 	ss := strings.Builder{}
 
-	for c := range searchString {
+	for _, c := range searchString {
 		switch c {
 		case '\\', '%', '_':
 			ss.WriteRune('\\')
-			ss.WriteRune(rune(c))
+			ss.WriteRune(c)
 
 		case ' ':
 			ss.WriteRune('%')
 
 		default:
-			ss.WriteRune(rune(c))
+			ss.WriteRune(c)
 		}
 	}
 

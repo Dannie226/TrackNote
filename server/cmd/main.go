@@ -80,43 +80,41 @@ func main() {
 		log.Fatal(srv.ListenAndServe())
 	})()
 
-	go (func() {
-		srvCfg := &tls.Config{
-			MinVersion: tls.VersionTLS13,
-			CurvePreferences: []tls.CurveID{
-				tls.X25519MLKEM768, // Go 1.24+
-				tls.X25519,         // Go 1.8+
-				tls.CurveP256,
-				tls.CurveP384,
-			},
-			Certificates: []tls.Certificate{
-				cert,
-			},
-			NextProtos: []string{"h2", "http/1.1"},
-		}
+	srvCfg := &tls.Config{
+		MinVersion: tls.VersionTLS13,
+		CurvePreferences: []tls.CurveID{
+			tls.X25519MLKEM768, // Go 1.24+
+			tls.X25519,         // Go 1.8+
+			tls.CurveP256,
+			tls.CurveP384,
+		},
+		Certificates: []tls.Certificate{
+			cert,
+		},
+		NextProtos: []string{"h2", "http/1.1"},
+	}
 
-		srvList, err := tls.Listen("tcp", ":8443", srvCfg)
+	srvList, err := tls.Listen("tcp", ":8443", srvCfg)
 
-		if err != nil {
-			log.Fatal(err)
-		}
+	if err != nil {
+		log.Fatal(err)
+	}
 
-		protocols := &http.Protocols{}
+	protocols := &http.Protocols{}
 
-		protocols.SetUnencryptedHTTP2(true)
-		protocols.SetHTTP1(true)
+	protocols.SetUnencryptedHTTP2(true)
+	protocols.SetHTTP1(true)
 
-		srv := &http.Server{
-			Addr:      ":8443",
-			Handler:   handler,
-			Protocols: protocols,
+	srv := &http.Server{
+		Addr:      ":8443",
+		Handler:   handler,
+		Protocols: protocols,
 
-			MaxHeaderBytes: 1024,
-			IdleTimeout:    1 * time.Minute,
-			// Consider setting ReadTimeout, WriteTimeout, and IdleTimeout
-			// to prevent connections from taking resources indefinitely.
-		}
+		MaxHeaderBytes: 1024,
+		IdleTimeout:    1 * time.Minute,
+		// Consider setting ReadTimeout, WriteTimeout, and IdleTimeout
+		// to prevent connections from taking resources indefinitely.
+	}
 
-		log.Fatal(srv.Serve(srvList))
-	})()
+	log.Fatal(srv.Serve(srvList))
 }

@@ -1,5 +1,5 @@
 -- name: GetSubjectUserID :one
-select user_id from user_oicd_auth where unique_id=$1 and issuer=$2;
+select user_id from user_oidc_auth where unique_id=$1 and issuer=$2;
 
 -- name: GetBasicInfoByUsername :one
 select user_id, username, password_salt, password_hash, verify_string from user_basic_auth where username_hash=$1;
@@ -32,22 +32,22 @@ update user_basic_auth set verify_string=NULL, verify_expiry=NULL where user_id=
 -- name: DeleteIfExpired :exec
 delete from users using user_basic_auth
 where users.id=user_basic_auth.user_id
-and users.id=$1 and user_basic_auth.verify_expiry is null;
+and users.id=$1 and user_basic_auth.verify_expiry is not null;
 
 -- name: DeleteUser :exec
 delete from users where id=$1;
 
--- name: CreateOICDInfo :exec
-insert into user_oicd_auth (user_id, issuer, unique_id) values ($1, $2, $3);
+-- name: CreateOIDCInfo :exec
+insert into user_oidc_auth (user_id, issuer, unique_id) values ($1, $2, $3);
 
 -- name: CreateUser :one
 insert into users(email_hash, email) values ($1, $2) returning id;
 
--- name: AddOICDAuthState :exec
-insert into oicd_auth_states (issuer, state, client_nonce) values ($1, $2, $3);
+-- name: AddOIDCAuthState :exec
+insert into oidc_auth_states (issuer, state, client_nonce) values ($1, $2, $3);
 
--- name: DeleteOICDAuthState :one
-delete from oicd_auth_states where state=$1 and issuer=$2 returning client_nonce;
+-- name: DeleteOIDCAuthState :one
+delete from oidc_auth_states where state=$1 and issuer=$2 returning client_nonce;
 
 -- name: ValidateUserSession :one
 select id from users where session_id=$1 and session_expiry>=now();
@@ -104,7 +104,7 @@ delete from notes where id=$1;
 insert into upload_tokens(token, user_id, expiry) values ($1, $2, $3);
 
 -- name: GetUploadTokenId :one
-select id from upload_tokens where token=$1 and user_id=$2 and expiry<$3;
+select id from upload_tokens where token=$1 and user_id=$2 and expiry>$3;
 
 -- name: DeleteUploadToken :exec
 delete from upload_tokens where id=$1;

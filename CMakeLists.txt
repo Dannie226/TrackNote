@@ -15,7 +15,12 @@ add_subdirectory(libraries/glad)
 
 add_executable(TrackNote
     src/main.cpp
+    src/auth/Auth.cpp
+    src/auth/Http.cpp
+    src/auth/Session.cpp
+    src/auth/Wipe.cpp
     src/ui/App.cpp
+    src/ui/LoginScreen.cpp
     src/ui/LibraryScreen.cpp
     src/ui/CanvasCue.cpp
     src/ui/Theme.cpp
@@ -81,6 +86,9 @@ target_include_directories(TrackNote PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/libraries/stb_image
 )
 
+find_package(CURL REQUIRED)
+
+target_link_libraries(TrackNote PRIVATE CURL::libcurl)
 
 # PDF import renders with PDFium (BSD-3-Clause / Apache-2.0). Download a build
 # from https://github.com/bblanchon/pdfium-binaries/releases (MIT packaging)
@@ -267,6 +275,17 @@ target_link_libraries(tracknote_library PUBLIC tracknote_tools)
 # add_executable(DiskNoteSourceTests tests/DiskNoteSourceTests.cpp)
 # target_link_libraries(DiskNoteSourceTests PRIVATE tracknote_library)
 # add_test(NAME DiskNoteSourceTests COMMAND DiskNoteSourceTests)
+
+add_executable(SessionTests
+    tests/SessionTests.cpp
+    src/auth/Auth.cpp
+    src/auth/Http.cpp
+    src/auth/Session.cpp
+    src/auth/Wipe.cpp
+)
+target_include_directories(SessionTests PRIVATE src)
+target_link_libraries(SessionTests PRIVATE CURL::libcurl)
+add_test(NAME SessionTests COMMAND SessionTests)
 
 # Text boxes in the undo tree and the note file
 add_executable(TextBoxSaveTests tests/TextBoxSaveTests.cpp)

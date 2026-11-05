@@ -4,6 +4,12 @@ select user_id from user_oidc_auth where unique_id=$1 and issuer=$2;
 -- name: GetBasicInfoByUsername :one
 select user_id, username, password_salt, password_hash, verify_string from user_basic_auth where username_hash=$1;
 
+-- name: GetPasswordInfo :one
+select password_salt, password_hash from user_basic_auth where user_id=$1;
+
+-- name: UpdatePasswordInfo :execrows
+update user_basic_auth set password_hash=$1, password_salt=$2 where user_id=$3;
+
 -- name: GetUserIDByEmail :one
 select id from users where email_hash=$1;
 

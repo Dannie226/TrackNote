@@ -373,6 +373,22 @@ func (q *Queries) GetOwnedNotes(ctx context.Context, owner int64) ([]GetOwnedNot
 	return items, nil
 }
 
+const GetPasswordInfo = `-- name: GetPasswordInfo :one
+select password_salt, password_hash from user_basic_auth where user_id=$1
+`
+
+type GetPasswordInfoRow struct {
+	PasswordSalt []byte
+	PasswordHash []byte
+}
+
+func (q *Queries) GetPasswordInfo(ctx context.Context, userID int64) (GetPasswordInfoRow, error) {
+	row := q.db.QueryRow(ctx, GetPasswordInfo, userID)
+	var i GetPasswordInfoRow
+	err := row.Scan(&i.PasswordSalt, &i.PasswordHash)
+	return i, err
+}
+
 const GetPluginChecksum = `-- name: GetPluginChecksum :one
 select checksum from plugins where owner=$1 and name=$2
 `
@@ -718,6 +734,18 @@ delete from public_notes where note_id=$1
 
 func (q *Queries) UnpublishNote(ctx context.Context, noteID int64) (int64, error) {
 	result, err := q.db.Exec(ctx, UnpublishNote, noteID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const UpdatePasswordInfo = `-- name: UpdatePasswordInfo :execrows
+update user_basic_auth set password_hash=$1, password_salt=$2 where user_id=$3
+`
+
+func (q *Queries) UpdatePasswordInfo(ctx context.Context, passwordHash []byte, passwordSalt []byte, userID int64) (int64, error) {
+	result, err := q.db.Exec(ctx, UpdatePasswordInfo, passwordHash, passwordSalt, userID)
 	if err != nil {
 		return 0, err
 	}

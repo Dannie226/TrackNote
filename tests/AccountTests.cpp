@@ -18,6 +18,16 @@ static void TestValidEmail() {
     CHECK(!IsValidEmail("a@b@purdue.edu"));
 }
 
+static void TestFirstName() {
+    // The server's accounts are named by their email
+    CHECK(FirstName("pedro@purdue.edu") == "pedro");
+    CHECK(FirstName("pedro.ventura@purdue.edu") == "pedro.ventura");
+    // The sample notes' user has a full name
+    CHECK(FirstName("Alice Chen") == "Alice");
+    CHECK(FirstName("Alice") == "Alice");
+    CHECK(FirstName("").empty());
+}
+
 static void TestPasswordError() {
     CHECK(PasswordError("oldpassword", "newpassword", "newpassword").empty());
 
@@ -39,6 +49,7 @@ static void TestPasswordError() {
 
 int main() {
     TestValidEmail();
+    TestFirstName();
     TestPasswordError();
     return CheckResult("AccountTests");
 }

@@ -2,6 +2,7 @@
 #include "./Icons.hpp"
 #include "./Widgets.hpp"
 
+#include "account/Account.hpp"
 #include "account/SharedNotes.hpp"
 
 #include <algorithm>
@@ -77,8 +78,7 @@ static void DrawHeader(App& app, ImVec2 origin, float width) {
                         ImVec2(origin.x + width, origin.y + kHeaderHeight),
                         Palette::HeaderBg);
 
-    const std::string& name = app.library.GetCurrentUser().name;
-    std::string greeting = "Welcome back, " + name.substr(0, name.find(' '));
+    std::string greeting = "Welcome back, " + FirstName(app.UserName());
     std::string where = UsingDisk(app)
                             ? std::string(" notes in ") + ui.notesFolder
                             : " sample notes";

@@ -12,6 +12,11 @@ bool IsValidEmail(const std::string& email) {
            email.back() != '.';
 }
 
+std::string FirstName(const std::string& name) {
+    size_t at = name.find('@');
+    return name.substr(0, at != std::string::npos ? at : name.find(' '));
+}
+
 std::string PasswordError(const std::string& current, const std::string& next,
                           const std::string& confirm) {
     if (current.empty()) {

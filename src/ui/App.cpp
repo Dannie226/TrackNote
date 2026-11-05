@@ -15,6 +15,11 @@ App::App(const std::string& notesFolder)
     }
 }
 
+std::string App::UserName() const {
+    return accountUi.email.empty() ? library.GetCurrentUser().name
+                                   : accountUi.email;
+}
+
 bool App::UseNotesFolder(const std::string& path) {
     std::error_code error;
     if (!std::filesystem::is_directory(path, error)) {

@@ -4,7 +4,6 @@
 #include "account/Account.hpp"
 
 #include <algorithm>
-#include <cstdio>
 #include <string>
 
 // Profile, password and account deletion. The app doesn't sign in to
@@ -64,30 +63,19 @@ static void Status(const std::string& text, bool error) {
                        text.c_str());
 }
 
+// The server has no display names and can't change an email, so the
+// profile only shows it
 static void DrawProfile(App& app, float width) {
     AccountUi& ui = app.accountUi;
     BeginCard(app, "##profile", "Profile",
-              "Your name is shown on notes you share. You sign in with "
-              "your email.",
-              width);
-    Field("Display name", "##name", ui.name, sizeof(ui.name));
-    Field("Email", "##email", ui.email, sizeof(ui.email), 0,
-          "you@example.com");
-    ImGui::Dummy(ImVec2(0, 4));
-    if (ImGui::Button("Save profile")) {
-        ui.profileError = true;
-        if (std::string(ui.name).find_first_not_of(' ') ==
-            std::string::npos) {
-            ui.profileStatus = "Enter a display name";
-        } else if (!IsValidEmail(ui.email)) {
-            ui.profileStatus = "Enter a valid email";
-        } else {
-            // TODO: send to the change email and display name endpoint
-            ui.profileError = false;
-            ui.profileStatus = kNeedsServer;
-        }
+              "Your email is your name on notes you share.", width);
+    ImGui::TextUnformatted("Email");
+    if (ui.email.empty()) {
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
+                           "Shown once you sign in");
+    } else {
+        ImGui::TextUnformatted(ui.email.c_str());
     }
-    Status(ui.profileStatus, ui.profileError);
     EndCard();
 }
 
@@ -140,10 +128,9 @@ static void DrawDeleteAccount(App& app, float width) {
         ImGui::TextUnformatted("This can't be undone. Type your email to "
                                "confirm.");
         ImGui::SetNextItemWidth(kFieldWidth);
-        ImGui::InputTextWithHint("##delete-email", ui.email, ui.deleteConfirm,
-                                 sizeof(ui.deleteConfirm));
-        bool matches = IsValidEmail(ui.email) &&
-                       std::string(ui.deleteConfirm) == ui.email;
+        ImGui::InputTextWithHint("##delete-email", ui.email.c_str(),
+                                 ui.deleteConfirm, sizeof(ui.deleteConfirm));
+        bool matches = !ui.email.empty() && ui.deleteConfirm == ui.email;
         ImGui::BeginDisabled(!matches);
         if (ImGui::Button("Delete")) {
             // TODO: send to the delete account endpoint, then sign out
@@ -151,8 +138,8 @@ static void DrawDeleteAccount(App& app, float width) {
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndDisabled();
-        if (!IsValidEmail(ui.email)) {
-            ImGui::SetItemTooltip("Save a valid email in your profile first");
+        if (ui.email.empty()) {
+            ImGui::SetItemTooltip("Sign in first");
         }
         ImGui::SameLine();
         if (ImGui::Button("Cancel")) {
@@ -165,14 +152,6 @@ static void DrawDeleteAccount(App& app, float width) {
 }
 
 void DrawSettingsScreen(App& app) {
-    AccountUi& ui = app.accountUi;
-    if (!ui.loaded) {
-        // TODO: fill the email too once the server can return the
-        // account's info. Nothing on the client has it yet
-        std::snprintf(ui.name, sizeof(ui.name), "%s",
-                      app.library.GetCurrentUser().name.c_str());
-        ui.loaded = true;
-    }
     DrawSidebar(app, kSidebarWidth);
 
     ImVec2 window = ImGui::GetWindowPos();

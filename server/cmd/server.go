@@ -46,6 +46,8 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 
 	mux.Handle("/account/oidc/google/", googleOIDC.GetHandler())
 
+	mux.HandleFunc("GET /account/get_info", routes.GetAccountInfo)
+
 	mux.HandleFunc("POST /upload/upload_token", routes.CreateUploadToken)
 
 	mux.HandleFunc("POST /notes/share", routes.ShareNote)

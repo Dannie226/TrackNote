@@ -624,6 +624,24 @@ func (q *Queries) GetUserIDByEmail(ctx context.Context, emailHash []byte) (int64
 	return id, err
 }
 
+const GetUserInfo = `-- name: GetUserInfo :one
+select email, email_hash, exists (select 1 from user_basic_auth where user_id=$1) as has_password
+from users where user_id=$1
+`
+
+type GetUserInfoRow struct {
+	Email       []byte
+	EmailHash   []byte
+	HasPassword bool
+}
+
+func (q *Queries) GetUserInfo(ctx context.Context, userID int64) (GetUserInfoRow, error) {
+	row := q.db.QueryRow(ctx, GetUserInfo, userID)
+	var i GetUserInfoRow
+	err := row.Scan(&i.Email, &i.EmailHash, &i.HasPassword)
+	return i, err
+}
+
 const HasBasicInfo = `-- name: HasBasicInfo :one
 select exists (select 1 from user_basic_auth where username_hash=$1)
 `

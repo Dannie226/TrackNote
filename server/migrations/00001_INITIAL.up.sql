@@ -13,7 +13,7 @@ create table users (
 );
 
 create table user_basic_auth (
-    user_id bigint not null unique references users(id) on delete cascade,
+    user_id bigint primary key references users(id) on delete cascade,
 
     username_hash bytea not null unique,
     username bytea not null,
@@ -30,7 +30,7 @@ create table oidc_auth_states (
 );
 
 create table user_oidc_auth (
-    user_id bigint not null unique references users(id) on delete cascade,
+    user_id bigint primary key references users(id) on delete cascade,
 
     issuer text not null,
     unique_id text not null,

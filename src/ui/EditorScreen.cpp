@@ -860,6 +860,27 @@ static int TextHandleAt(const Fonts& fonts, const std::vector<TextBox>& boxes,
     return 0;
 }
 
+// The topmost box under a point on screen or with a handle there, other
+// than the one being typed in, or -1
+static int TextBoxNear(const Fonts& fonts, const std::vector<TextBox>& boxes,
+                       int editing, ImVec2 mouse,
+                       const std::function<ImVec2(float, float)>& project,
+                       float k) {
+    for (int i = static_cast<int>(boxes.size()) - 1; i >= 0; i--) {
+        if (i == editing) {
+            continue;
+        }
+        TextFrame frame =
+            FrameOf(fonts, boxes[i], project(boxes[i].x, boxes[i].y), k);
+        bool inside = mouse.x >= frame.Min().x && mouse.x <= frame.Max().x &&
+                      mouse.y >= frame.Min().y && mouse.y <= frame.Max().y;
+        if (inside || TextHandleAt(fonts, boxes, i, mouse, project, k) != 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 // With the text tool, a press on a box picks it, to edit on release or
 // move if it's dragged. A click anywhere else finishes the box being
 // typed in, or starts a new one there if none is
@@ -989,8 +1010,12 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
     if (edit.index >= 0 && (!TextToolOn(ui) || !samePage)) {
         StopEditingText(ui);
     }
-    if (!ui.selectTool || !samePage) {
+    if ((!ui.selectTool && !TextToolOn(ui)) || !samePage) {
         edit.selected = -1;
+    }
+    // A resize lasts while the canvas is held, and is recorded on release
+    if (!ImGui::IsItemActive() && !ImGui::IsItemDeactivated()) {
+        edit.resizing = 0;
     }
 
     // The pointer's move this frame in the note, which isn't the
@@ -1000,6 +1025,23 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
         Vector2 before =
             toWorld(mouse.x - min.x - delta.x, mouse.y - min.y - delta.y);
         return Vector2(mouseWorld.x - before.x, mouseWorld.y - before.y);
+    };
+
+    // The dragged side follows the pointer and the other one stays. From
+    // then on the box keeps its width instead of fitting its text
+    auto resizeBox = [&](TextBox& box, int side) {
+        TextFrame frame = FrameOf(fonts, box, toScreen(box.x, box.y), zoom);
+        float dx = ImGui::GetIO().MouseDelta.x * side;
+        float width = std::max(frame.size.x + dx, box.size * zoom * 2);
+        if (side < 0) {
+            float right = frame.text.x + frame.size.x;
+            Vector2 left = toWorld(right - width - min.x, frame.text.y - min.y);
+            box.x = static_cast<float>(left.x);
+            box.y = static_cast<float>(left.y);
+        }
+        box.width = width / zoom;
+        box.fixedWidth = true;
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
     };
 
     if (ui.selectTool) {
@@ -1027,22 +1069,7 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
                 edit.before = boxes[edit.selected];
             }
         } else if (ImGui::IsItemActive() && edit.resizing != 0) {
-            // The side follows the pointer and the other one stays. From
-            // then on the box keeps its width instead of fitting its text
-            TextBox& box = boxes[edit.selected];
-            TextFrame frame = FrameOf(fonts, box, toScreen(box.x, box.y), zoom);
-            float dx = ImGui::GetIO().MouseDelta.x * edit.resizing;
-            float width = std::max(frame.size.x + dx, box.size * zoom * 2);
-            if (edit.resizing < 0) {
-                float right = frame.text.x + frame.size.x;
-                Vector2 left =
-                    toWorld(right - width - min.x, frame.text.y - min.y);
-                box.x = static_cast<float>(left.x);
-                box.y = static_cast<float>(left.y);
-            }
-            box.width = width / zoom;
-            box.fixedWidth = true;
-            ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+            resizeBox(boxes[edit.selected], edit.resizing);
         } else if (ImGui::IsItemActive()) {
             Vector2 drag = dragInNote();
             if (edit.selected >= 0) {
@@ -1066,13 +1093,30 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
         }
     }
     if (TextToolOn(ui)) {
-        if (ImGui::IsItemActivated()) {
+        std::vector<TextBox>& boxes = canvas.TextBoxes(canvas.curPageIndex());
+        int handle = TextHandleAt(fonts, boxes, edit.selected, mouse,
+                                  toScreen, zoom);
+        if (ImGui::IsItemActivated() && handle != 0) {
+            // Finishing an empty box removes it, which moves the ones after
+            int typing = edit.index;
+            size_t count = boxes.size();
+            StopEditingText(ui);
+            if (boxes.size() < count && typing < edit.selected) {
+                edit.selected--;
+            }
+            edit.resizing = handle;
+            edit.before = boxes[edit.selected];
+        } else if (ImGui::IsItemActivated()) {
             InputPoint at = {static_cast<float>(mouseWorld.x),
                              static_cast<float>(mouseWorld.y)};
             HandleTextClick(ui, fonts, canvas, noteId, at, mouse, toScreen,
                             zoom);
         }
-        std::vector<TextBox>& boxes = canvas.TextBoxes(canvas.curPageIndex());
+        if (edit.resizing != 0 && ImGui::IsItemActive()) {
+            resizeBox(boxes[edit.selected], edit.resizing);
+        } else if (edit.resizing != 0) {
+            canvas.RecordTextBox(edit.page, edit.before, boxes[edit.selected]);
+        }
         if (edit.pressed >= 0 && ImGui::IsItemActive() &&
             ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
             Vector2 drag = dragInNote();
@@ -1091,8 +1135,22 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
         }
         if (edit.dragged && edit.pressed >= 0) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
-        } else if (ImGui::IsItemHovered()) {
+        } else if (ImGui::IsItemHovered() && handle != 0) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+        } else if (ImGui::IsItemHovered() && edit.resizing == 0) {
             ImGui::SetMouseCursor(ImGuiMouseCursor_TextInput);
+        }
+        // The box under the pointer shows its handles, and dragging one
+        // resizes it like Select does
+        if (!ImGui::IsItemActive()) {
+            edit.selected = ImGui::IsItemHovered()
+                                ? TextBoxNear(fonts, boxes, edit.index, mouse,
+                                              toScreen, zoom)
+                                : -1;
+            if (edit.selected >= 0) {
+                edit.noteId = noteId;
+                edit.page = canvas.curPageIndex();
+            }
         }
     }
 

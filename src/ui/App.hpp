@@ -46,7 +46,7 @@ struct TextEdit {
     std::string noteId;
     int page = 0;
     int index = -1;
-    int selected = -1;    // picked with Select, on the same note and page
+    int selected = -1;    // picked with Select, or under the Text tool
     int resizing = 0;     // the selected box's side being dragged, -1 or 1
     int pressed = -1;     // the box the Text tool is down on, on this page
     bool dragged = false; // that press moved the box, so it isn't edited

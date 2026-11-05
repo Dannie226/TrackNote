@@ -31,6 +31,7 @@ add_executable(TrackNote
     src/ui/ShareDialog.cpp
     src/ui/MarkdownView.cpp
     src/ui/EditorScreen.cpp
+    src/ui/CommentsUi.cpp
     src/ui/UndoHistory.cpp
     src/ui/ExportMenu.cpp
     src/ui/ImportMenu.cpp
@@ -230,6 +231,7 @@ add_library(tracknote_tools STATIC
     src/tools/Shape.cpp
     src/tools/Cue.cpp
     src/editor/Canvas.cpp
+    src/editor/CommentBoard.cpp
     src/editor/PageJump.cpp
     src/undo/Tree.cpp
 )
@@ -275,6 +277,11 @@ target_link_libraries(tracknote_library PUBLIC tracknote_tools)
 # add_executable(DiskNoteSourceTests tests/DiskNoteSourceTests.cpp)
 # target_link_libraries(DiskNoteSourceTests PRIVATE tracknote_library)
 # add_test(NAME DiskNoteSourceTests COMMAND DiskNoteSourceTests)
+
+# Comments: who can change them, threads, resolving, and saving
+add_executable(CommentTests tests/CommentTests.cpp)
+target_link_libraries(CommentTests PRIVATE tracknote_library)
+add_test(NAME CommentTests COMMAND CommentTests)
 
 add_executable(SessionTests
     tests/SessionTests.cpp

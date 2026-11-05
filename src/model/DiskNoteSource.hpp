@@ -30,8 +30,10 @@ public:
     NoteSummary RenameNote(const NoteSummary& note,
                            const std::string& title) override;
     void SaveNote(const NoteSummary& note) override;
-    bool LoadContent(const NoteSummary& note, UndoTree& tree) override;
-    bool SaveContent(const NoteSummary& note, const UndoTree& tree) override;
+    bool LoadContent(const NoteSummary& note, UndoTree& tree,
+                     std::vector<Comment>& comments) override;
+    bool SaveContent(const NoteSummary& note, const UndoTree& tree,
+                     const std::vector<Comment>& comments) override;
     void SaveTags(const NoteSummary& note) override;
 
     /*

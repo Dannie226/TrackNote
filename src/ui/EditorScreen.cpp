@@ -1,5 +1,6 @@
 #include "./App.hpp"
 #include "./CanvasCue.hpp"
+#include "./CommentsUi.hpp"
 #include "./Icons.hpp"
 #include "./MarkdownView.hpp"
 #include "./UndoHistory.hpp"
@@ -60,6 +61,7 @@ static void SelectTool(EditorUi& ui, Tool tool) {
     ui.shapeTool = false;
     ui.selectTool = false;
     ui.placingShape = false;
+    ui.comments.tool = false;
 }
 
 // The tool's key from the Shortcuts window, or -1 if it has none
@@ -78,7 +80,7 @@ static int ToolShortcut(Tool tool) {
 
 // One button per tool, then one that opens the shapes popout. Tools
 // with a key can be picked with it too, but not mid stroke
-static void DrawToolButtons(EditorUi& ui, bool idle) {
+static void DrawToolButtons(EditorUi& ui, const Canvas& canvas, bool idle) {
     for (int i = 0; i < kToolCount; i++) {
         Tool tool = static_cast<Tool>(i);
         int shortcut = ToolShortcut(tool);
@@ -92,7 +94,7 @@ static void DrawToolButtons(EditorUi& ui, bool idle) {
         }
         bool clicked = ToolButton(ToolName(tool),
                                   !ui.shapeTool && !ui.selectTool &&
-                                      ui.tool == tool,
+                                      !ui.comments.tool && ui.tool == tool,
                                   tip.c_str());
         bool pressed = idle && shortcut >= 0 &&
                        abstrack::HotkeyPressed(ui.shortcuts, shortcut);
@@ -103,17 +105,38 @@ static void DrawToolButtons(EditorUi& ui, bool idle) {
     if (ToolButton("Shapes", ui.shapeTool)) {
         ui.shapeTool = true;
         ui.selectTool = false;
+        ui.comments.tool = false;
         ui.showShapes = true;
     }
     if (ToolButton("Select", ui.selectTool)) {
         ui.selectTool = true;
         ui.shapeTool = false;
+        ui.comments.tool = false;
     }
 
     if (ImGui::Button("Quick view")) {
         ui.quickView = true;
     }
     ImGui::SetItemTooltip("Every page at once. Click one to go to it");
+    ImGui::SameLine();
+
+    // Click the note to leave a comment there
+    if (ToolButton("Comment", ui.comments.tool,
+                   "Comment: click the note to add one")) {
+        ui.comments.tool = !ui.comments.tool;
+        ui.shapeTool = false;
+        ui.selectTool = false;
+        ui.placingShape = false;
+    }
+    {
+        char label[48];
+        snprintf(label, sizeof(label), "Comments (%d)###commentsButton",
+                 static_cast<int>(canvas.Comments().Open().size()));
+        if (ImGui::Button(label)) {
+            ui.comments.showPanel = !ui.comments.showPanel;
+        }
+        ImGui::SetItemTooltip("List open and resolved comments");
+    }
     ImGui::SameLine();
     if (ImGui::Button("Pages / Layers")) {
 
@@ -912,7 +935,8 @@ static void HandleTextClick(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
 }
 
 static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
-                       const std::string& noteId, InputManager& input) {
+                       const std::string& noteId, InputManager& input,
+                       int64_t now) {
     ImVec2 min = ImGui::GetCursorScreenPos();
     ImVec2 size = ImGui::GetContentRegionAvail();
     ImVec2 max(min.x + size.x, min.y + size.y);
@@ -951,7 +975,7 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
     bool fingerOnPad =
         !input.trackpad().found || input.padFinger(fingerX, fingerY);
     bool keyDraws = !ui.readMode && !ui.trackpad && ImGui::IsItemHovered() &&
-                    fingerOnPad &&
+                    fingerOnPad && !ImGui::GetIO().WantTextInput &&
                     (ui.drawKey == DrawKeyMode::Toggle
                          ? ui.drawKeyOn
                          : ui.drawKey == DrawKeyMode::Hold &&
@@ -970,11 +994,62 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
     }
 
     OnViewDelta(ui, canvas, input.viewDelta(), dSize);
+    CommentUi& comments = ui.comments;
+    bool exporting = ui.exporter.IsCapturing();
     for (const BrushEvent& event : input.events()) {
         InputPoint point = ToCanvas(event, min);
         if (event.source == BrushSource::Touchpad) {
             ui.lastTouch = point;
         }
+
+        if (!exporting) {
+            ImVec2 onScreen(min.x + point.x, min.y + point.y);
+            if (event.phase == BrushPhase::Down) {
+                comments.pressing = false;
+                comments.swallowing = false;
+                // A press on a pin opens that comment, whatever the tool,
+                // and shouldn't also draw under it
+                uint64_t hit = comments.showMarkers
+                                   ? CommentAtPoint(canvas, ui.camera,
+                                                    ui.canvasRect, onScreen)
+                                   : 0;
+                if (hit != 0) {
+                    comments.selected = hit;
+                    comments.draft.active = false;
+                    comments.swallowing = true;
+                } else if (comments.tool) {
+                    comments.pressing = true;
+                    comments.pressPoint = ImVec2(point.x, point.y);
+                    comments.lastPoint = comments.pressPoint;
+                }
+            } else if (event.phase == BrushPhase::Drawing) {
+                comments.lastPoint = ImVec2(point.x, point.y);
+            }
+            if (comments.swallowing) {
+                if (event.phase == BrushPhase::Up) {
+                    comments.swallowing = false;
+                }
+                continue;
+            }
+            if (comments.tool) {
+                // A click, not a drag, leaves a comment where it began
+                if (event.phase == BrushPhase::Up && comments.pressing) {
+                    comments.pressing = false;
+                    float dx = comments.lastPoint.x - comments.pressPoint.x;
+                    float dy = comments.lastPoint.y - comments.pressPoint.y;
+                    if (dx * dx + dy * dy <= 36.0f) {
+                        Vector2 spot = toWorld(comments.pressPoint.x,
+                                               comments.pressPoint.y);
+                        BeginComment(comments, canvas,
+                                     static_cast<float>(spot.x),
+                                     static_cast<float>(spot.y));
+                    }
+                }
+                // Comments are placed, not drawn
+                continue;
+            }
+        }
+
         // The select tool moves images and placing waits for a click
         // instead of drawing, but the end of a stroke still gets through
         // so none is left open
@@ -1157,11 +1232,14 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
     // Overlays are left out of a PNG capture. Select works on images and
     // text boxes, so it shows the normal cursor rather than a tool's
     bool capturing = ui.exporter.IsCapturing();
+    bool overPin = !capturing && overCanvas && comments.showMarkers &&
+                   CommentAtPoint(canvas, ui.camera, ui.canvasRect, mouse) != 0;
 
     // The tool's cursor goes where the next ink would: the last touch in
     // absolute mode, otherwise the mouse while it's over the canvas
     std::optional<ImVec2> at;
-    if (!ui.selectTool && !ui.placingShape && !TextToolOn(ui) && !capturing) {
+    if (!ui.selectTool && !ui.placingShape && !comments.tool && !overPin &&
+        !TextToolOn(ui) && !capturing) {
         if (ui.trackpad && ui.lastTouch) {
             at = ImVec2(min.x + ui.lastTouch->x, min.y + ui.lastTouch->y);
         } else if (!ui.trackpad && overCanvas) {
@@ -1191,6 +1269,9 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
                   capturing ? -1 : edit.selected, TextToolOn(ui) && !capturing);
     if (!capturing) {
         DrawStrokes(draw, min, ui, dSize, ui.cueCanvas);
+        // Comments are notes about the note, so they're not exported
+        DrawCommentMarkers(draw, ui.camera, ui.canvasRect, canvas, comments,
+                           now);
     }
 
     if (!capturing && !ui.shapeTool && ui.tool == Tool::Lasso) {
@@ -1223,6 +1304,9 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
                         IM_COL32(0, 0, 0, 150), 6.0f);
     draw->AddText(p, IM_COL32_WHITE, text);
 }
+    if (overPin) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    }
     if (at) {
         DrawToolCursor(ui, *at, min, max);
     }
@@ -2012,6 +2096,7 @@ void DrawEditorScreen(App& app) {
     if (ImGui::Button("< Library") || !note) {
         ui.exporter.Cancel();
         ui.importer.Cancel();
+        ui.comments.Reset();
         app.screen = Screen::Library;
         return;
     }
@@ -2067,7 +2152,10 @@ void DrawEditorScreen(App& app) {
     ui.headerWidth = ImGui::GetItemRectSize().x;
 
     DrawUndoButtons(ui, canvas);
-    DrawToolButtons(ui, !canvas.IsDrawing() && !canvas.IsShaping());
+    // Keys typed into a comment aren't tool shortcuts
+    DrawToolButtons(ui, canvas,
+                    !canvas.IsDrawing() && !canvas.IsShaping() &&
+                        !ImGui::GetIO().WantTextInput);
     DrawColorButtons(ui, canvas);
     ImGui::Separator();
 
@@ -2097,7 +2185,7 @@ void DrawEditorScreen(App& app) {
             ui.importer.RemoveSelected(note->id, canvas.curPageIndex());
         }
     }
-    DrawCanvas(ui, app.fonts, canvas, note->id, app.input);
+    DrawCanvas(ui, app.fonts, canvas, note->id, app.input, app.now);
     if (!ui.exporter.IsCapturing()) {
         DrawShapeWindow(ui);
         DrawPagesWindow(ui, canvas, note->id);
@@ -2106,5 +2194,10 @@ void DrawEditorScreen(App& app) {
         DrawShortcutsWindow(ui.shortcuts, ui.drawKey, ui.showShortcuts);
         DrawUndoHistory(canvas, ui.showHistory,
                         [&ui] { LeaveTextBoxes(ui); });
+        Person user = app.source ? app.source->GetCurrentUser()
+                                 : Person{"local:me", "Me"};
+        DrawCommentWindows(ui.comments, canvas, ui.camera, ui.canvasRect, user,
+                           app.now);
+        DrawCommentsPanel(ui.comments, canvas, ui.camera, user, app.now);
     }
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "editor/CommentBoard.hpp"
 #include "tools/Shape.hpp"
 #include "tools/Tool.hpp"
 
@@ -102,10 +103,23 @@ public:
 
     /*
      * Saved means the tree is at the change it was at when last saved,
-     * so undoing back to it counts too
+     * so undoing back to it counts too, and no comment has changed
+     * since
      */
-    void MarkSaved() { saved = tree.GetCurrent(); }
-    bool IsSaved() const { return tree.GetCurrent() == saved; }
+    void MarkSaved() {
+        saved = tree.GetCurrent();
+        commentBoard.MarkSaved();
+    }
+    bool IsSaved() const {
+        return tree.GetCurrent() == saved && commentBoard.IsSaved();
+    }
+
+    /*
+     * The note's comments. They live beside the strokes rather than in
+     * the undo tree, so undo and redo never touch them
+     */
+    CommentBoard& Comments() { return commentBoard; }
+    const CommentBoard& Comments() const { return commentBoard; }
 
     /*
      * Removes every stroke and shape. For scratch canvases like the
@@ -210,6 +224,7 @@ private:
 
     UndoTree tree;
     SharedRef<UndoTree::Node> saved;
+    CommentBoard commentBoard;
     std::vector<Action> erasing; // removed by the eraser since it went down
     std::map<uint64_t, Stroke> erased; // by id, so undo can bring them back
 

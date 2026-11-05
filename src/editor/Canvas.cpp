@@ -929,6 +929,7 @@ void Canvas::deletePage(int i) {
 
     ResetInteraction();
     pages.erase(pages.begin() + i);
+    commentBoard.OnPageDeleted(i);
 
     if (curPage > i) {
 

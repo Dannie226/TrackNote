@@ -179,24 +179,27 @@ NoteSummary DiskNoteSource::RenameNote(const NoteSummary& note,
     return renamed;
 }
 
-bool DiskNoteSource::LoadContent(const NoteSummary& note, UndoTree& tree) {
+bool DiskNoteSource::LoadContent(const NoteSummary& note, UndoTree& tree,
+                                 std::vector<Comment>& comments) {
     NoteSummary stored;
-    return ReadNoteFile((root / note.id).string(), stored, &tree);
+    return ReadNoteFile((root / note.id).string(), stored, &tree, &comments);
 }
 
-bool DiskNoteSource::SaveContent(const NoteSummary& note,
-                                 const UndoTree& tree) {
-    return WriteNoteFile((root / note.id).string(), note, tree);
+bool DiskNoteSource::SaveContent(const NoteSummary& note, const UndoTree& tree,
+                                 const std::vector<Comment>& comments) {
+    return WriteNoteFile((root / note.id).string(), note, tree, comments);
 }
 
 void DiskNoteSource::SaveTags(const NoteSummary& note) {
     // Rewrites the saved contents as they are, so unsaved edits in an
-    // open note stay unsaved. A note that can't be read isn't touched
+    // open note stay unsaved. Saved comments are kept too. A note that
+    // can't be read isn't touched
     UndoTree tree;
     NoteSummary stored;
+    std::vector<Comment> comments;
     std::string path = (root / note.id).string();
-    if (ReadNoteFile(path, stored, &tree)) {
-        WriteNoteFile(path, note, tree);
+    if (ReadNoteFile(path, stored, &tree, &comments)) {
+        WriteNoteFile(path, note, tree, comments);
     }
 }
 

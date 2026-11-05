@@ -29,6 +29,8 @@ bool App::UseNotesFolder(const std::string& path) {
     // Ids are paths inside the folder, so another folder can reuse them
     editorUi.canvases.clear();
     libraryUi.query = {};
+    // Loading drops the server's notes, so they're asked for again
+    libraryUi.refreshShared = true;
     libraryUi.notesFolderError.clear();
     snprintf(libraryUi.notesFolder, sizeof(libraryUi.notesFolder), "%s",
              path.c_str());
@@ -41,10 +43,15 @@ void App::UseSampleNotes() {
     source = std::move(mock);
     editorUi.canvases.clear();
     libraryUi.query = {};
+    libraryUi.refreshShared = true;
     libraryUi.notesFolder[0] = '\0';
 }
 
 void App::OpenNote(const std::string& id) {
+    // Only its name is on this device
+    if (library.IsOnServer(id)) {
+        return;
+    }
     library.MarkOpened(id, now);
     openNoteId = id;
     screen = Screen::Editor;
@@ -145,6 +152,9 @@ void App::Frame() {
         break;
     case Screen::Marketplace:
         DrawMarketplaceScreen(*this);
+        break;
+    case Screen::Settings:
+        DrawSettingsScreen(*this);
         break;
     }
 

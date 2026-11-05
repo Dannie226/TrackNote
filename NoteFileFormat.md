@@ -204,6 +204,24 @@ A group action is stored in the following way:
 A group action is used to group together actions that happen together
 (for example, moving multiple things in a select).
 
+##### Text Box Action
+
+A text box change is stored in the following way:
+1) Action number of 10
+2) The text box before the change
+3) The text box after the change
+
+Each text box is stored as:
+1) A vector detailing the position of its top left
+2) A double detailing the width its text wraps at
+3) A double detailing its font size
+4) A byte that is 1 if it was resized, and 0 if it fits its text
+5) A 64-bit length, then that many bytes of its Markdown text
+
+Empty text means there is no box, so adding a text box has an empty
+box before, and removing one has an empty box after. The item id links
+the change to the text box, and the page number says which page it is on
+
 
 ### Asset Segment
 

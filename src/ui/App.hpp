@@ -6,17 +6,27 @@
 #include "files/import/ImportController.hpp"
 #include "input/InputManager.h"
 #include "library/Library.hpp"
+#include "market/PluginListing.hpp"
+#include "server/Server.hpp"
 #include "tools/ColorOptions.hpp"
+#include "ui/ShareDialog.hpp"
 #include "ui/Shortcuts.hpp"
 #include "ui/Theme.hpp"
 
 #include <cstdint>
+#include <future>
 #include <map>
 #include <memory>
 #include <optional>
 #include <string>
 
-enum class Screen : uint8_t { Library, Editor, Marketplace };
+enum class Screen : uint8_t { Library, Editor, Marketplace, Settings };
+
+// Notes shared with the user, as the server last listed them
+struct SharedFetch {
+    std::vector<NoteSummary> notes;
+    std::string error;
+};
 
 struct LibraryUi {
     LibraryQuery query;
@@ -26,6 +36,25 @@ struct LibraryUi {
     bool newFolderError = false;
     char notesFolder[512] = "";
     std::string notesFolderError;
+    bool refreshShared = true; // ask the server for Shared with Me again
+    std::future<SharedFetch> sharedFetch;
+    std::string sharedError;
+};
+
+// The text box being typed in, if index isn't -1
+struct TextEdit {
+    std::string noteId;
+    int page = 0;
+    int index = -1;
+    int selected = -1;    // picked with Select, or under the Text tool
+    int resizing = 0;     // the selected box's side being dragged, -1 or 1
+    int pressed = -1;     // the box the Text tool is down on, on this page
+    bool dragged = false; // that press moved the box, so it isn't edited
+    TextBox before;       // the box when the edit or drag began, for undo
+    char buffer[4096] = "";
+    bool focus = false;      // give the field the keyboard next frame
+    bool caretToEnd = false; // put the caret after the text when it opens
+    int serial = 0;          // counts edits, for the field's id
 };
 
 // What the editor toolbar controls
@@ -47,6 +76,8 @@ struct EditorUi {
     bool showShortcuts = false;
     float headerWidth = 0.0f; // right-aligned header buttons, last frame
     bool showHistory = false; // the undo tree window
+    ShareUi sharing;
+    TextEdit textEdit;
     char newTag[64] = "";
     bool renaming = false; // the title is a text field
     char titleEdit[128] = "";
@@ -80,14 +111,46 @@ struct EditorUi {
     bool showLayers = true;       // the Pages and layers window
     double pageToastUntil = 0;    // show "Page N of M" until this time
     int stripPage = -1; // page the previews were scrolled to last frame
+    bool quickView = false; // every page at once
+    char jumpTo[8] = "";    // a page number typed in quick view
+    bool readMode = false;  // the pad only reads: one finger drags the view
+    std::string jumpError;
 
 };
 
 // Plugins are a backlog story, so installs only last until exit
+struct PluginFetch {
+    std::vector<PluginListing> listings;
+    std::string error;
+};
+
 struct MarketplaceUi {
     char search[128] = "";
     int category = 0;
     std::map<std::string, bool> installed; // by plugin id
+    // Samples until the server's list comes, asked for once per run
+    std::vector<PluginListing> listings = SampleListings();
+    bool fromServer = false;
+    bool asked = false;
+    std::future<PluginFetch> fetch;
+    std::string error;
+};
+
+// Account settings. Changes are checked here, then sent once the app
+// signs in to the server
+struct AccountUi {
+    bool loaded = false; // the fields were filled from the account
+    char name[64] = "";
+    char email[128] = "";
+    std::string profileStatus;
+    bool profileError = false;
+    char currentPassword[64] = "";
+    char newPassword[64] = "";
+    char confirmPassword[64] = "";
+    std::string passwordStatus;
+    bool passwordError = false;
+    char deleteConfirm[128] = ""; // the email, typed again
+    std::string deleteStatus;
 };
 
 /*
@@ -109,6 +172,10 @@ struct App {
     LibraryUi libraryUi;
     EditorUi editorUi;
     MarketplaceUi marketplaceUi;
+    AccountUi accountUi;
+
+    // Requests to the server, empty until the app signs in
+    ServerClient server;
 
     // Mouse and trackpad strokes, from every backend main adds
     InputManager input;
@@ -154,3 +221,4 @@ void DrawLibraryScreen(App& app);
 void DrawEditorScreen(App& app);
 void DrawMarketplaceScreen(App& app);
 void DrawSidebar(App& app, float width);
+void DrawSettingsScreen(App& app);

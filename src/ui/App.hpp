@@ -1,22 +1,46 @@
 #pragma once
 
 #include "abstrack/Launcher.hpp"
+#include "auth/Auth.hpp"
 #include "editor/Canvas.hpp"
 #include "files/export/ExportController.hpp"
 #include "files/import/ImportController.hpp"
 #include "input/InputManager.h"
 #include "library/Library.hpp"
+#include "market/PluginListing.hpp"
+#include "server/Server.hpp"
 #include "tools/ColorOptions.hpp"
+#include "ui/ShareDialog.hpp"
 #include "ui/Shortcuts.hpp"
 #include "ui/Theme.hpp"
 
 #include <cstdint>
+#include <future>
 #include <map>
 #include <memory>
 #include <optional>
 #include <string>
 
-enum class Screen : uint8_t { Library, Editor, Marketplace };
+enum class Screen : uint8_t { Login, Library, Editor, Marketplace, Settings};
+
+struct LoginUi {
+    char username[64] = "";
+    char password[64] = "";
+    std::string error;
+    std::string notice;       // good news, like "confirmation email sent"
+    bool registering = false; // the card creates an account instead of logging in
+    // provider icons loaded on the first frame. 0 if a
+    // logo couldn't be loaded.
+    uint32_t providerIcons[static_cast<int>(OAuthProvider::Count)] = {};
+    uint32_t logo = 0; // the TrackNote wordmark, 0 if it couldn't be loaded
+    bool iconsLoaded = false;
+};
+
+// Notes shared with the user, as the server last listed them
+struct SharedFetch {
+    std::vector<NoteSummary> notes;
+    std::string error;
+};
 
 struct LibraryUi {
     LibraryQuery query;
@@ -26,6 +50,25 @@ struct LibraryUi {
     bool newFolderError = false;
     char notesFolder[512] = "";
     std::string notesFolderError;
+    bool refreshShared = true; // ask the server for Shared with Me again
+    std::future<SharedFetch> sharedFetch;
+    std::string sharedError;
+};
+
+// The text box being typed in, if index isn't -1
+struct TextEdit {
+    std::string noteId;
+    int page = 0;
+    int index = -1;
+    int selected = -1;    // picked with Select, or under the Text tool
+    int resizing = 0;     // the selected box's side being dragged, -1 or 1
+    int pressed = -1;     // the box the Text tool is down on, on this page
+    bool dragged = false; // that press moved the box, so it isn't edited
+    TextBox before;       // the box when the edit or drag began, for undo
+    char buffer[4096] = "";
+    bool focus = false;      // give the field the keyboard next frame
+    bool caretToEnd = false; // put the caret after the text when it opens
+    int serial = 0;          // counts edits, for the field's id
 };
 
 // What the editor toolbar controls
@@ -47,6 +90,8 @@ struct EditorUi {
     bool showShortcuts = false;
     float headerWidth = 0.0f; // right-aligned header buttons, last frame
     bool showHistory = false; // the undo tree window
+    ShareUi sharing;
+    TextEdit textEdit;
     char newTag[64] = "";
     bool renaming = false; // the title is a text field
     char titleEdit[128] = "";
@@ -80,14 +125,46 @@ struct EditorUi {
     bool showLayers = true;       // the Pages and layers window
     double pageToastUntil = 0;    // show "Page N of M" until this time
     int stripPage = -1; // page the previews were scrolled to last frame
+    bool quickView = false; // every page at once
+    char jumpTo[8] = "";    // a page number typed in quick view
+    bool readMode = false;  // the pad only reads: one finger drags the view
+    std::string jumpError;
 
 };
 
 // Plugins are a backlog story, so installs only last until exit
+struct PluginFetch {
+    std::vector<PluginListing> listings;
+    std::string error;
+};
+
 struct MarketplaceUi {
     char search[128] = "";
     int category = 0;
     std::map<std::string, bool> installed; // by plugin id
+    // Samples until the server's list comes, asked for once per run
+    std::vector<PluginListing> listings = SampleListings();
+    bool fromServer = false;
+    bool asked = false;
+    std::future<PluginFetch> fetch;
+    std::string error;
+};
+
+// Account settings. Changes are checked here, then sent once the app
+// signs in to the server
+struct AccountUi {
+    bool loaded = false; // the fields were filled from the account
+    char name[64] = "";
+    char email[128] = "";
+    std::string profileStatus;
+    bool profileError = false;
+    char currentPassword[64] = "";
+    char newPassword[64] = "";
+    char confirmPassword[64] = "";
+    std::string passwordStatus;
+    bool passwordError = false;
+    char deleteConfirm[128] = ""; // the email, typed again
+    std::string deleteStatus;
 };
 
 /*
@@ -104,11 +181,17 @@ struct App {
     std::unique_ptr<NoteSource> source;
     Library library;
 
-    Screen screen = Screen::Library;
+    Screen screen = Screen::Login;
     std::string openNoteId;
+    LoginUi loginUi;
+    Session session;
     LibraryUi libraryUi;
     EditorUi editorUi;
     MarketplaceUi marketplaceUi;
+    AccountUi accountUi;
+
+    // Requests to the server, empty until the app signs in
+    ServerClient server;
 
     // Mouse and trackpad strokes, from every backend main adds
     InputManager input;
@@ -143,6 +226,32 @@ struct App {
      */
     bool UseNotesFolder(const std::string& path);
     void UseSampleNotes();
+    
+    /*
+     * Creates an account from the login fields. On success loginUi.notice
+     * says what to do next and the card goes back to logging in. Returns
+     * false, with loginUi.error set, if it can't
+     */
+    bool Register();
+
+    /*
+     * Currently goes to library if both fields are filled. Returns false,
+     * with loginUi.error set, if they aren't
+     */
+    bool LogIn();
+
+    /*
+     * Wipes the session, asks the server to revoke it in the background,
+     * and returns to the login screen. Frame() also calls this if a request
+     * got a 401, with loginUi.error saying the session expired
+     */
+    void LogOut();
+
+    /*
+     * Starts signing in with a providers account. Not implemented 
+     * buttons do nothing rn
+     */
+    void LogInWith(OAuthProvider provider);
 
     /*
      * Draws the whole window for this frame
@@ -150,7 +259,9 @@ struct App {
     void Frame();
 };
 
+void DrawLoginScreen(App& app);
 void DrawLibraryScreen(App& app);
 void DrawEditorScreen(App& app);
 void DrawMarketplaceScreen(App& app);
 void DrawSidebar(App& app, float width);
+void DrawSettingsScreen(App& app);

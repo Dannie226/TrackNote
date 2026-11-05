@@ -173,6 +173,21 @@ bool FileParser::ReadSegment(IndexingSegment& indexing) {
     return true;
 }
 
+static void ReadTextBox(std::istream& input, TextBoxState& box) {
+    uint8_t fixedWidth = 0;
+    uint64_t length = 0;
+
+    read_vec2(input, box.position);
+    read_f64(input, box.width);
+    read_f64(input, box.size);
+    read_u8(input, fixedWidth);
+    read_u64(input, length);
+
+    box.fixedWidth = fixedWidth != 0;
+    box.text.resize(length);
+    read_buffer(input, box.text.data(), length);
+}
+
 Action ParseAction(std::istream& input,
                    const std::vector<Vector2>& strokeData) {
     uint16_t actionType = 0;
@@ -326,6 +341,14 @@ Action ParseAction(std::istream& input,
         p.filled = filled != 0;
 
         return Action(itemId, d, pageNumber, layerNumber);
+    }
+
+    case 10: {
+        TextBoxData d;
+        ReadTextBox(input, d.before);
+        ReadTextBox(input, d.after);
+
+        return Action(itemId, std::move(d), pageNumber, layerNumber);
     }
 
     default:

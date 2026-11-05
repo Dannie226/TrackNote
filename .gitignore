@@ -19,5 +19,9 @@ imgui.ini
 
 /build-macos
 
+# Windows Building
+
+/build-mingw
+
 # WebViewer build
 /web-viewer/script.js

@@ -43,6 +43,20 @@ void Library::Load(NoteSource& source) {
     user = source.GetCurrentUser();
     folders = source.LoadFolders();
     notes = source.LoadNotes();
+    onServer.clear();
+}
+
+void Library::SetSharedNotes(std::vector<NoteSummary> shared) {
+    notes.erase(std::remove_if(notes.begin(), notes.end(),
+                               [&](const NoteSummary& note) {
+                                   return IsOnServer(note.id);
+                               }),
+                notes.end());
+    onServer.clear();
+    for (NoteSummary& note : shared) {
+        onServer.insert(note.id);
+        notes.push_back(std::move(note));
+    }
 }
 
 bool Library::IsShared(const NoteSummary& note) const {
@@ -230,7 +244,9 @@ void Library::MarkOpened(const std::string& id, int64_t now) {
 void Library::ToggleFavorite(const std::string& id) {
     if (NoteSummary* note = FindNote(id)) {
         note->favorite = !note->favorite;
-        source->SaveNote(*note);
+        if (!IsOnServer(id)) {
+            source->SaveNote(*note);
+        }
     }
 }
 

@@ -14,7 +14,8 @@ type contextKey int
 
 var logKey contextKey = 0
 var sqlKey contextKey = 1
-var authKey contextKey = 2
+var managerKey contextKey = 2
+var authKey contextKey = 3
 
 type sqlInfo struct {
 	pool     *pgxpool.Pool
@@ -55,6 +56,14 @@ func GetPool(ctx context.Context) *pgxpool.Pool {
 	return ctx.Value(sqlKey).(*sqlInfo).pool
 }
 
+func addKeyManager(ctx context.Context, manager *keys.KeyManager) context.Context {
+	return context.WithValue(ctx, managerKey, manager)
+}
+
+func GetKeyManager(ctx context.Context) *keys.KeyManager {
+	return ctx.Value(managerKey).(*keys.KeyManager)
+}
+
 func addAuthInfo(ctx context.Context, authInfo *authInfo) context.Context {
 	return context.WithValue(ctx, authKey, authInfo)
 }
@@ -69,8 +78,4 @@ func GetUserSelector(ctx context.Context) *keys.SelectingEncrypter {
 
 func GetGlobalSelector(ctx context.Context) *keys.SelectingEncrypter {
 	return ctx.Value(authKey).(*authInfo).globalSelector
-}
-
-func GetKeyManager(ctx context.Context) *keys.KeyManager {
-	return ctx.Value(authKey).(*authInfo).manager
 }

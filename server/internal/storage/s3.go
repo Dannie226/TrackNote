@@ -15,7 +15,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/jackc/pgx/v5"
-	"golang.org/x/tools/go/types/objectpath"
 )
 
 type idQueue struct {
@@ -133,6 +132,14 @@ func NewFileStore(cfg aws.Config, bucket string) *S3FileStore {
 		bucket:     b,
 		deleteChan: c,
 	}
+}
+
+func (s *S3FileStore) getNoteObjectId(objectId []byte) string {
+	return "note_obj_" + base64.RawURLEncoding.EncodeToString(objectId)
+}
+
+func (s *S3FileStore) getPluginObjectId(objectId []byte) string {
+	return "plugin_obj_" + base64.RawURLEncoding.EncodeToString(objectId)
 }
 
 func (s *S3FileStore) writeToBucket(
@@ -269,7 +276,7 @@ func (s *S3FileStore) StoreNote(
 		objectId = noteInfo.ObjectID
 	}
 
-	objectIdStr := "note_obj_" + base64.RawURLEncoding.EncodeToString(objectId[:])
+	objectIdStr := s.getNoteObjectId(objectId)
 
 	err = s.writeToBucket(ctx, noteKey, iv, objectIdStr, file)
 
@@ -343,7 +350,7 @@ func (s *S3FileStore) StorePlugin(
 		objectId = pluginInfo.ObjectID
 	}
 
-	objectIdStr := "plugin_obj_" + base64.RawURLEncoding.EncodeToString(objectId[:])
+	objectIdStr := s.getPluginObjectId(objectId)
 
 	h := sha256.New()
 	r := io.TeeReader(file, h)
@@ -359,14 +366,7 @@ func (s *S3FileStore) StorePlugin(
 	err = q.UpdatePluginChecksum(ctx, hash, pluginInfo.ID)
 
 	if err != nil {
-		_, derr := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{
-			Bucket: s.bucket,
-			Key:    &objectIdStr,
-		})
-
-		if derr != nil {
-			return errors.Join(err, fmt.Errorf("Failed to remove newly created plugin from S3: %w", derr))
-		}
+		s.deleteChan <- objectIdStr
 
 		return err
 	}
@@ -428,7 +428,7 @@ func (s *S3FileStore) GetNote(
 		return false, fmt.Errorf("Failed to get note information: %w", err)
 	}
 
-	objectIdStr := "note_obj_" + base64.RawURLEncoding.EncodeToString(info.ObjectID)
+	objectIdStr := s.getNoteObjectId(info.ObjectID)
 
 	decKey, err := userEnc.DecryptData(info.Key, nil)
 
@@ -465,7 +465,7 @@ func (s *S3FileStore) GetPlugin(
 		return false, fmt.Errorf("Failed to get plugin information: %w", err)
 	}
 
-	objectIdStr := "plugin_obj_" + base64.RawURLEncoding.EncodeToString(info.ObjectID)
+	objectIdStr := s.getPluginObjectId(info.ObjectID)
 
 	decKey, err := userEnc.DecryptData(info.Key, nil)
 
@@ -494,10 +494,6 @@ func (s *S3FileStore) GetPlugin(
 	}
 
 	return w, err
-}
-
-func (s *S3FileStore) getNoteObjectId(objectId []byte) string {
-	return "note_obj_" + base64.RawURLEncoding.EncodeToString(objectId)
 }
 
 func (s *S3FileStore) DeleteNote(
@@ -543,7 +539,7 @@ func (s *S3FileStore) DeletePlugin(
 		return fmt.Errorf("Failed to get plugin information: %w", err)
 	}
 
-	objectIdStr := "plugin_obj_" + base64.RawURLEncoding.EncodeToString(info.ObjectID)
+	objectIdStr := s.getPluginObjectId(info.ObjectID)
 
 	rows, err := q.DeletePlugin(ctx, info.ID)
 
@@ -562,5 +558,10 @@ func (s *S3FileStore) DeletePlugin(
 
 func (s *S3FileStore) DirectDeleteNote(objectId []byte) {
 	key := s.getNoteObjectId(objectId)
+	s.deleteChan <- key
+}
+
+func (s *S3FileStore) DirectDeletePlugin(objectId []byte) {
+	key := s.getPluginObjectId(objectId)
 	s.deleteChan <- key
 }

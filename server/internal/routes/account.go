@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
@@ -195,7 +196,7 @@ If it was you, please click the following link to delete your account.
 
 		time.AfterFunc(10*time.Minute, func() {
 			q := queries.New(pool)
-			_, err := q.RemoveDeleteToken(r.Context(), token[:])
+			_, err := q.RemoveDeleteToken(context.Background(), token[:])
 
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				logger.Error("Failed to remove delete token", "error", err)
@@ -267,10 +268,18 @@ func DeleteAccount(storage *storage.S3FileStore) http.HandlerFunc {
 			return
 		}
 
-		ids, err := q.DeleteUserNotes(r.Context(), userInfo.UserID)
+		noteIds, err := q.DeleteUserNotes(r.Context(), userInfo.UserID)
 
 		if err != nil {
 			logger.Error("Failed to delete user notes", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		pluginIds, err := q.DeleteUserPlugins(r.Context(), userInfo.UserID)
+
+		if err != nil {
+			logger.Error("Failed to delete user plugins", "error", err)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
@@ -301,8 +310,12 @@ func DeleteAccount(storage *storage.S3FileStore) http.HandlerFunc {
 
 		w.WriteHeader(http.StatusOK)
 
-		for _, id := range ids {
+		for _, id := range noteIds {
 			storage.DirectDeleteNote(id)
+		}
+
+		for _, id := range pluginIds {
+			storage.DirectDeletePlugin(id)
 		}
 	}
 }

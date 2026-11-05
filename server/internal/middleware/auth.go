@@ -27,9 +27,11 @@ func AuthMiddleware(whitelist []string, userSelector *keys.SelectingEncrypter, m
 				path = "/" + path
 			}
 
+			newCtx := addKeyManager(r.Context(), manager)
+
 			for _, p := range whitelist {
 				if strings.HasPrefix(path, p) {
-					h.ServeHTTP(w, r)
+					h.ServeHTTP(w, r.WithContext(newCtx))
 					return
 				}
 			}
@@ -87,7 +89,7 @@ func AuthMiddleware(whitelist []string, userSelector *keys.SelectingEncrypter, m
 				manager:        manager,
 			}
 
-			r2 := r.WithContext(addAuthInfo(r.Context(), info))
+			r2 := r.WithContext(addAuthInfo(newCtx, info))
 
 			h.ServeHTTP(w, r2)
 		})

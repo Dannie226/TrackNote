@@ -194,3 +194,6 @@ delete from delete_tokens where token=$1 returning user_id, expiry;
 
 -- name: DeleteUserNotes :many
 delete from notes where owner=$1 returning object_id;
+
+-- name: DeleteUserPlugins :many
+delete from plugins where owner=$1 returning object_id;

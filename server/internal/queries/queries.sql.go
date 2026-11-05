@@ -272,6 +272,30 @@ func (q *Queries) DeleteUserNotes(ctx context.Context, owner int64) ([][]byte, e
 	return items, nil
 }
 
+const DeleteUserPlugins = `-- name: DeleteUserPlugins :many
+delete from plugins where owner=$1 returning object_id
+`
+
+func (q *Queries) DeleteUserPlugins(ctx context.Context, owner int64) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, DeleteUserPlugins, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items [][]byte
+	for rows.Next() {
+		var object_id []byte
+		if err := rows.Scan(&object_id); err != nil {
+			return nil, err
+		}
+		items = append(items, object_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const GetBasicEmailVerificationInfo = `-- name: GetBasicEmailVerificationInfo :one
 select user_id, verify_expiry from user_basic_auth
 inner join users on user_basic_auth.user_id=users.id

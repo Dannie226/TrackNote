@@ -51,7 +51,7 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 
 	mux.HandleFunc("POST /account/delete", routes.RequestDelete(client))
 	mux.HandleFunc("GET /account/delete/page", routes.GetDeletePage)
-	mux.HandleFunc("POST /account/delete/verify", routes.DeleteAccount)
+	mux.HandleFunc("POST /account/delete/verify", routes.DeleteAccount(storage))
 
 	mux.HandleFunc("POST /upload/upload_token", routes.CreateUploadToken)
 

@@ -1,5 +1,7 @@
 #include "account/CloudNotes.hpp"
 
+#include <nlohmann/json.hpp>
+
 #include <cctype>
 #include <vector>
 
@@ -53,6 +55,32 @@ static std::string Upload(const ServerClient& server, const std::string& path,
 std::string UploadNote(const ServerClient& server, const std::string& name,
                        const std::string& bytes) {
     return Upload(server, "/notes/upload", name, bytes, {});
+}
+
+std::string FetchOwnNote(const ServerClient& server, const std::string& name,
+                         std::string& bytes) {
+    if (!server.Ready()) {
+        return "Sign in to download notes from the cloud";
+    }
+    ServerResponse response;
+    std::string error = RequestError(
+        server.get("/notes/get_note/" + EscapePathPart(name), response),
+        response);
+    if (error.empty()) {
+        bytes = std::move(response.body);
+    }
+    return error;
+}
+
+std::string DeleteCloudNote(const ServerClient& server,
+                            const std::string& name) {
+    if (!server.Ready()) {
+        return "Sign in to delete notes from the cloud";
+    }
+    ServerResponse response;
+    std::string body = nlohmann::json{{"file_name", name}}.dump();
+    return RequestError(server.post("/notes/delete", body, response),
+                        response);
 }
 
 std::string UploadSharedNote(const ServerClient& server,

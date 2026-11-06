@@ -61,6 +61,20 @@ public:
      * Tags are kept in the note itself, so this writes them there
      */
     virtual void SaveTags(const NoteSummary& note) = 0;
+
+    /*
+     * Removes the note from this device. Returns false if it couldn't
+     */
+    virtual bool DeleteNote(const NoteSummary& note) = 0;
+
+    /*
+     * Adds a note from a note file's bytes, like one downloaded from the
+     * cloud, at id. It's owned by the current user. Returns the note, or
+     * one with an empty id if the id can't be used or is taken, or the
+     * bytes aren't a note
+     */
+    virtual NoteSummary AddNoteFile(const std::string& id,
+                                    const std::string& bytes) = 0;
 };
 
 /*
@@ -89,6 +103,11 @@ public:
         return false;
     }
     void SaveTags(const NoteSummary&) override {}
+    bool DeleteNote(const NoteSummary&) override { return true; }
+    // Sample notes only live in memory, so there's nowhere to put a file
+    NoteSummary AddNoteFile(const std::string&, const std::string&) override {
+        return {};
+    }
 
 private:
     int64_t now;

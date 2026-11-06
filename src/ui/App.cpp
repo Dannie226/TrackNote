@@ -236,6 +236,7 @@ void App::LogOut() {
     accountUi.email.clear();
     accountUi.hasPassword = true;
     library.SetSharedNotes({});
+    library.SetCloudNotes({});
     loginUi.error.clear();
     loginUi.notice.clear();
     loginUi.registering = false;
@@ -265,6 +266,28 @@ void App::PollProviderLogin() {
 }
 
 void App::OpenNote(const std::string& id) {
+    // The user's own cloud note is saved into the notes folder first,
+    // and opens from there like any other
+    if (library.IsCloudOnly(id)) {
+        if (libraryUi.notesFolder[0] == '\0') {
+            downloadError = "Choose a notes folder to download your cloud "
+                            "notes into";
+            return;
+        }
+        if (server.Ready() && !download.valid()) {
+            downloadError.clear();
+            download = std::async(
+                std::launch::async,
+                [server = server, id, file = library.CloudFile(id)] {
+                    NoteDownload result;
+                    result.id = id;
+                    result.own = true;
+                    result.error = FetchOwnNote(server, file, result.bytes);
+                    return result;
+                });
+        }
+        return;
+    }
     // Only its name is on this device until it's downloaded
     if (library.IsOnServer(id) && editorUi.canvases.count(id) == 0) {
         const NoteSummary* note = library.FindNote(id);
@@ -297,6 +320,65 @@ void App::OpenNote(const std::string& id) {
         }
         canvas.MarkSaved();
     }
+}
+
+bool App::DeleteLocalNote(const std::string& id) {
+    if (!library.DeleteNote(id)) {
+        return false;
+    }
+    // Unsaved changes go with it
+    editorUi.canvases.erase(id);
+    editorUi.sharing.shares.erase(id);
+    editorUi.sharing.publicState.erase(id);
+    if (openNoteId == id) {
+        openNoteId.clear();
+    }
+    if (editorUi.cloudNoteId == id) {
+        editorUi.cloudNoteId.clear();
+    }
+    return true;
+}
+
+bool App::DeleteCloudCopy(const std::string& id) {
+    LibraryUi& ui = libraryUi;
+    std::string file = library.CloudFile(id);
+    if (ui.cloudDelete.valid()) {
+        return false; // one at a time, so the answer goes with the right note
+    }
+    ui.deleteError.clear();
+    if (file.empty()) {
+        ui.deleteError = "That note isn't in the cloud";
+        return false;
+    }
+    if (!server.Ready()) {
+        ui.deleteError = "Sign in to delete notes from the cloud";
+        return false;
+    }
+    ui.cloudDeleteFile = file;
+    ui.cloudDelete =
+        std::async(std::launch::async, [server = server, file] {
+            return DeleteCloudNote(server, file);
+        });
+    return true;
+}
+
+void App::FinishCloudDelete() {
+    LibraryUi& ui = libraryUi;
+    if (!ui.cloudDelete.valid() ||
+        ui.cloudDelete.wait_for(std::chrono::seconds(0)) !=
+            std::future_status::ready) {
+        return;
+    }
+    ui.deleteError = ui.cloudDelete.get();
+    if (ui.deleteError.empty()) {
+        // Its shares and public link went with it on the server
+        editorUi.sharing.shares.erase(ui.cloudDeleteFile);
+        editorUi.sharing.publicState.erase(ui.cloudDeleteFile);
+        library.RemoveCloudFile(ui.cloudDeleteFile);
+    } else {
+        ui.deleteError = "Couldn't delete it from the cloud: " + ui.deleteError;
+    }
+    ui.cloudDeleteFile.clear();
 }
 
 bool App::SaveOpenNote() {
@@ -373,6 +455,10 @@ void App::FinishCloudSave() {
     }
     ui.cloudError = ui.cloudSaving.get();
     ui.cloudSaved = ui.cloudError.empty();
+    // So My Cloud lists it
+    if (ui.cloudSaved) {
+        libraryUi.refreshShared = true;
+    }
     // A shared note has no copy on disk, so the upload is its save. Not if
     // it changed while it was sent
     auto canvas = ui.canvases.find(ui.cloudNoteId);

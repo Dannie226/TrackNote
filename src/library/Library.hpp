@@ -10,7 +10,7 @@
 class UndoTree;
 
 // Quick filters for the library sidebar
-enum class LibraryView : uint8_t { All, Favorites, Recent, Shared };
+enum class LibraryView : uint8_t { All, Favorites, Recent, Shared, Cloud };
 
 enum class SortKey : uint8_t { Edited, Opened, Created, Name, Tag };
 
@@ -55,6 +55,46 @@ public:
     bool IsOnServer(const std::string& id) const {
         return onServer.count(id) > 0;
     }
+
+    /*
+     * The user's own notes in the cloud, by their name there, which is
+     * the id of the note they were saved from. One with no note of that
+     * id on this device is listed on its own, owned by the user, until
+     * it's downloaded or deleted. They replace the last ones
+     */
+    void SetCloudNotes(std::vector<std::string> files);
+
+    /*
+     * The user's note has a copy in the cloud, or is only there
+     */
+    bool IsInCloud(const std::string& id) const;
+    bool IsCloudOnly(const std::string& id) const {
+        return cloudOnly.count(id) > 0;
+    }
+
+    /*
+     * The note's name in the cloud, or empty if it isn't there
+     */
+    std::string CloudFile(const std::string& id) const;
+
+    /*
+     * The cloud copy is gone, so the note isn't listed as in the cloud
+     */
+    void RemoveCloudFile(const std::string& file);
+
+    /*
+     * Removes the note from this device. A copy in the cloud is listed
+     * on its own after. Notes from the server can't be removed here.
+     * Returns false if the source couldn't
+     */
+    bool DeleteNote(const std::string& id);
+
+    /*
+     * Saves a cloud-only note's downloaded file on this device, where it
+     * takes the listing's place. Returns the note's id there, or empty if
+     * it couldn't be saved
+     */
+    std::string SaveCloudCopy(const std::string& id, const std::string& bytes);
 
     /*
      * Dates sort newest first, names and tags A to Z
@@ -116,10 +156,15 @@ private:
     bool InView(const NoteSummary& note, const LibraryQuery& query) const;
     bool InFolder(const std::string& folderId,
                   const std::string& ancestorId) const;
+    // Lists the cloud files with no note on this device again
+    void ListCloudOnly();
 
     NoteSource* source = nullptr;
     Person user;
     std::vector<Folder> folders;
     std::vector<NoteSummary> notes;
-    std::set<std::string> onServer; // ids of the notes from SetSharedNotes
+    // Ids of the notes from the server: shared ones and cloud-only ones
+    std::set<std::string> onServer;
+    std::vector<std::string> cloudFiles; // from SetCloudNotes
+    std::set<std::string> cloudOnly;     // ids listed from cloudFiles
 };

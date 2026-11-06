@@ -203,6 +203,82 @@ void DiskNoteSource::SaveTags(const NoteSummary& note) {
     }
 }
 
+bool DiskNoteSource::DeleteNote(const NoteSummary& note) {
+    std::error_code error;
+    fs::remove(root / note.id, error);
+    if (error) {
+        return false;
+    }
+    index.erase(note.id);
+    WriteIndex();
+    return true;
+}
+
+bool DiskNoteSource::IsSafeNoteId(const std::string& id) {
+    std::string ext = kExtension;
+    if (id.size() <= ext.size() ||
+        id.compare(id.size() - ext.size(), ext.size(), ext) != 0) {
+        return false;
+    }
+    size_t start = 0;
+    while (start <= id.size()) {
+        size_t end = id.find('/', start);
+        if (end == std::string::npos) {
+            end = id.size();
+        }
+        std::string part = id.substr(start, end - start);
+        // A leading dot covers . and .. and hidden files
+        if (part.empty() || part[0] == '.') {
+            return false;
+        }
+        for (unsigned char c : part) {
+            if (c < 0x20 || c == '\\' || c == ':' || c == 0x7F) {
+                return false;
+            }
+        }
+        start = end + 1;
+    }
+    return true;
+}
+
+NoteSummary DiskNoteSource::AddNoteFile(const std::string& id,
+                                        const std::string& bytes) {
+    if (!IsSafeNoteId(id)) {
+        return {};
+    }
+    fs::path path = root / id;
+    std::error_code error;
+    if (fs::exists(path, error)) {
+        return {};
+    }
+
+    UndoTree tree;
+    std::vector<Comment> comments;
+    NoteSummary note;
+    if (!ReadNoteBytes(bytes, note, &tree, &comments)) {
+        return {};
+    }
+    // The file says who saved it, which can be this user under another
+    // device's name, so it's written back as theirs
+    note.id = Relative(path, root);
+    note.title = path.stem().string();
+    note.folderId = Relative(path.parent_path(), root);
+    note.owner = user;
+    note.favorite = false;
+    note.openedAt = 0;
+
+    fs::create_directories(path.parent_path(), error);
+    if (error || !WriteNoteFile(path.string(), note, tree, comments)) {
+        return {};
+    }
+    note.editedAt = ModifiedTime(path);
+    if (note.createdAt == 0) {
+        note.createdAt = note.editedAt;
+    }
+    SaveNote(note);
+    return note;
+}
+
 // One note per line: id, created, opened, favorite, owner id, owner name
 void DiskNoteSource::ReadIndex() {
     std::ifstream in(root / kIndexName);

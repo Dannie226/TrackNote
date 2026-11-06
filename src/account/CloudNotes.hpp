@@ -27,3 +27,18 @@ std::string UploadSharedNote(const ServerClient& server,
                              const std::string& ownerEmail,
                              const std::string& name,
                              const std::string& bytes);
+
+/*
+ * Downloads one of the user's own notes from the cloud, as the note
+ * file's bytes. Returns why it failed, or empty if it worked
+ */
+std::string FetchOwnNote(const ServerClient& server, const std::string& name,
+                         std::string& bytes);
+
+/*
+ * Deletes one of the user's own notes from the cloud. The server also
+ * drops who it's shared with and its public link. Returns why it
+ * failed, or empty if it worked
+ */
+std::string DeleteCloudNote(const ServerClient& server,
+                            const std::string& name);

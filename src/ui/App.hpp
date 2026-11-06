@@ -43,9 +43,11 @@ struct LoginUi {
     bool iconsLoaded = false;
 };
 
-// Notes shared with the user, as the server last listed them
+// Notes shared with the user and the user's own cloud notes, as the
+// server last listed them
 struct SharedFetch {
     std::vector<NoteSummary> notes;
+    std::vector<std::string> ownFiles;
     std::string error;
 };
 
@@ -60,6 +62,16 @@ struct LibraryUi {
     bool refreshShared = true; // ask the server for Shared with Me again
     std::future<SharedFetch> sharedFetch;
     std::string sharedError;
+
+    // The note the delete dialog asks about, and whether it's about its
+    // cloud copy. openDeleteDialog opens it next frame
+    std::string deleteNoteId;
+    bool deleteFromCloud = false;
+    bool openDeleteDialog = false;
+    // A cloud delete the server hasn't answered, by the note's name there
+    std::future<std::string> cloudDelete;
+    std::string cloudDeleteFile;
+    std::string deleteError;
 };
 
 // The text box being typed in, if index isn't -1
@@ -223,6 +235,7 @@ struct NoteDownload {
     std::string id;
     std::string bytes;
     std::string error;
+    bool own = false; // the user's own cloud note, saved on this device
 };
 
 // Account settings. Changes are checked here, then sent once the app
@@ -325,6 +338,25 @@ struct App {
      * the library has read it
      */
     void OpenNote(const std::string& id);
+
+    /*
+     * Removes a note from this device, and what's open of it. A copy in
+     * the cloud stays. False if it couldn't be removed
+     */
+    bool DeleteLocalNote(const std::string& id);
+
+    /*
+     * Deletes the user's cloud copy of a note in the background. The
+     * note on this device stays. False, with libraryUi.deleteError set,
+     * if it couldn't start
+     */
+    bool DeleteCloudCopy(const std::string& id);
+
+    /*
+     * Called every frame in the library. Shows how the cloud delete went
+     * once the server answers
+     */
+    void FinishCloudDelete();
 
     /*
      * Writes the open note's tree to its source. Returns false, with

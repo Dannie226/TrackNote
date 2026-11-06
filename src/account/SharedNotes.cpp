@@ -36,12 +36,30 @@ bool ParseSharedNotes(const std::string& body, std::vector<NoteSummary>& out) {
     return true;
 }
 
+bool ParseOwnNotes(const std::string& body, std::vector<std::string>& out) {
+    std::vector<std::string> files;
+    try {
+        json reply = json::parse(body);
+        for (const json& entry : reply.at("notes")) {
+            if (entry.value("is_owner", false)) {
+                files.push_back(entry.at("file_name").get<std::string>());
+            }
+        }
+    } catch (const json::exception&) {
+        return false;
+    }
+    out = std::move(files);
+    return true;
+}
+
 std::string FetchSharedNotes(const ServerClient& server,
-                             std::vector<NoteSummary>& out) {
+                             std::vector<NoteSummary>& out,
+                             std::vector<std::string>* own) {
     ServerResponse response;
     std::string error =
         RequestError(server.get("/notes/list_accessible", response), response);
-    if (error.empty() && !ParseSharedNotes(response.body, out)) {
+    if (error.empty() && (!ParseSharedNotes(response.body, out) ||
+                          (own && !ParseOwnNotes(response.body, *own)))) {
         error = "The server's note list couldn't be read";
     }
     return error;

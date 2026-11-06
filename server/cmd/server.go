@@ -78,7 +78,7 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 
 	mux.HandleFunc("POST /plugins/upload", routes.UploadPlugin(storage))
 	mux.HandleFunc("POST /plugins/delete", routes.DeletePlugin(storage))
-	mux.HandleFunc("GET /plugins/get/{pluginname}", routes.GetPlugin(storage))
+	mux.HandleFunc("GET /plugins/get/{owner}/{pluginname}", routes.GetPlugin(storage))
 	mux.HandleFunc("GET /plugins/list/{searchstring}", routes.ListPlugins)
 	mux.HandleFunc("GET /plugins/list_all", routes.ListPlugins)
 

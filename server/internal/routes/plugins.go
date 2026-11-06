@@ -60,8 +60,8 @@ func UploadPlugin(storage *storage.S3FileStore) http.HandlerFunc {
 func GetPlugin(storage *storage.S3FileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
-		userId := middleware.GetUserID(r.Context())
-		userSel := middleware.GetUserSelector(r.Context())
+		globalSel := middleware.GetGlobalSelector(r.Context())
+		manager := middleware.GetKeyManager(r.Context())
 
 		q, _ := middleware.GetQueries(r.Context())
 
@@ -73,17 +73,43 @@ func GetPlugin(storage *storage.S3FileStore) http.HandlerFunc {
 			return
 		}
 
-		checksum, err := q.GetPluginChecksum(r.Context(), userId, pluginName)
+		owner := r.PathValue("owner")
+
+		if owner == "" {
+			logger.Error("No owner name given in path")
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		ownerHash := globalSel.GetDataHash([]byte(owner))
+
+		ownerId, err := q.GetUserIDByEmail(r.Context(), ownerHash)
 
 		if err != nil {
-			logger.Error("Failed to get plugin checksum")
+			logger.Error("Failed to get owner user id", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		ownerSel, err := manager.GetUserEncrypter(r.Context(), ownerId)
+
+		if err != nil {
+			logger.Error("Failed to get owner encrypter", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		checksum, err := q.GetPluginChecksum(r.Context(), ownerId, pluginName)
+
+		if err != nil {
+			logger.Error("Failed to get plugin checksum", "error", err)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 
 		w.Header().Add("x-track-note-plugin-checksum", base64.RawURLEncoding.EncodeToString(checksum))
 
-		written, err := storage.GetPlugin(r.Context(), w, pluginName, userId, userSel, q)
+		written, err := storage.GetPlugin(r.Context(), w, pluginName, ownerId, ownerSel, q)
 
 		if err != nil {
 			logger.Error("Failed to read note", "error", err)

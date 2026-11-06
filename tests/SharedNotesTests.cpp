@@ -2,6 +2,7 @@
 #include "editor/Canvas.hpp"
 #include "file/NoteFile.hpp"
 #include "library/Library.hpp"
+#include "model/DiskNoteSource.hpp"
 
 #include "Check.hpp"
 
@@ -214,7 +215,151 @@ static void TestLibraryShowsThem() {
     CHECK(!library.IsOnServer(id));
 }
 
+static void TestParseOwn() {
+    std::vector<std::string> files = {"old"};
+    CHECK(ParseOwnNotes(kReply, files));
+    CHECK(files == std::vector<std::string>{"Physics.trkn"});
+    CHECK(!ParseOwnNotes("not json", files));
+    CHECK(files == std::vector<std::string>{"Physics.trkn"});
+
+    // One request fills both lists
+    ServerClient server;
+    server.get = [](const std::string&, ServerResponse& out) {
+        out = {200, kReply};
+        return true;
+    };
+    std::vector<NoteSummary> shared;
+    std::vector<std::string> own;
+    CHECK(FetchSharedNotes(server, shared, &own).empty());
+    CHECK(shared.size() == 2 && own.size() == 1);
+}
+
+static void TestLibraryCloudNotes() {
+    MockNoteSource source(1'760'000'000);
+    Library library;
+    library.Load(source);
+    std::string local = library.CreateNote("", 1'760'000'000);
+    size_t all = library.Query(LibraryQuery()).size();
+    LibraryQuery cloud;
+    cloud.view = LibraryView::Cloud;
+    LibraryQuery shared;
+    shared.view = LibraryView::Shared;
+    CHECK(library.Query(cloud).empty());
+
+    // One saved from this device, one only in the cloud
+    library.SetCloudNotes({local, "Courses/Physics.trkn"});
+    CHECK(library.IsInCloud(local) && !library.IsCloudOnly(local));
+    CHECK(library.CloudFile(local) == local);
+    std::string onlyId = "cloud:Courses/Physics.trkn";
+    const NoteSummary* only = library.FindNote(onlyId);
+    CHECK(only && only->title == "Physics");
+    // Its folder isn't on this device, so it shows at the top
+    CHECK(only && only->folderId.empty());
+    CHECK(library.IsCloudOnly(onlyId) && library.IsInCloud(onlyId));
+    CHECK(library.CloudFile(onlyId) == "Courses/Physics.trkn");
+    CHECK(library.Query(cloud).size() == 2);
+    CHECK(library.Query(LibraryQuery()).size() == all + 1);
+    // The user's own, so not under Shared with Me
+    CHECK(only && !library.IsShared(*only));
+    for (const NoteSummary* note : library.Query(shared)) {
+        CHECK(note->id != onlyId);
+    }
+
+    // Shared notes coming and going leave the cloud ones alone
+    std::vector<NoteSummary> notes;
+    ParseSharedNotes(kReply, notes);
+    library.SetSharedNotes(notes);
+    library.SetSharedNotes({});
+    CHECK(library.FindNote(onlyId) && library.IsOnServer(onlyId));
+    // And shared notes aren't the user's cloud notes
+    library.SetSharedNotes(notes);
+    CHECK(!library.IsInCloud(notes[0].id));
+
+    // Deleting the local note leaves its cloud copy listed on its own
+    CHECK(!library.DeleteNote(onlyId));
+    CHECK(library.DeleteNote(local));
+    CHECK(!library.FindNote(local));
+    CHECK(library.IsCloudOnly("cloud:" + local));
+
+    // Sample notes have no folder to download into
+    CHECK(library.SaveCloudCopy(onlyId, "bytes").empty());
+
+    // Deleted from the cloud, it's gone
+    library.RemoveCloudFile("Courses/Physics.trkn");
+    CHECK(!library.FindNote(onlyId));
+    library.SetCloudNotes({});
+    CHECK(library.Query(cloud).empty());
+}
+
+static void TestDiskCloudNotes() {
+    namespace fs = std::filesystem;
+    fs::path root = fs::temp_directory_path() / "SharedNotesTests-disk";
+    fs::remove_all(root);
+    fs::create_directories(root);
+
+    // Ids from the server have to stay inside the notes folder
+    CHECK(DiskNoteSource::IsSafeNoteId("A.trkn"));
+    CHECK(DiskNoteSource::IsSafeNoteId("Courses/Calc 1.trkn"));
+    for (const char* bad :
+         {"", ".trkn", "A.txt", "../A.trkn", "a/../A.trkn", "/A.trkn",
+          "a//A.trkn", "C:/A.trkn", "a\\A.trkn", ".hidden/A.trkn",
+          "a/.trkn"}) {
+        CHECK(!DiskNoteSource::IsSafeNoteId(bad));
+    }
+
+    // A note saved on another device, by someone of another name
+    NoteSummary saved;
+    saved.tags = {"calc"};
+    saved.owner = {"local:OtherPC", "OtherPC"};
+    Canvas canvas;
+    std::string bytes;
+    CHECK(WriteNoteBytes(saved, canvas.GetTree(), {}, bytes));
+
+    {
+        DiskNoteSource source(root);
+        Library library;
+        library.Load(source);
+        library.SetCloudNotes({"Courses/Calc.trkn"});
+        std::string id =
+            library.SaveCloudCopy("cloud:Courses/Calc.trkn", bytes);
+        CHECK(id == "Courses/Calc.trkn");
+        CHECK(fs::exists(root / "Courses" / "Calc.trkn"));
+        const NoteSummary* note = library.FindNote(id);
+        // It's the user's now, keeps its tags, and its folder is listed
+        CHECK(note && note->owner.id == library.GetCurrentUser().id);
+        CHECK(note && note->tags == saved.tags);
+        CHECK(library.FindFolder("Courses") != nullptr);
+        CHECK(!library.IsCloudOnly("cloud:Courses/Calc.trkn"));
+        CHECK(library.IsInCloud(id));
+
+        // Not over a note that's there, and not with bytes that aren't one
+        CHECK(source.AddNoteFile("Courses/Calc.trkn", bytes).id.empty());
+        CHECK(source.AddNoteFile("Other.trkn", "not a note").id.empty());
+        CHECK(source.AddNoteFile("../Escaped.trkn", bytes).id.empty());
+        CHECK(!fs::exists(root.parent_path() / "Escaped.trkn"));
+
+        // Deleting removes the file and lists the cloud copy again
+        CHECK(library.DeleteNote(id));
+        CHECK(!fs::exists(root / "Courses" / "Calc.trkn"));
+        CHECK(library.IsCloudOnly("cloud:Courses/Calc.trkn"));
+    }
+
+    // Still owned by the user when the folder is read again
+    {
+        DiskNoteSource source(root);
+        CHECK(!source.AddNoteFile("Again.trkn", bytes).id.empty());
+        Library library;
+        library.Load(source);
+        const NoteSummary* note = library.FindNote("Again.trkn");
+        CHECK(note && !library.IsShared(*note));
+    }
+    fs::remove_all(root);
+}
+
 int main() {
+    TestParseOwn();
+    TestLibraryCloudNotes();
+    TestDiskCloudNotes();
     TestParse();
     TestParseRefused();
     TestViewOnly();

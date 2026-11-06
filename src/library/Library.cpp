@@ -44,19 +44,112 @@ void Library::Load(NoteSource& source) {
     folders = source.LoadFolders();
     notes = source.LoadNotes();
     onServer.clear();
+    cloudFiles.clear();
+    cloudOnly.clear();
 }
 
 void Library::SetSharedNotes(std::vector<NoteSummary> shared) {
+    // The cloud-only notes are the user's own, so they stay
     notes.erase(std::remove_if(notes.begin(), notes.end(),
                                [&](const NoteSummary& note) {
-                                   return IsOnServer(note.id);
+                                   return IsOnServer(note.id) &&
+                                          !IsCloudOnly(note.id);
                                }),
                 notes.end());
-    onServer.clear();
+    onServer = cloudOnly;
     for (NoteSummary& note : shared) {
         onServer.insert(note.id);
         notes.push_back(std::move(note));
     }
+}
+
+// Prefixed so it can't match a note on disk or a shared one
+static const std::string kCloudPrefix = "cloud:";
+
+void Library::SetCloudNotes(std::vector<std::string> files) {
+    cloudFiles = std::move(files);
+    ListCloudOnly();
+}
+
+void Library::ListCloudOnly() {
+    notes.erase(std::remove_if(notes.begin(), notes.end(),
+                               [&](const NoteSummary& note) {
+                                   return IsCloudOnly(note.id);
+                               }),
+                notes.end());
+    for (const std::string& id : cloudOnly) {
+        onServer.erase(id);
+    }
+    cloudOnly.clear();
+
+    for (const std::string& file : cloudFiles) {
+        if (FindNote(file)) {
+            continue;
+        }
+        NoteSummary note;
+        note.id = kCloudPrefix + file;
+        size_t slash = file.rfind('/');
+        std::string name =
+            slash == std::string::npos ? file : file.substr(slash + 1);
+        note.title = name.substr(0, name.rfind('.'));
+        // In its folder when this device has one by that name, so it
+        // shows where it was
+        std::string folder =
+            slash == std::string::npos ? "" : file.substr(0, slash);
+        note.folderId = FindFolder(folder) ? folder : "";
+        note.owner = user;
+        cloudOnly.insert(note.id);
+        onServer.insert(note.id);
+        notes.push_back(std::move(note));
+    }
+}
+
+bool Library::IsInCloud(const std::string& id) const {
+    return !CloudFile(id).empty();
+}
+
+std::string Library::CloudFile(const std::string& id) const {
+    if (IsCloudOnly(id)) {
+        return id.substr(kCloudPrefix.size());
+    }
+    if (IsOnServer(id)) {
+        return ""; // shared with the user, not theirs
+    }
+    bool listed =
+        std::find(cloudFiles.begin(), cloudFiles.end(), id) != cloudFiles.end();
+    return listed ? id : "";
+}
+
+void Library::RemoveCloudFile(const std::string& file) {
+    cloudFiles.erase(std::remove(cloudFiles.begin(), cloudFiles.end(), file),
+                     cloudFiles.end());
+    ListCloudOnly();
+}
+
+bool Library::DeleteNote(const std::string& id) {
+    NoteSummary* note = FindNote(id);
+    if (!note || IsOnServer(id) || !source->DeleteNote(*note)) {
+        return false;
+    }
+    notes.erase(notes.begin() + (note - notes.data()));
+    ListCloudOnly();
+    return true;
+}
+
+std::string Library::SaveCloudCopy(const std::string& id,
+                                   const std::string& bytes) {
+    if (!IsCloudOnly(id)) {
+        return "";
+    }
+    NoteSummary note = source->AddNoteFile(CloudFile(id), bytes);
+    if (note.id.empty()) {
+        return "";
+    }
+    // Its folders may be new on this device
+    folders = source->LoadFolders();
+    notes.push_back(note);
+    ListCloudOnly();
+    return note.id;
 }
 
 bool Library::IsShared(const NoteSummary& note) const {
@@ -73,6 +166,8 @@ bool Library::InView(const NoteSummary& note, const LibraryQuery& query) const {
         return query.now - note.editedAt <= kRecentWindow;
     case LibraryView::Shared:
         return IsShared(note);
+    case LibraryView::Cloud:
+        return IsInCloud(note.id);
     }
     return true;
 }

@@ -35,11 +35,25 @@ public:
     bool SaveContent(const NoteSummary& note, const UndoTree& tree,
                      const std::vector<Comment>& comments) override;
     void SaveTags(const NoteSummary& note) override;
+    bool DeleteNote(const NoteSummary& note) override;
+    /*
+     * Folders in the id that don't exist yet are made. The id comes
+     * from the server, so only plain names that stay inside the root
+     * and end in .trkn are used
+     */
+    NoteSummary AddNoteFile(const std::string& id,
+                            const std::string& bytes) override;
 
     /*
      * True if the file starts with the TRKN magic number
      */
     static bool IsNoteFile(const std::filesystem::path& path);
+
+    /*
+     * A path like "Courses/Calc 1.trkn": names split by /, none empty,
+     * hidden, . or .., or with \ : or control characters, ending in .trkn
+     */
+    static bool IsSafeNoteId(const std::string& id);
 
 private:
     void ReadIndex();

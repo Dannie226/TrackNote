@@ -15,10 +15,18 @@
 bool ParseSharedNotes(const std::string& body, std::vector<NoteSummary>& out);
 
 /*
- * Asks the server for them. Returns why it failed, or empty if it worked
+ * The names of the user's own notes in the cloud, from the same list.
+ * Returns false if the body isn't that list
+ */
+bool ParseOwnNotes(const std::string& body, std::vector<std::string>& out);
+
+/*
+ * Asks the server for them, and the user's own notes too when own is
+ * given. Returns why it failed, or empty if it worked
  */
 std::string FetchSharedNotes(const ServerClient& server,
-                             std::vector<NoteSummary>& out);
+                             std::vector<NoteSummary>& out,
+                             std::vector<std::string>* own = nullptr);
 
 /*
  * The note's file name on the owner's account, or empty if it isn't a

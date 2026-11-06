@@ -108,9 +108,68 @@ static void TestFailures() {
     CHECK(!UploadNote(ServerClient(), "A.trkn", "x").empty());
 }
 
+// Keeps the last request and answers with status and body
+struct FakeServer {
+    std::string method, path, body;
+    long status = 200;
+    std::string reply = "TRKN-bytes";
+
+    ServerClient Client() {
+        ServerClient server;
+        server.get = [this](const std::string& p, ServerResponse& out) {
+            method = "GET";
+            path = p;
+            out = {status, reply};
+            return true;
+        };
+        server.post = [this](const std::string& p, const std::string& b,
+                             ServerResponse& out) {
+            method = "POST";
+            path = p;
+            body = b;
+            out = {status, ""};
+            return true;
+        };
+        return server;
+    }
+};
+
+static void TestFetchOwnNote() {
+    FakeServer fake;
+    std::string bytes;
+    CHECK(FetchOwnNote(fake.Client(), "Classes/Lab 1.trkn", bytes).empty());
+    // A note in a folder keeps its / inside the one path part
+    CHECK(fake.method == "GET" &&
+          fake.path == "/notes/get_note/Classes%2FLab%201.trkn");
+    CHECK(bytes == "TRKN-bytes");
+
+    fake.status = 500;
+    bytes.clear();
+    CHECK(FetchOwnNote(fake.Client(), "A.trkn", bytes) ==
+          "The server couldn't do that (500)");
+    CHECK(bytes.empty());
+    CHECK(!FetchOwnNote(ServerClient(), "A.trkn", bytes).empty());
+}
+
+static void TestDeleteCloudNote() {
+    FakeServer fake;
+    CHECK(DeleteCloudNote(fake.Client(), "Classes/Lab \"1\".trkn").empty());
+    CHECK(fake.method == "POST" && fake.path == "/notes/delete");
+    // The name goes in JSON, escaped
+    CHECK(fake.body == R"({"file_name":"Classes/Lab \"1\".trkn"})");
+
+    fake.status = 500;
+    CHECK(DeleteCloudNote(fake.Client(), "A.trkn") ==
+          "The server couldn't do that (500)");
+    CHECK(DeleteCloudNote(ServerClient(), "A.trkn") ==
+          "Sign in to delete notes from the cloud");
+}
+
 int main() {
     TestUpload();
     TestUploadShared();
     TestFailures();
+    TestFetchOwnNote();
+    TestDeleteCloudNote();
     return CheckResult("CloudNotesTests");
 }

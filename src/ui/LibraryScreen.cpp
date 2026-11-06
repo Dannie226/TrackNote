@@ -140,7 +140,8 @@ static void DrawFilterBar(App& app, ImVec2 origin, float width) {
     const ViewChip views[] = {{"All Notes", LibraryView::All},
                               {"Favorites", LibraryView::Favorites},
                               {"Recently Edited", LibraryView::Recent},
-                              {"Shared with Me", LibraryView::Shared}};
+                              {"Shared with Me", LibraryView::Shared},
+                              {"My Cloud", LibraryView::Cloud}};
     ImGui::SetCursorScreenPos(ImVec2(origin.x + kPad, origin.y + 12));
     for (const ViewChip& chip : views) {
         bool selected = query.view == chip.view && query.tag.empty();
@@ -148,7 +149,8 @@ static void DrawFilterBar(App& app, ImVec2 origin, float width) {
         if (ui::Chip("##view", app.fonts.body, chip.label, selected,
                      chip.view == LibraryView::Favorites)) {
             query.view = chip.view;
-            app.libraryUi.refreshShared |= chip.view == LibraryView::Shared;
+            app.libraryUi.refreshShared |= chip.view == LibraryView::Shared ||
+                                           chip.view == LibraryView::Cloud;
             query.tag.clear();
             query.folderId.clear();
             if (chip.view == LibraryView::Recent) {
@@ -444,13 +446,91 @@ static void DrawFavoriteStar(App& app, ImVec2 center, bool cardHovered,
 static void DrawBadge(App& app, ImDrawList* draw, ImVec2 pos,
                       const NoteSummary& note) {
     bool disk = UsingDisk(app);
-    float width =
-        ui::Badge(draw, app.fonts.badge, pos, disk ? "LOCAL" : "SAMPLE",
-                  disk ? Palette::LocalBadge : Palette::CloudBadge,
-                  disk ? Palette::LocalBadgeText : Palette::White);
+    bool cloudOnly = app.library.IsCloudOnly(note.id);
+    float x = pos.x;
+    if (!cloudOnly) {
+        x += ui::Badge(draw, app.fonts.badge, pos, disk ? "LOCAL" : "SAMPLE",
+                       disk ? Palette::LocalBadge : Palette::CloudBadge,
+                       disk ? Palette::LocalBadgeText : Palette::White) +
+             6;
+    }
+    // Also in the cloud, or only there
+    if (app.library.IsInCloud(note.id)) {
+        x += ui::Badge(draw, app.fonts.badge, ImVec2(x, pos.y), "CLOUD",
+                       Palette::CloudBadge, Palette::White) +
+             6;
+    }
     const Folder* folder = app.library.FindFolder(note.folderId);
-    ui::DrawText(draw, app.fonts.small, ImVec2(pos.x + width + 8, pos.y + 1),
+    ui::DrawText(draw, app.fonts.small, ImVec2(x + 2, pos.y + 1),
                  Palette::TextFaint, folder ? folder->name.c_str() : "Library");
+}
+
+// Asks before deleting, in the dialog DrawDeleteDialog shows
+static void AskToDelete(App& app, const NoteSummary& note, bool fromCloud) {
+    app.libraryUi.deleteNoteId = note.id;
+    app.libraryUi.deleteFromCloud = fromCloud;
+    app.libraryUi.openDeleteDialog = true;
+}
+
+// What can be done to a note besides opening it. Notes shared with the
+// user can only be deleted by their owner
+static void DrawNoteMenu(App& app, const NoteSummary& note) {
+    if (!ImGui::BeginPopup("##note-menu")) {
+        return;
+    }
+    Library& library = app.library;
+    bool cloudOnly = library.IsCloudOnly(note.id);
+    bool onDevice = !library.IsOnServer(note.id);
+    if (library.IsOnServer(note.id) && !cloudOnly) {
+        ImGui::TextDisabled("Only the owner can delete this note");
+    }
+    if (cloudOnly && ImGui::MenuItem("Download to this computer")) {
+        app.OpenNote(note.id);
+    }
+    if (onDevice && ImGui::MenuItem("Delete from this computer...")) {
+        AskToDelete(app, note, false);
+    }
+    if (library.IsInCloud(note.id) &&
+        ImGui::MenuItem("Delete from cloud...", nullptr, false,
+                        app.server.Ready() &&
+                            !app.libraryUi.cloudDelete.valid())) {
+        AskToDelete(app, note, true);
+    }
+    ImGui::EndPopup();
+}
+
+// Right after the card or row's button: a right click opens the menu,
+// and hovering says where the note is from
+static void NoteItemExtras(App& app, const NoteSummary& note) {
+    ImGui::OpenPopupOnItemClick("##note-menu", ImGuiPopupFlags_MouseButtonRight);
+    if (app.library.IsCloudOnly(note.id)) {
+        ImGui::SetItemTooltip("Only in your cloud. Open it to download it to "
+                              "this computer");
+    } else if (app.library.IsOnServer(note.id)) {
+        ImGui::SetItemTooltip(note.viewOnly ? "Shared with you to view"
+                                            : "Shared with you to edit");
+    }
+}
+
+// Three dots that open the note's menu, shown while the card is hovered
+// or the menu is open
+static void DrawMenuButton(App& app, ImVec2 center, bool cardHovered,
+                           const NoteSummary& note) {
+    ImGui::SetCursorScreenPos(ImVec2(center.x - 12, center.y - 12));
+    if (ImGui::InvisibleButton("##more", ImVec2(24, 24))) {
+        ImGui::OpenPopup("##note-menu");
+    }
+    bool hovered = ImGui::IsItemHovered();
+    bool open = ImGui::IsPopupOpen("##note-menu");
+    if (cardHovered || hovered || open) {
+        ImU32 color = hovered || open ? Palette::Accent : Palette::TextMuted;
+        for (int i = -1; i <= 1; i++) {
+            ImGui::GetWindowDrawList()->AddCircleFilled(
+                ImVec2(center.x + i * 5.0f, center.y), 1.8f, color);
+        }
+    }
+    ui::Tooltip("More");
+    DrawNoteMenu(app, note);
 }
 
 static void DrawCard(App& app, ImVec2 pos, float width,
@@ -464,10 +544,7 @@ static void DrawCard(App& app, ImVec2 pos, float width,
     if (ImGui::InvisibleButton("##card", ImVec2(width, kCardHeight))) {
         app.OpenNote(note.id);
     }
-    if (app.library.IsOnServer(note.id)) {
-        ImGui::SetItemTooltip(note.viewOnly ? "Shared with you to view"
-                                            : "Shared with you to edit");
-    }
+    NoteItemExtras(app, note);
     bool hovered = ImGui::IsItemHovered();
 
     ImVec2 end(pos.x + width, pos.y + kCardHeight);
@@ -480,7 +557,7 @@ static void DrawCard(App& app, ImVec2 pos, float width,
     float inner = width - 32;
     DrawBadge(app, draw, ImVec2(pos.x + 16, pos.y + 16), note);
     std::string title =
-        ui::Ellipsize(app.fonts.cardTitle, note.title, inner - 24);
+        ui::Ellipsize(app.fonts.cardTitle, note.title, inner - 52);
     ui::DrawText(draw, app.fonts.cardTitle, ImVec2(pos.x + 16, pos.y + 40),
                  Palette::Text, title.c_str());
     DrawPreview(app, draw, ImVec2(pos.x + 16, pos.y + 74), ImVec2(inner, 70));
@@ -490,6 +567,8 @@ static void DrawCard(App& app, ImVec2 pos, float width,
     DrawTags(app, draw, ImVec2(pos.x + 16, footerY), textStart - 8, note);
     DrawFavoriteStar(app, ImVec2(pos.x + width - 24, pos.y + 24), hovered,
                      note);
+    DrawMenuButton(app, ImVec2(pos.x + width - 52, pos.y + 24), hovered,
+                   note);
     ImGui::PopID();
 }
 
@@ -502,10 +581,7 @@ static void DrawRow(App& app, ImVec2 pos, float width,
     if (ImGui::InvisibleButton("##row", ImVec2(width, kRowHeight - 8))) {
         app.OpenNote(note.id);
     }
-    if (app.library.IsOnServer(note.id)) {
-        ImGui::SetItemTooltip(note.viewOnly ? "Shared with you to view"
-                                            : "Shared with you to edit");
-    }
+    NoteItemExtras(app, note);
     bool hovered = ImGui::IsItemHovered();
 
     ImVec2 end(pos.x + width, pos.y + kRowHeight - 8);
@@ -515,10 +591,12 @@ static void DrawRow(App& app, ImVec2 pos, float width,
         draw, app.fonts.medium, ImVec2(pos.x + 44, pos.y + 14), Palette::Text,
         ui::Ellipsize(app.fonts.medium, note.title, width * 0.35f).c_str());
     float textStart =
-        DrawFooterRight(app, draw, ImVec2(end.x - 16, pos.y + 15), note);
+        DrawFooterRight(app, draw, ImVec2(end.x - 44, pos.y + 15), note);
     DrawTags(app, draw, ImVec2(pos.x + 60 + width * 0.35f, pos.y + 14),
              textStart - 8, note);
     DrawFavoriteStar(app, ImVec2(pos.x + 22, pos.y + 24), hovered, note);
+    DrawMenuButton(app, ImVec2(end.x - 22, pos.y + (kRowHeight - 8) / 2),
+                   hovered, note);
     ImGui::PopID();
 }
 
@@ -529,10 +607,15 @@ static void DrawNotes(App& app, float width,
         bool filtered = !app.libraryUi.query.search.empty() ||
                         !app.libraryUi.query.tag.empty() ||
                         app.libraryUi.query.view != LibraryView::All;
+        bool cloud = app.libraryUi.query.view == LibraryView::Cloud &&
+                     app.libraryUi.query.search.empty() &&
+                     app.libraryUi.query.tag.empty();
         ui::DrawText(ImGui::GetWindowDrawList(), app.fonts.body,
                      ImVec2(start.x, start.y + 8), Palette::TextMuted,
-                     filtered ? "No notes match these filters"
-                              : "No notes here yet");
+                     cloud      ? "No notes in your cloud yet. Use Save to "
+                                  "cloud in a note to add one"
+                     : filtered ? "No notes match these filters"
+                                : "No notes here yet");
         ImGui::Dummy(ImVec2(width, 40));
         return;
     }
@@ -568,8 +651,8 @@ static void DrawNotes(App& app, float width,
     ImGui::Dummy(ImVec2(width, kPad));
 }
 
-// Shared with Me comes from the server, asked for when the library first
-// shows and each time the view is picked
+// Shared with Me and My Cloud come from the server, asked for when the
+// library first shows and each time either view is picked
 static void UpdateSharedNotes(App& app) {
     LibraryUi& ui = app.libraryUi;
     if (ui.sharedFetch.valid() &&
@@ -579,6 +662,7 @@ static void UpdateSharedNotes(App& app) {
         ui.sharedError = result.error;
         if (result.error.empty()) {
             app.library.SetSharedNotes(std::move(result.notes));
+            app.library.SetCloudNotes(std::move(result.ownFiles));
         }
     }
     if (!ui.refreshShared || !app.server.Ready() || ui.sharedFetch.valid()) {
@@ -587,7 +671,7 @@ static void UpdateSharedNotes(App& app) {
     ui.refreshShared = false;
     ui.sharedFetch = std::async(std::launch::async, [server = app.server] {
         SharedFetch result;
-        result.error = FetchSharedNotes(server, result.notes);
+        result.error = FetchSharedNotes(server, result.notes, &result.ownFiles);
         return result;
     });
 }
@@ -604,6 +688,24 @@ static void FinishDownload(App& app) {
     const NoteSummary* note = app.library.FindNote(result.id);
     if (!note) {
         return; // unshared while it downloaded
+    }
+    // The user's own note is saved into the notes folder, then opens
+    // from there
+    if (result.own) {
+        std::string id;
+        if (result.error.empty()) {
+            id = app.library.SaveCloudCopy(result.id, result.bytes);
+            if (id.empty()) {
+                result.error = "it couldn't be saved in the notes folder";
+            }
+        }
+        if (!result.error.empty()) {
+            app.downloadError =
+                "Couldn't download " + note->title + ": " + result.error;
+            return;
+        }
+        app.OpenNote(id);
+        return;
     }
     if (result.error.empty()) {
         auto [canvas, added] = app.editorUi.canvases.try_emplace(result.id);
@@ -627,9 +729,91 @@ static void FinishDownload(App& app) {
     app.OpenNote(result.id);
 }
 
+// Says what deleting the note from here or the cloud loses, and does
+// it once confirmed
+static void DrawDeleteDialog(App& app) {
+    LibraryUi& ui = app.libraryUi;
+    if (ui.openDeleteDialog) {
+        ImGui::OpenPopup("Delete note?");
+        ui.openDeleteDialog = false;
+    }
+    ImGui::SetNextWindowSize(ImVec2(440, 0));
+    if (!ImGui::BeginPopupModal("Delete note?", nullptr,
+                                ImGuiWindowFlags_NoResize)) {
+        return;
+    }
+    const NoteSummary* note = app.library.FindNote(ui.deleteNoteId);
+    if (!note) {
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
+
+    bool cloud = ui.deleteFromCloud;
+    std::string question = "Delete \"" + note->title + "\" from " +
+                           (cloud ? "the cloud?" : "this computer?");
+    ImGui::TextWrapped("%s", question.c_str());
+    ImGui::Spacing();
+
+    std::string detail;
+    if (cloud) {
+        detail = "People you shared it with lose access, and its public link "
+                 "stops working. ";
+        detail += app.library.IsCloudOnly(note->id)
+                      ? "There's no copy on this computer, so this can't "
+                        "be undone."
+                      : "The copy on this computer stays.";
+    } else {
+        detail = app.library.IsInCloud(note->id)
+                     ? "The copy in the cloud stays, and you can download it "
+                       "again from My Cloud."
+                     : "It isn't saved to the cloud, so this can't be "
+                       "undone.";
+        auto canvas = app.editorUi.canvases.find(note->id);
+        if (canvas != app.editorUi.canvases.end() &&
+            !canvas->second.IsSaved()) {
+            detail += " Its unsaved changes are lost too.";
+        }
+    }
+    ImGui::PushStyleColor(ImGuiCol_Text,
+                          ImGui::ColorConvertU32ToFloat4(Palette::TextMuted));
+    ImGui::TextWrapped("%s", detail.c_str());
+    ImGui::PopStyleColor();
+    ImGui::Spacing();
+
+    ImGui::PushStyleColor(ImGuiCol_Button,
+                          ImGui::ColorConvertU32ToFloat4(Palette::Error));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
+                          ImGui::ColorConvertU32ToFloat4(Palette::Error));
+    ImGui::PushStyleColor(ImGuiCol_Text,
+                          ImGui::ColorConvertU32ToFloat4(Palette::White));
+    bool confirmed = ImGui::Button("Delete");
+    ImGui::PopStyleColor(3);
+    ImGui::SameLine();
+    bool cancelled = ImGui::Button("Cancel") ||
+                     ImGui::IsKeyPressed(ImGuiKey_Escape);
+
+    if (confirmed) {
+        std::string id = note->id;
+        if (cloud) {
+            app.DeleteCloudCopy(id);
+        } else if (!app.DeleteLocalNote(id)) {
+            ui.deleteError = "Couldn't delete the note file";
+        } else {
+            ui.deleteError.clear();
+        }
+    }
+    if (confirmed || cancelled) {
+        ui.deleteNoteId.clear();
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+}
+
 void DrawLibraryScreen(App& app) {
     UpdateSharedNotes(app);
     FinishDownload(app);
+    app.FinishCloudDelete();
     DrawSidebar(app, kSidebarWidth);
 
     ImVec2 window = ImGui::GetWindowPos();
@@ -651,17 +835,31 @@ void DrawLibraryScreen(App& app) {
     ImGui::SetCursorPos(ImVec2(kPad, 22));
     float inner = ImGui::GetContentRegionAvail().x - kPad;
     DrawBreadcrumbs(app);
-    if (query.view == LibraryView::Shared) {
+    if (query.view == LibraryView::Shared ||
+        query.view == LibraryView::Cloud) {
         const std::string& error = app.libraryUi.sharedError;
         ImGui::SetCursorPosX(kPad);
         if (!app.server.Ready()) {
             ImGui::TextColored(
-                ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
-                "Sign in to see the notes shared with you.");
+                ImGui::ColorConvertU32ToFloat4(Palette::TextMuted), "%s",
+                query.view == LibraryView::Shared
+                    ? "Sign in to see the notes shared with you."
+                    : "Sign in to see your notes in the cloud.");
         } else if (!error.empty()) {
             ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
                                "%s", error.c_str());
         }
+    }
+    if (app.libraryUi.cloudDelete.valid() ||
+        !app.libraryUi.deleteError.empty()) {
+        bool deleting = app.libraryUi.cloudDelete.valid();
+        ImGui::SetCursorPosX(kPad);
+        ImGui::TextColored(
+            ImGui::ColorConvertU32ToFloat4(deleting ? Palette::TextMuted
+                                                    : Palette::Error),
+            "%s",
+            deleting ? "Deleting from the cloud..."
+                     : app.libraryUi.deleteError.c_str());
     }
     if (app.download.valid() || !app.downloadError.empty()) {
         ImGui::SetCursorPosX(kPad);
@@ -669,7 +867,7 @@ void DrawLibraryScreen(App& app) {
             ImGui::ColorConvertU32ToFloat4(app.download.valid()
                                                ? Palette::TextMuted
                                                : Palette::Error),
-            "%s", app.download.valid() ? "Opening the shared note..."
+            "%s", app.download.valid() ? "Downloading the note..."
                                        : app.downloadError.c_str());
     }
     ImGui::SetCursorPosX(kPad);
@@ -683,4 +881,5 @@ void DrawLibraryScreen(App& app) {
     }
     DrawNotes(app, inner, notes);
     ImGui::EndChild();
+    DrawDeleteDialog(app);
 }

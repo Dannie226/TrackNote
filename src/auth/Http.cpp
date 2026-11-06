@@ -4,6 +4,7 @@
 
 #include <curl/curl.h>
 
+#include <atomic>
 #include <cctype>
 #include <cstring>
 #include <memory>
@@ -73,7 +74,15 @@ size_t HeaderCb(char* ptr, size_t size, size_t nitems, void* userdata) {
     return n;
 }
 
-void SetHttpsOptions(CURL* curl, const std::string& url, HttpResponse* response) {
+// Returning non-zero makes libcurl stop the transfer. libcurl calls this
+// about once a second even while it's waiting, so cancelling is quick
+int ProgressCb(void* clientp, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+    auto* cancel = static_cast<const std::atomic<bool>*>(clientp);
+    return cancel->load() ? 1 : 0;
+}
+
+void SetHttpsOptions(CURL* curl, const std::string& url, HttpResponse* response,
+                     const HttpOptions& options) {
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteCb);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response->body);
@@ -89,14 +98,28 @@ void SetHttpsOptions(CURL* curl, const std::string& url, HttpResponse* response)
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
     curl_easy_setopt(curl, CURLOPT_SSLVERSION, static_cast<long>(CURL_SSLVERSION_TLSv1_2));
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 15L);
+#if defined(_WIN32) && defined(CURLSSLOPT_NATIVE_CA)
+    // Trust the certificates Windows trusts. MSYS2's libcurl otherwise looks
+    // for a CA bundle file relative to its DLL (..\etc\ssl\certs), which
+    // isn't there once the DLL is copied next to the exe, so every request
+    // failed certificate checks
+    curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_NATIVE_CA));
+#endif
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, options.timeoutSeconds);
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 7L);
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl, CURLOPT_USERAGENT, "TrackNote");
+    if (options.cancel) {
+        curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, ProgressCb);
+        curl_easy_setopt(curl, CURLOPT_XFERINFODATA,
+                         const_cast<std::atomic<bool>*>(options.cancel));
+        curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+    }
 }
 
 bool HttpsRequest(const std::string& url, const std::string* postBody, Session* session,
-                  const char* contentType, HttpResponse& out) {
+                  const char* contentType, const HttpOptions& options,
+                  HttpResponse& out) {
     out = {};
     if (!CurlReady()) {
         out.error = "Could not initialize networking";
@@ -108,7 +131,7 @@ bool HttpsRequest(const std::string& url, const std::string* postBody, Session* 
         return false;
     }
 
-    SetHttpsOptions(curl.get(), url, &out);
+    SetHttpsOptions(curl.get(), url, &out, options);
     if (postBody) {
         curl_easy_setopt(curl.get(), CURLOPT_POST, 1L);
         curl_easy_setopt(curl.get(), CURLOPT_POSTFIELDS, postBody->c_str());
@@ -143,9 +166,22 @@ bool HttpsRequest(const std::string& url, const std::string* postBody, Session* 
     if (rc != CURLE_OK) {
         Wipe(out.body);
         Wipe(out.sessionCookie);
-        out.error = (rc == CURLE_OPERATION_TIMEDOUT)
-            ? "Connection timed out"
-            : "Could not connect to the server";
+        if (rc == CURLE_ABORTED_BY_CALLBACK) {
+            out.cancelled = true;
+            out.error = "Cancelled";
+            return false;
+        }
+        out.timedOut = rc == CURLE_OPERATION_TIMEDOUT;
+        if (rc == CURLE_OPERATION_TIMEDOUT) {
+            out.error = "Connection timed out";
+        } else if (rc == CURLE_PEER_FAILED_VERIFICATION ||
+                   rc == CURLE_SSL_CACERT_BADFILE ||
+                   rc == CURLE_SSL_CONNECT_ERROR) {
+            // Says it's the secure connection, not the server being down
+            out.error = "Couldn't make a secure connection to the server";
+        } else {
+            out.error = "Could not connect to the server";
+        }
         return false;
     }
     curl_easy_getinfo(curl.get(), CURLINFO_RESPONSE_CODE, &out.status);
@@ -157,11 +193,12 @@ bool HttpsRequest(const std::string& url, const std::string* postBody, Session* 
 
 }  // namespace
 
-bool HttpsGet(const std::string& url, HttpResponse& out, Session* session) {
-    return HttpsRequest(url, nullptr, session, nullptr, out);
+bool HttpsGet(const std::string& url, HttpResponse& out, Session* session,
+              const HttpOptions& options) {
+    return HttpsRequest(url, nullptr, session, nullptr, options, out);
 }
 
 bool HttpsPost(const std::string& url, const std::string& body, HttpResponse& out,
-               Session* session, const char* contentType) {
-    return HttpsRequest(url, &body, session, contentType, out);
+               Session* session, const char* contentType, const HttpOptions& options) {
+    return HttpsRequest(url, &body, session, contentType, options, out);
 }

@@ -115,6 +115,7 @@ bool App::LogIn() {
 }
 
 void App::LogOut() {
+    providerLogin.Stop();
     EndSession(session);
     server = {};
     accountUi.email.clear();
@@ -126,8 +127,26 @@ void App::LogOut() {
     screen = Screen::Login;
 }
 
-void App::LogInWith(OAuthProvider provider) {
-    AuthenticateWithProvider(provider);
+void App::LogInWith(OAuthProvider provider, OidcIntent intent) {
+    // Making an account also answers with a session, so both sign in
+    providerLogin.Start(provider, intent, loginUi.error);
+}
+
+void App::PollProviderLogin() {
+    bool signedIn = false;
+    std::string message;
+    if (!providerLogin.Finished(session, signedIn, message)) return;
+    loginUi.error = message;
+    if (signedIn) {
+        // The same setup as a password login, so sharing and the account
+        // screen work for provider accounts too
+        server = SignedIn(session);
+        accountUi.refresh = true;
+        libraryUi.refreshShared = true;
+        loginUi.notice.clear();
+        loginUi.registering = false;
+        screen = Screen::Library;
+    }
 }
 
 void App::OpenNote(const std::string& id) {

@@ -2,6 +2,7 @@
 
 #include "auth/Session.hpp"
 
+#include <atomic>
 #include <string>
 
 struct HttpResponse {
@@ -11,6 +12,14 @@ struct HttpResponse {
     // The value the server set for the session cookie, if it did. Wipe it
     // once it's been handed to a Session
     std::string sessionCookie;
+    bool cancelled = false; // stopped because the cancel flag was set
+    bool timedOut = false;  // ran past HttpOptions::timeoutSeconds
+};
+
+struct HttpOptions {
+    long timeoutSeconds = 15; // for the whole request
+    // When set, the request stops soon after this becomes true
+    const std::atomic<bool>* cancel = nullptr;
 };
 
 // Initializes libcurl once, thread safe. False if it couldn't start
@@ -23,6 +32,8 @@ bool CurlReady();
 // "application/json", is sent as the Content-Type of a POST. If the server
 // answers 401 the session is expired, so every authenticated request
 // signs the user out when its token stops working
-bool HttpsGet(const std::string& url, HttpResponse& out, Session* session = nullptr);
+bool HttpsGet(const std::string& url, HttpResponse& out, Session* session = nullptr,
+              const HttpOptions& options = {});
 bool HttpsPost(const std::string& url, const std::string& body, HttpResponse& out,
-               Session* session = nullptr, const char* contentType = nullptr);
+               Session* session = nullptr, const char* contentType = nullptr,
+               const HttpOptions& options = {});

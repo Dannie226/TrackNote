@@ -2,6 +2,7 @@
 
 #include "abstrack/Launcher.hpp"
 #include "auth/Auth.hpp"
+#include "auth/ProviderLogin.hpp"
 #include "editor/Canvas.hpp"
 #include "files/export/ExportController.hpp"
 #include "files/import/ImportController.hpp"
@@ -205,6 +206,7 @@ struct App {
     std::string openNoteId;
     LoginUi loginUi;
     Session session;
+    ProviderLogin providerLogin; // "Continue with ..." sign-in, if running
     LibraryUi libraryUi;
     EditorUi editorUi;
     MarketplaceUi marketplaceUi;
@@ -277,10 +279,18 @@ struct App {
     void LogOut();
 
     /*
-     * Starts signing in with a providers account. Not implemented 
-     * buttons do nothing rn
+     * Starts signing in, or making an account, with a provider's account
+     * in the browser. The login screen shows how it's going and has a
+     * cancel button. Only Google is on the server so far, the others
+     * show an error
      */
-    void LogInWith(OAuthProvider provider);
+    void LogInWith(OAuthProvider provider, OidcIntent intent);
+
+    /*
+     * Called every frame on the login screen. Goes to the library once a
+     * provider sign-in has set the session, or shows why it failed
+     */
+    void PollProviderLogin();
 
     /*
      * Draws the whole window for this frame

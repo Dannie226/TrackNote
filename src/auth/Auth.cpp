@@ -209,8 +209,3 @@ void EndSession(Session& session) {
     // until it expires (2 hours without use)
     session.Clear();
 }
-
-// TODO: OAuth login method
-void AuthenticateWithProvider(OAuthProvider provider) {
-    (void)provider;
-}

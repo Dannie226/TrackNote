@@ -32,17 +32,18 @@ struct ProviderButtonInfo {
     OAuthProvider provider;
     const char* id;
     const char* label;
-    const char* logo; // in assets/oauth
+    const char* signUpLabel; // while the card is creating an account
+    const char* logo;        // in assets/oauth
 };
 
 // One row per OAuthProvider, in its order
 static const ProviderButtonInfo kProviders[] = {
     {OAuthProvider::Google, "##login-google", "Continue with Google",
-     "google.svg"},
+     "Sign up with Google", "google.svg"},
     {OAuthProvider::Microsoft, "##login-microsoft", "Continue with Microsoft",
-     "microsoft.svg"},
+     "Sign up with Microsoft", "microsoft.svg"},
     {OAuthProvider::Apple, "##login-apple", "Continue with Apple",
-     "apple.svg"},
+     "Sign up with Apple", "apple.svg"},
 };
 static_assert(sizeof(kProviders) / sizeof(kProviders[0]) ==
                   static_cast<size_t>(OAuthProvider::Count),
@@ -175,8 +176,8 @@ static void Divider(const Fonts& fonts, float width) {
 
 // White and outlined like ui::Button's secondary style, with the logo on
 // the left and the label centred
-static bool ProviderButton(const ProviderButtonInfo& info, const Fonts& fonts,
-                           uint32_t icon, float width) {
+static bool ProviderButton(const ProviderButtonInfo& info, const char* label,
+                           const Fonts& fonts, uint32_t icon, float width) {
     ImVec2 pos = ImGui::GetCursorScreenPos();
     bool clicked = ImGui::InvisibleButton(info.id, ImVec2(width, kRowHeight));
     bool hovered = ImGui::IsItemHovered();
@@ -193,11 +194,29 @@ static bool ProviderButton(const ProviderButtonInfo& info, const Fonts& fonts,
                        ImVec2(iconPos.x + kProviderIcon,
                               iconPos.y + kProviderIcon));
     }
-    ImVec2 text = ui::Measure(fonts.medium, info.label);
+    ImVec2 text = ui::Measure(fonts.medium, label);
     ui::DrawText(draw, fonts.medium,
                  ImVec2(pos.x + (width - text.x) / 2,
                         pos.y + (kRowHeight - text.y) / 2),
-                 Palette::Text, info.label);
+                 Palette::Text, label);
+    return clicked;
+}
+
+// Outlined like the provider buttons, for stopping a provider sign-in
+static bool CancelButton(const Fonts& fonts, float width) {
+    ImGui::PushFont(fonts.medium, fonts.medium->LegacySize);
+    ImGui::PushStyleColor(ImGuiCol_Button, Palette::White);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Palette::ContentBg);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, Palette::ContentBg);
+    ImGui::PushStyleColor(ImGuiCol_Border, Palette::CardBorder);
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::Text);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8.0f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+    bool clicked =
+        ImGui::Button("Cancel##login-cancel", ImVec2(width, kRowHeight));
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(5);
+    ImGui::PopFont();
     return clicked;
 }
 
@@ -206,6 +225,13 @@ void DrawLoginScreen(App& app) {
     if (!login.iconsLoaded) {
         LoadProviderIcons(login);
     }
+    app.PollProviderLogin();
+    if (app.screen != Screen::Login) {
+        return; // signed in this frame
+    }
+    // A provider sign-in waiting on the browser
+    const bool busy = app.providerLogin.Busy();
+    const std::string status = busy ? app.providerLogin.Status() : "";
 
     ImDrawList* draw = ImGui::GetWindowDrawList();
     ImVec2 window = ImGui::GetWindowPos();
@@ -226,6 +252,10 @@ void DrawLoginScreen(App& app) {
     if (!login.notice.empty()) {
         items++;
         content += ImGui::GetFontSize();
+    }
+    if (busy) { // the status line, the hint, and the cancel button
+        items += 3;
+        content += 2 * ImGui::GetFontSize() + kRowHeight;
     }
     content += (items - 1) * spacing;
     float header = HeaderHeight(login, app.fonts);
@@ -255,10 +285,14 @@ void DrawLoginScreen(App& app) {
                          sizeof(login.password), inner,
                          ImGuiInputTextFlags_Password |
                              ImGuiInputTextFlags_EnterReturnsTrue);
+    // Nothing here waits on a provider sign-in: the server never hears
+    // when its browser tab is closed, so every button drops the waiting
+    // sign-in and does its own thing instead
     if (LoginButton(app.fonts,
                     registering ? "Create account##register" : "Log in##login",
                     inner) ||
         entered) {
+        app.providerLogin.Stop();
         if (registering) {
             app.Register();
         } else {
@@ -277,14 +311,29 @@ void DrawLoginScreen(App& app) {
     Divider(app.fonts, inner);
     for (const ProviderButtonInfo& info : kProviders) {
         uint32_t icon = login.providerIcons[static_cast<int>(info.provider)];
-        if (ProviderButton(info, app.fonts, icon, inner)) {
-            app.LogInWith(info.provider);
+        const char* label = registering ? info.signUpLabel : info.label;
+        // Starting again drops the one that's waiting, so the button works
+        // after the browser tab was closed
+        if (ProviderButton(info, label, app.fonts, icon, inner)) {
+            app.LogInWith(info.provider, registering ? OidcIntent::SignUp
+                                                     : OidcIntent::LogIn);
+        }
+    }
+    if (busy) {
+        ImGui::PushStyleColor(ImGuiCol_Text, Palette::TextMuted);
+        ImGui::TextUnformatted(status.c_str());
+        ImGui::TextUnformatted("Closed the tab? Click again to retry");
+        ImGui::PopStyleColor();
+        if (CancelButton(app.fonts, inner)) {
+            app.providerLogin.Cancel();
         }
     }
     if (ModeToggle(app.fonts,
                    registering ? "Already have an account? Log in"
                                : "New here? Create an account",
                    "##login-mode", inner)) {
+        // A sign-in from the other mode would finish in this one, so drop it
+        app.providerLogin.Stop();
         // Start the other form clean, and don't leave a password behind
         login.registering = !registering;
         login.error.clear();

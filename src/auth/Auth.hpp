@@ -46,8 +46,5 @@ bool IsValidSessionId(const std::string& id);
  */
 void EndSession(Session& session);
 
-/*
- * Starts signing in with a providers account. Not implemented,
- * does nothing rn
- */
-void AuthenticateWithProvider(OAuthProvider provider);
+// Signing in with a provider's account is ProviderLogin, in
+// auth/ProviderLogin.hpp

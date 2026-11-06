@@ -19,3 +19,10 @@ bool ParseSharedNotes(const std::string& body, std::vector<NoteSummary>& out);
  */
 std::string FetchSharedNotes(const ServerClient& server,
                              std::vector<NoteSummary>& out);
+
+/*
+ * Downloads a note from that list, as the note file's bytes. Returns why
+ * it failed, or empty if it worked
+ */
+std::string FetchSharedNote(const ServerClient& server,
+                            const NoteSummary& note, std::string& bytes);

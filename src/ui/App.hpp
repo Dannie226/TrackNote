@@ -160,6 +160,13 @@ struct AccountFetch {
     std::string error;
 };
 
+// A shared note's file, downloaded to open it
+struct NoteDownload {
+    std::string id;
+    std::string bytes;
+    std::string error;
+};
+
 // Account settings. Changes are checked here, then sent once the app
 // signs in to the server
 struct AccountUi {
@@ -205,6 +212,9 @@ struct App {
 
     // Requests to the server, empty until the app signs in
     ServerClient server;
+    // A shared note on its way, opened once it's read
+    std::future<NoteDownload> download;
+    std::string downloadError;
 
     // Mouse and trackpad strokes, from every backend main adds
     InputManager input;
@@ -222,7 +232,8 @@ struct App {
     /*
      * The first open in a session reads the note from its source. After
      * that the canvas stays in memory, so undo reaches past saves until
-     * the app closes
+     * the app closes. A shared note is downloaded first, and opens once
+     * the library has read it
      */
     void OpenNote(const std::string& id);
 

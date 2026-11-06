@@ -28,3 +28,10 @@ bool WriteNoteFile(const std::string& path, const NoteSummary& note,
 bool ReadNoteFile(const std::string& path, NoteSummary& note,
                   UndoTree* tree = nullptr,
                   std::vector<Comment>* comments = nullptr);
+
+/*
+ * The same, for a note file's bytes, like one downloaded from the server
+ */
+bool ReadNoteBytes(const std::string& bytes, NoteSummary& note,
+                   UndoTree* tree = nullptr,
+                   std::vector<Comment>* comments = nullptr);

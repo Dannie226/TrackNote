@@ -1,5 +1,6 @@
 #include "./App.hpp"
 
+#include "account/SharedNotes.hpp"
 #include "model/DiskNoteSource.hpp"
 
 #include "imgui.h"
@@ -130,8 +131,20 @@ void App::LogInWith(OAuthProvider provider) {
 }
 
 void App::OpenNote(const std::string& id) {
-    // Only its name is on this device
-    if (library.IsOnServer(id)) {
+    // Only its name is on this device until it's downloaded
+    if (library.IsOnServer(id) && editorUi.canvases.count(id) == 0) {
+        const NoteSummary* note = library.FindNote(id);
+        if (note && server.Ready() && !download.valid()) {
+            downloadError.clear();
+            download = std::async(std::launch::async,
+                                  [server = server, note = *note] {
+                                      NoteDownload result;
+                                      result.id = note.id;
+                                      result.error = FetchSharedNote(
+                                          server, note, result.bytes);
+                                      return result;
+                                  });
+        }
         return;
     }
     library.MarkOpened(id, now);

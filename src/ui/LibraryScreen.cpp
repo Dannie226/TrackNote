@@ -4,10 +4,12 @@
 
 #include "account/Account.hpp"
 #include "account/SharedNotes.hpp"
+#include "file/NoteFile.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <string>
+#include <vector>
 
 static constexpr float kSidebarWidth = 210.0f;
 static constexpr float kHeaderHeight = 72.0f;
@@ -463,8 +465,8 @@ static void DrawCard(App& app, ImVec2 pos, float width,
         app.OpenNote(note.id);
     }
     if (app.library.IsOnServer(note.id)) {
-        ImGui::SetItemTooltip("Shared notes open once notes sync with the "
-                              "server");
+        ImGui::SetItemTooltip(note.viewOnly ? "Shared with you to view"
+                                            : "Shared with you to edit");
     }
     bool hovered = ImGui::IsItemHovered();
 
@@ -501,8 +503,8 @@ static void DrawRow(App& app, ImVec2 pos, float width,
         app.OpenNote(note.id);
     }
     if (app.library.IsOnServer(note.id)) {
-        ImGui::SetItemTooltip("Shared notes open once notes sync with the "
-                              "server");
+        ImGui::SetItemTooltip(note.viewOnly ? "Shared with you to view"
+                                            : "Shared with you to edit");
     }
     bool hovered = ImGui::IsItemHovered();
 
@@ -590,8 +592,44 @@ static void UpdateSharedNotes(App& app) {
     });
 }
 
+// A downloaded note becomes a canvas, which OpenNote then opens like
+// any other
+static void FinishDownload(App& app) {
+    if (!app.download.valid() ||
+        app.download.wait_for(std::chrono::seconds(0)) !=
+            std::future_status::ready) {
+        return;
+    }
+    NoteDownload result = app.download.get();
+    const NoteSummary* note = app.library.FindNote(result.id);
+    if (!note) {
+        return; // unshared while it downloaded
+    }
+    if (result.error.empty()) {
+        auto [canvas, added] = app.editorUi.canvases.try_emplace(result.id);
+        NoteSummary stored;
+        std::vector<Comment> comments;
+        if (ReadNoteBytes(result.bytes, stored, &canvas->second.GetTree(),
+                          &comments)) {
+            canvas->second.Replay();
+            canvas->second.Comments().Load(std::move(comments));
+            canvas->second.MarkSaved();
+        } else {
+            app.editorUi.canvases.erase(canvas);
+            result.error = "the file couldn't be read";
+        }
+    }
+    if (!result.error.empty()) {
+        app.downloadError =
+            "Couldn't open " + note->title + ": " + result.error;
+        return;
+    }
+    app.OpenNote(result.id);
+}
+
 void DrawLibraryScreen(App& app) {
     UpdateSharedNotes(app);
+    FinishDownload(app);
     DrawSidebar(app, kSidebarWidth);
 
     ImVec2 window = ImGui::GetWindowPos();
@@ -624,6 +662,15 @@ void DrawLibraryScreen(App& app) {
             ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
                                "%s", error.c_str());
         }
+    }
+    if (app.download.valid() || !app.downloadError.empty()) {
+        ImGui::SetCursorPosX(kPad);
+        ImGui::TextColored(
+            ImGui::ColorConvertU32ToFloat4(app.download.valid()
+                                               ? Palette::TextMuted
+                                               : Palette::Error),
+            "%s", app.download.valid() ? "Opening the shared note..."
+                                       : app.downloadError.c_str());
     }
     ImGui::SetCursorPosX(kPad);
     ImGui::Dummy(ImVec2(0, 4));

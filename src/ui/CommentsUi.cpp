@@ -103,7 +103,7 @@ bool DrawMessage(CommentUi& ui, CommentBoard& board, const Message& message,
         ImGui::PopTextWrapPos();
 
         // Only whoever wrote a message can change it
-        if (CommentBoard::CanModify(user, message.author)) {
+        if (!ui.readOnly && CommentBoard::CanModify(user, message.author)) {
             if (ui.confirmDelete == message.id) {
                 const Comment* owner = board.Find(message.id);
                 ImGui::TextDisabled("%s", message.root && owner && !owner->replies.empty()
@@ -187,11 +187,13 @@ void DrawThreadWindow(CommentUi& ui, Canvas& canvas, const Camera& camera,
                                 ? "someone"
                                 : thread.resolvedBy.name.c_str(),
                             FormatTime(thread.resolvedAt, now).c_str());
-        ImGui::SameLine();
-        if (ImGui::SmallButton("Reopen")) {
-            board.Reopen(thread.id);
+        if (!ui.readOnly) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Reopen")) {
+                board.Reopen(thread.id);
+            }
         }
-    } else if (ImGui::SmallButton("Resolve")) {
+    } else if (!ui.readOnly && ImGui::SmallButton("Resolve")) {
         board.Resolve(thread.id, user, now);
         ui.selected = 0;
         ImGui::End();
@@ -221,7 +223,7 @@ void DrawThreadWindow(CommentUi& ui, Canvas& canvas, const Camera& camera,
         }
     }
 
-    if (!thread.resolved) {
+    if (!thread.resolved && !ui.readOnly) {
         ImGui::Separator();
         ImGui::SetNextItemWidth(-1);
         bool send = ImGui::InputTextMultiline(
@@ -533,7 +535,7 @@ void DrawCommentsPanel(CommentUi& ui, Canvas& canvas, Camera& camera,
                          ui::Ellipsize(font, meta, width - (resolved ? 70 : 8))
                              .c_str());
 
-            if (resolved) {
+            if (resolved && !ui.readOnly) {
                 ImGui::SetCursorScreenPos(
                     ImVec2(p.x + width - 58, p.y + line * 2 + 6));
                 if (ImGui::SmallButton("Reopen")) {

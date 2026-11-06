@@ -2,6 +2,9 @@
 #include "./FileParser.hpp"
 #include "./FileWriter.hpp"
 
+#include <filesystem>
+#include <fstream>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 
@@ -222,4 +225,26 @@ bool ReadNoteFile(const std::string& path, NoteSummary& note,
         return false;
     }
     return true;
+}
+
+bool ReadNoteBytes(const std::string& bytes, NoteSummary& note,
+                   UndoTree* tree, std::vector<Comment>* comments) {
+    // The parser reads from a file, so the bytes go in a temporary one
+    std::error_code error;
+    std::filesystem::path path = std::filesystem::temp_directory_path(error);
+    if (error) {
+        return false;
+    }
+    path /= "tracknote-" + std::to_string(std::random_device()()) + ".trkn";
+    {
+        std::ofstream out(path, std::ios::binary);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        if (!out) {
+            std::filesystem::remove(path, error);
+            return false;
+        }
+    }
+    bool read = ReadNoteFile(path.string(), note, tree, comments);
+    std::filesystem::remove(path, error);
+    return read;
 }

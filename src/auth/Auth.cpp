@@ -2,76 +2,65 @@
 
 #include "auth/Wipe.hpp"
 
-#include <curl/curl.h>
-
 #include <cstring>
-#include <memory>
 #include <regex>
 #include <string>
 #include <utility>
 
 namespace {
 
-struct CurlDeleter {
-    void operator()(CURL* c) const {
-        if (c) curl_easy_cleanup(c);
-    }
-};
-using CurlPtr = std::unique_ptr<CURL, CurlDeleter>;
+// The server's base address and the routes under it (server/cmd/server.go
+// on the server_auth branch)
+constexpr const char* kServerBase = "https://tracknoteapp.com";
+constexpr const char* kRegisterPath = "/account/basic/create/new";
+constexpr const char* kLoginPath = "/account/basic/verify";
 
-// Appends the escaped field straight onto `out`, wiping libcurl's temporary
-// copy before freeing it. Appending (instead of returning a string) avoids
-// leaving an unwiped temporary std::string holding the escaped value
-bool AppendEscapedAndWipe(CURL* curl, const char* s, std::string& out) {
-    char* esc = curl_easy_escape(curl, s, 0);
-    if (!esc) return false;
-    out.append(esc);
-    Wipe(esc, std::strlen(esc));
-    curl_free(esc);
-    return true;
+std::string Url(const char* path) { return std::string(kServerBase) + path; }
+
+// Appends `s` as the inside of a JSON string. Quotes, backslashes and
+// control characters are escaped, UTF-8 passes through as it is. Writes
+// straight onto `out` so no temporary copy of a password is left behind
+void AppendJsonEscaped(const char* s, std::string& out) {
+    static const char hex[] = "0123456789abcdef";
+    for (; *s; ++s) {
+        unsigned char c = static_cast<unsigned char>(*s);
+        if (c == '"' || c == '\\') {
+            out += '\\';
+            out += static_cast<char>(c);
+        } else if (c < 0x20) {
+            out += "\\u00";
+            out += hex[c >> 4];
+            out += hex[c & 0xF];
+        } else {
+            out += static_cast<char>(c);
+        }
+    }
 }
 
-// Pulls the session token out of a successful login response.
-// TODO: the server's response format isn't decided yet. Fill this in to
-// read the token (JSON field, header, whatever it ends up being) into
-// `token`. Return false if the response has no usable token, and LogIn
-// will fail instead of signing in without a session. Until then it
-// accepts the response and leaves `token` empty, so the session stays
-// signed out
-bool ParseLoginResponse(const std::string& body, std::string& token) {
-    (void)body;
-    token.clear();
-    return true;
-}
-
-bool PostCredentials(const std::string& url, const char* username, char* password, size_t passwordSize, HttpResponse& out, std::string& error) {
-    out = {};
-
-    CurlPtr curl(CurlReady() ? curl_easy_init() : nullptr);
-    if (!curl) {
-        Wipe(password, passwordSize);
-        error = "Could not initialize networking";
-        return false;
-    }
-
-    // Build the body, then wipe the UI password right away. The body is
-    // reserved up front (63 chars * 3 for each escaped field plus labels fits
-    // well under 512) so it never reallocates and leaves stale copies behind
+// Sends {"username":..,"password":..[,"email":..]} as JSON. The UI
+// password is wiped as soon as the body is built, whatever happens next
+bool PostCredentials(const std::string& url, const char* username,
+                     const char* email, char* password, size_t passwordSize,
+                     HttpResponse& out, std::string& error) {
+    // The body is reserved up front so it never reallocates and leaves stale
+    // copies behind. 63 chars per field, each escaping to at most 6, for up
+    // to three fields plus the labels, fits well under 2048
     std::string body;
-    body.reserve(512);
-    body += "username=";
-    bool ok = AppendEscapedAndWipe(curl.get(), username, body);
-    body += "&password=";
-    ok = AppendEscapedAndWipe(curl.get(), password, body) && ok;
+    body.reserve(2048);
+    body += "{\"username\":\"";
+    AppendJsonEscaped(username, body);
+    body += "\",\"password\":\"";
+    AppendJsonEscaped(password, body);
+    body += '"';
+    if (email) {
+        body += ",\"email\":\"";
+        AppendJsonEscaped(email, body);
+        body += '"';
+    }
+    body += '}';
     Wipe(password, passwordSize);
 
-    if (!ok) {
-        Wipe(body);
-        error = "Could not encode the request";
-        return false;
-    }
-
-    bool sent = HttpsPost(url, body, out);
+    bool sent = HttpsPost(url, body, out, nullptr, "application/json");
     Wipe(body);
     if (!sent) {
         error = out.error;
@@ -82,11 +71,21 @@ bool PostCredentials(const std::string& url, const char* username, char* passwor
 
 }  // namespace
 
-// TODO: Actually make this link to something
+bool IsValidSessionId(const std::string& id) {
+    if (id.size() < 16 || id.size() > 512) return false;
+    for (char c : id) {
+        bool allowed = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                       (c >= '0' && c <= '9') || std::strchr("-._~+/=", c);
+        // A NUL is "allowed" by strchr, which would match the terminator
+        if (!allowed || c == '\0') return false;
+    }
+    return true;
+}
+
 bool RegisterAccount(const char* username, char* password, size_t passwordSize,
                      std::string& message) {
     if (username[0] == '\0' || password[0] == '\0') {
-        message = "Enter a username and password";
+        message = "Enter an email and password";
         return false;
     }
 
@@ -129,18 +128,26 @@ bool RegisterAccount(const char* username, char* password, size_t passwordSize,
         return false;
     }
 
+    // The account's username is its email, and the server wants the email
+    // as its own field for the confirmation message
     HttpResponse response;
-    std::string url = "";
-    if (!PostCredentials(url, username, password, passwordSize, response, message)) {
+    if (!PostCredentials(Url(kRegisterPath), username, username, password,
+                         passwordSize, response, message)) {
         return false;
     }
-
-    // TODO: Parse response.body, possibly session token when an account is made
     Wipe(response.body);
+    Wipe(response.sessionCookie);
 
     long status = response.status;
     if (status == 400 || status == 409 || status == 422) {
         message = "Couldn't create account. Check account details.";
+        return false;
+    }
+    // The server answers 500 for every failure, including an email that
+    // is already registered
+    if (status == 500) {
+        message = "Couldn't create account. It may already exist, or the "
+                  "server had a problem.";
         return false;
     }
     if (status != 200 && status != 201) {
@@ -148,41 +155,57 @@ bool RegisterAccount(const char* username, char* password, size_t passwordSize,
         return false;
     }
 
-    message = "Sent confirmation email if an account doesn't exist";
+    message = "Check your email to confirm your account";
     return true;
 }
 
-// TODO: needs actual logic for logging in and authenticating
 bool Authenticate(const char* username, char* password, size_t passwordSize,
                   Session& session, std::string& message) {
-    const std::string url = "";  // Must be https
+    // A new login never keeps an old id. The server issues a fresh one
+    session.Clear();
     HttpResponse response;
-    if (!PostCredentials(url, username, password, passwordSize, response, message)) {
+    if (!PostCredentials(Url(kLoginPath), username, nullptr, password,
+                         passwordSize, response, message)) {
         return false;
     }
+    Wipe(response.body);
 
     if (response.status == 401 || response.status == 403) {
-        Wipe(response.body);
+        Wipe(response.sessionCookie);
         message = "Incorrect username or password";
         return false;
     }
+    // The server answers 500 for a wrong password, an unknown account and
+    // an account that isn't confirmed yet, so we can't tell them apart
+    if (response.status == 500) {
+        Wipe(response.sessionCookie);
+        message = "Couldn't log in. Check your email and password, and that "
+                  "you've confirmed your account.";
+        return false;
+    }
     if (response.status != 200) {
-        Wipe(response.body);
+        Wipe(response.sessionCookie);
         message = "Login failed (server error " + std::to_string(response.status) + ")";
         return false;
     }
 
-    // Server must validate arbitrary input
-    std::string token;
-    bool parsed = ParseLoginResponse(response.body, token);
-    Wipe(response.body);
-    if (!parsed) {
-        Wipe(token);
+    // The session id arrives as the TrackNote_SessionID cookie. Server must
+    // validate arbitrary input, and so must we before it goes in a header
+    if (!IsValidSessionId(response.sessionCookie)) {
+        Wipe(response.sessionCookie);
         message = "Login failed (unexpected server response)";
         return false;
     }
-    session.Set(std::move(token));
+    session.Set(std::move(response.sessionCookie));
+    Wipe(response.sessionCookie);
 
     message.clear();
     return true;
+}
+
+void EndSession(Session& session) {
+    // TODO: the server has no logout route yet. When it does, send it the
+    // session before clearing. Until then the id stays valid on the server
+    // until it expires (2 hours without use)
+    session.Clear();
 }

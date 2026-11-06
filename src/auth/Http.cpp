@@ -5,9 +5,11 @@
 #include <curl/curl.h>
 
 #include <atomic>
+#include <cctype>
 #include <cstring>
 #include <memory>
 #include <string>
+#include <string_view>
 
 bool CurlReady() {
     // We do it here as a static to make it thread safe
@@ -34,6 +36,44 @@ size_t WriteCb(char* ptr, size_t size, size_t nmemb, void* userdata) {
     return n;
 }
 
+// Picks the session cookie's value out of "Set-Cookie: TrackNote_SessionID=
+// <value>; attributes". Nothing else the server sets is kept. libcurl calls
+// this once per header line, and the line isn't null terminated
+size_t HeaderCb(char* ptr, size_t size, size_t nitems, void* userdata) {
+    constexpr size_t kMaxCookie = 512;
+    size_t n = size * nitems;
+    std::string_view line(ptr, n);
+
+    auto startsWithNoCase = [](std::string_view s, std::string_view prefix) {
+        if (s.size() < prefix.size()) return false;
+        for (size_t i = 0; i < prefix.size(); ++i) {
+            if (std::tolower(static_cast<unsigned char>(s[i])) !=
+                std::tolower(static_cast<unsigned char>(prefix[i]))) {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    if (!startsWithNoCase(line, "set-cookie:")) return n;
+    line.remove_prefix(std::strlen("set-cookie:"));
+    while (!line.empty() && (line.front() == ' ' || line.front() == '\t')) {
+        line.remove_prefix(1);
+    }
+    const std::string name = std::string(kSessionCookieName) + "=";
+    if (line.substr(0, name.size()) != name) return n; // case matters in names
+    line.remove_prefix(name.size());
+
+    size_t end = line.find_first_of(";\r\n");
+    if (end != std::string_view::npos) line = line.substr(0, end);
+    if (line.size() > kMaxCookie) return n;
+
+    auto* out = static_cast<std::string*>(userdata);
+    Wipe(*out);
+    out->assign(line);
+    return n;
+}
+
 // Returning non-zero makes libcurl stop the transfer. libcurl calls this
 // about once a second even while it's waiting, so cancelling is quick
 int ProgressCb(void* clientp, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
@@ -41,11 +81,13 @@ int ProgressCb(void* clientp, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
     return cancel->load() ? 1 : 0;
 }
 
-void SetHttpsOptions(CURL* curl, const std::string& url, std::string* response,
+void SetHttpsOptions(CURL* curl, const std::string& url, HttpResponse* response,
                      const HttpOptions& options) {
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteCb);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, response);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response->body);
+    curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, HeaderCb);
+    curl_easy_setopt(curl, CURLOPT_HEADERDATA, &response->sessionCookie);
 
 #if LIBCURL_VERSION_NUM >= 0x075500
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "https");
@@ -75,8 +117,9 @@ void SetHttpsOptions(CURL* curl, const std::string& url, std::string* response,
     }
 }
 
-bool HttpsRequest(const std::string& url, const std::string* postBody, const Session* session,
-                  const HttpOptions& options, HttpResponse& out) {
+bool HttpsRequest(const std::string& url, const std::string* postBody, Session* session,
+                  const char* contentType, const HttpOptions& options,
+                  HttpResponse& out) {
     out = {};
     if (!CurlReady()) {
         out.error = "Could not initialize networking";
@@ -88,7 +131,7 @@ bool HttpsRequest(const std::string& url, const std::string* postBody, const Ses
         return false;
     }
 
-    SetHttpsOptions(curl.get(), url, &out.body, options);
+    SetHttpsOptions(curl.get(), url, &out, options);
     if (postBody) {
         curl_easy_setopt(curl.get(), CURLOPT_POST, 1L);
         curl_easy_setopt(curl.get(), CURLOPT_POSTFIELDS, postBody->c_str());
@@ -98,16 +141,20 @@ bool HttpsRequest(const std::string& url, const std::string* postBody, const Ses
     }
 
     // The header list isn't copied by libcurl, so it has to outlive the
-    // request. Each node holds a copy of the token that gets wiped after
+    // request. The cookie node holds a copy of the id that gets wiped after
     curl_slist* headers = nullptr;
+    if (postBody && contentType) {
+        std::string header = std::string("Content-Type: ") + contentType;
+        headers = curl_slist_append(headers, header.c_str());
+    }
     if (session) {
         std::string header;
         if (session->AuthHeader(header)) {
             headers = curl_slist_append(headers, header.c_str());
         }
         Wipe(header);
-        if (headers) curl_easy_setopt(curl.get(), CURLOPT_HTTPHEADER, headers);
     }
+    if (headers) curl_easy_setopt(curl.get(), CURLOPT_HTTPHEADER, headers);
 
     CURLcode rc = curl_easy_perform(curl.get());
 
@@ -118,6 +165,7 @@ bool HttpsRequest(const std::string& url, const std::string* postBody, const Ses
 
     if (rc != CURLE_OK) {
         Wipe(out.body);
+        Wipe(out.sessionCookie);
         if (rc == CURLE_ABORTED_BY_CALLBACK) {
             out.cancelled = true;
             out.error = "Cancelled";
@@ -137,17 +185,20 @@ bool HttpsRequest(const std::string& url, const std::string* postBody, const Ses
         return false;
     }
     curl_easy_getinfo(curl.get(), CURLINFO_RESPONSE_CODE, &out.status);
+    if (session && out.status == 401) {
+        session->Expire();
+    }
     return true;
 }
 
 }  // namespace
 
-bool HttpsGet(const std::string& url, HttpResponse& out, const Session* session,
+bool HttpsGet(const std::string& url, HttpResponse& out, Session* session,
               const HttpOptions& options) {
-    return HttpsRequest(url, nullptr, session, options, out);
+    return HttpsRequest(url, nullptr, session, nullptr, options, out);
 }
 
 bool HttpsPost(const std::string& url, const std::string& body, HttpResponse& out,
-               const Session* session, const HttpOptions& options) {
-    return HttpsRequest(url, &body, session, options, out);
+               Session* session, const char* contentType, const HttpOptions& options) {
+    return HttpsRequest(url, &body, session, contentType, options, out);
 }

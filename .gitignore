@@ -23,3 +23,6 @@ imgui.ini
 
 /build-mingw
 /build-msys
+
+# WebViewer build
+/web-viewer/script.js

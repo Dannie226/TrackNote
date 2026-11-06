@@ -1,5 +1,6 @@
 #pragma once
 
+#include "editor/CommentBoard.hpp"
 #include "tools/Shape.hpp"
 #include "tools/Tool.hpp"
 
@@ -31,10 +32,22 @@ struct Layer {
     std::vector<Stroke> strokes;
 };
 
+// Typed text on a page, in world coordinates. Text wraps at width
+struct TextBox {
+    float x;
+    float y;
+    float width;
+    float size; // font size
+    std::string text;
+    bool fixedWidth = false; // resized, until then it fits its text
+    uint64_t id = 0;         // the undo tree item, like a stroke's
+};
+
 struct Page {
 
     std::vector<Layer> layers;
     int activeLayer = 0;
+    std::vector<TextBox> textBoxes;
 
 };
 
@@ -90,10 +103,23 @@ public:
 
     /*
      * Saved means the tree is at the change it was at when last saved,
-     * so undoing back to it counts too
+     * so undoing back to it counts too, and no comment has changed
+     * since
      */
-    void MarkSaved() { saved = tree.GetCurrent(); }
-    bool IsSaved() const { return tree.GetCurrent() == saved; }
+    void MarkSaved() {
+        saved = tree.GetCurrent();
+        commentBoard.MarkSaved();
+    }
+    bool IsSaved() const {
+        return tree.GetCurrent() == saved && commentBoard.IsSaved();
+    }
+
+    /*
+     * The note's comments. They live beside the strokes rather than in
+     * the undo tree, so undo and redo never touch them
+     */
+    CommentBoard& Comments() { return commentBoard; }
+    const CommentBoard& Comments() const { return commentBoard; }
 
     /*
      * Removes every stroke and shape. For scratch canvases like the
@@ -148,6 +174,17 @@ public:
     const std::vector<Layer>& layers() const { return pages[curPage].layers; }
 
 
+    std::vector<TextBox>& TextBoxes(int page) { return pages[page].textBoxes; }
+    uint64_t NewTextBoxId() { return tree.GetItemID(); }
+
+    /*
+     * Records a change already made to a text box as one undo step,
+     * which also puts it in the note file. A box with no text counts as
+     * no box, so adding and removing one are recorded the same way.
+     * Nothing is recorded if nothing changed
+     */
+    void RecordTextBox(int page, const TextBox& before, const TextBox& after);
+
     const std::vector<Stroke>& GetStrokes() const { return pages[curPage].layers[pages[curPage].activeLayer].strokes; }
     /*
      * Records what the eraser removed since it went down as one undo
@@ -163,6 +200,7 @@ private:
     void RedoAction(const Action& a);
     void Remove(uint64_t id);
     void Restore(uint64_t id);
+    void SetTextBox(uint64_t id, int page, const TextBoxState& state);
 
     static Page makePage();
     static void TranslateStroke(Stroke& stroke, float dx, float dy);
@@ -186,6 +224,7 @@ private:
 
     UndoTree tree;
     SharedRef<UndoTree::Node> saved;
+    CommentBoard commentBoard;
     std::vector<Action> erasing; // removed by the eraser since it went down
     std::map<uint64_t, Stroke> erased; // by id, so undo can bring them back
 

@@ -2,6 +2,8 @@
 #include "./ImageTexture.hpp"
 #include "./Widgets.hpp"
 
+#include "auth/Wipe.hpp"
+
 #ifdef __APPLE__
 #include "MacBundle/BundlePaths.hpp"
 #endif
@@ -10,8 +12,7 @@
 #include <filesystem>
 
 // A card in the middle of the window with the logo, the two fields, the
-// login button, a button per account provider, and a link that switches
-// between logging in and creating an account
+// login button, and a button per account provider
 
 static constexpr float kCardWidth = 360.0f;
 static constexpr float kCardPad = 32.0f;
@@ -21,18 +22,18 @@ static constexpr float kLogoWidth = 176.0f;
 // Height over width of tracknote-logo.svg's viewBox (1000 x 192)
 static constexpr float kLogoAspect = 192.0f / 1000.0f;
 static constexpr float kLogoHeight = kLogoWidth * kLogoAspect;
+static constexpr float kToggleHeight = 24.0f;
 
 static const char* Subtitle(const LoginUi& login) {
-    return login.signingUp ? "Create your TrackNote account"
-                           : "Sign in to your workspace";
+    return login.registering ? "Create your account" : "Sign in to your workspace";
 }
 
 struct ProviderButtonInfo {
     OAuthProvider provider;
     const char* id;
     const char* label;
-    const char* signUpLabel;
-    const char* logo; // in assets/oauth
+    const char* signUpLabel; // while the card is creating an account
+    const char* logo;        // in assets/oauth
 };
 
 // One row per OAuthProvider, in its order
@@ -104,10 +105,9 @@ static void Header(const LoginUi& login, const Fonts& fonts, ImVec2 pos,
                      Palette::Text, "TrackNote");
     }
     float y = pos.y + LogoHeight(login, fonts) + kSubtitleGap;
-    const char* text = Subtitle(login);
-    ImVec2 subtitle = ui::Measure(fonts.body, text);
+    ImVec2 subtitle = ui::Measure(fonts.body, Subtitle(login));
     ui::DrawText(draw, fonts.body, ImVec2(pos.x + (width - subtitle.x) / 2, y),
-                 Palette::TextMuted, text);
+                 Palette::TextMuted, Subtitle(login));
 }
 
 // Field with the theme's frame, made as tall as the button
@@ -122,7 +122,8 @@ static bool Field(const char* id, const char* hint, char* buffer,
     return entered;
 }
 
-// Full width, filled with the accent like ui::Button's primary style
+// Full width, filled with the accent like ui::Button's primary style.
+// `label` carries its own ImGui id
 static bool LoginButton(const Fonts& fonts, const char* label, float width) {
     ImGui::PushFont(fonts.medium, fonts.medium->LegacySize);
     ImGui::PushStyleColor(ImGuiCol_Button, Palette::Accent);
@@ -135,6 +136,24 @@ static bool LoginButton(const Fonts& fonts, const char* label, float width) {
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor(4);
     ImGui::PopFont();
+    return clicked;
+}
+
+// Text-only button, centred, that flips the card between logging in and
+// registering
+static bool ModeToggle(const Fonts& fonts, const char* label, const char* id,
+                       float width) {
+    ImVec2 pos = ImGui::GetCursorScreenPos();
+    bool clicked = ImGui::InvisibleButton(id, ImVec2(width, kToggleHeight));
+    bool hovered = ImGui::IsItemHovered();
+    ImVec2 text = ui::Measure(fonts.medium, label);
+    ui::DrawText(ImGui::GetWindowDrawList(), fonts.medium,
+                 ImVec2(pos.x + (width - text.x) / 2,
+                        pos.y + (kToggleHeight - text.y) / 2),
+                 hovered ? Palette::AccentHover : Palette::Accent, label);
+    if (hovered) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    }
     return clicked;
 }
 
@@ -183,41 +202,6 @@ static bool ProviderButton(const ProviderButtonInfo& info, const char* label,
     return clicked;
 }
 
-// "Don't have an account? Create one", centred, with the second part in
-// the accent colour. The whole line is the button
-static bool ModeLink(const LoginUi& login, const Fonts& fonts, float width) {
-    const char* prompt =
-        login.signingUp ? "Already have an account? " : "Don't have an account? ";
-    const char* action = login.signingUp ? "Log in" : "Create one";
-    ImVec2 promptSize = ui::Measure(fonts.body, prompt);
-    ImVec2 actionSize = ui::Measure(fonts.medium, action);
-    float lineWidth = promptSize.x + actionSize.x;
-    float height = ImGui::GetFontSize();
-
-    ImVec2 row = ImGui::GetCursorScreenPos();
-    ImVec2 pos(row.x + (width - lineWidth) / 2, row.y);
-    ImGui::SetCursorScreenPos(pos);
-    bool clicked =
-        ImGui::InvisibleButton("##login-mode", ImVec2(lineWidth, height));
-    bool hovered = ImGui::IsItemHovered();
-    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    ui::DrawText(draw, fonts.body,
-                 ImVec2(pos.x, pos.y + (height - promptSize.y) / 2),
-                 Palette::TextMuted, prompt);
-    ImVec2 actionPos(pos.x + promptSize.x, pos.y + (height - actionSize.y) / 2);
-    ui::DrawText(draw, fonts.medium, actionPos,
-                 hovered ? Palette::AccentHover : Palette::Accent, action);
-    if (hovered) {
-        float underline = actionPos.y + actionSize.y;
-        draw->AddLine(ImVec2(actionPos.x, underline),
-                      ImVec2(actionPos.x + actionSize.x, underline),
-                      Palette::AccentHover);
-    }
-    return clicked;
-}
-
 // Outlined like the provider buttons, for stopping a provider sign-in
 static bool CancelButton(const Fonts& fonts, float width) {
     ImGui::PushFont(fonts.medium, fonts.medium->LegacySize);
@@ -255,12 +239,17 @@ void DrawLoginScreen(App& app) {
     float spacing = ImGui::GetStyle().ItemSpacing.y;
     float inner = kCardWidth - 2 * kCardPad;
 
-    // Two fields, the login button, the divider, the provider buttons,
-    // and the link that switches to creating an account
+    // Two fields, the main button, the divider, the provider buttons, and
+    // the toggle between logging in and registering
     int providers = static_cast<int>(OAuthProvider::Count);
     int items = 5 + providers;
-    float content = (3 + providers) * kRowHeight + 2 * ImGui::GetFontSize();
+    float content = (3 + providers) * kRowHeight + ImGui::GetFontSize() +
+                    kToggleHeight;
     if (!login.error.empty()) {
+        items++;
+        content += ImGui::GetFontSize();
+    }
+    if (!login.notice.empty()) {
         items++;
         content += ImGui::GetFontSize();
     }
@@ -285,21 +274,26 @@ void DrawLoginScreen(App& app) {
     Header(login, app.fonts, ImVec2(left, card.y + kCardPad), inner);
     ImGui::SetCursorScreenPos(ImVec2(left, card.y + kCardPad + header));
     ImGui::BeginGroup();
-    Field("##login-username", "Username", login.username,
+    bool registering = login.registering;
+    Field("##login-username", "Email", login.username,
           sizeof(login.username), inner, ImGuiInputTextFlags_None);
-    // Enter in the password field presses the button
-    bool entered = Field("##login-password", "Password", login.password,
+    // Enter in the password field submits, like the button
+    bool entered = Field("##login-password",
+                         registering ? "Password (15 to 64 characters)"
+                                     : "Password",
+                         login.password,
                          sizeof(login.password), inner,
                          ImGuiInputTextFlags_Password |
                              ImGuiInputTextFlags_EnterReturnsTrue);
-    const char* primary =
-        login.signingUp ? "Create account##login" : "Log in##login";
     // Nothing here waits on a provider sign-in: the server never hears
     // when its browser tab is closed, so every button drops the waiting
     // sign-in and does its own thing instead
-    if (LoginButton(app.fonts, primary, inner) || entered) {
+    if (LoginButton(app.fonts,
+                    registering ? "Create account##register" : "Log in##login",
+                    inner) ||
+        entered) {
         app.providerLogin.Stop();
-        if (login.signingUp) {
+        if (registering) {
             app.Register();
         } else {
             app.LogIn();
@@ -310,16 +304,19 @@ void DrawLoginScreen(App& app) {
         ImGui::TextUnformatted(login.error.c_str());
         ImGui::PopStyleColor();
     }
+    if (!login.notice.empty()) {
+        ImGui::TextUnformatted(login.notice.c_str());
+    }
 
     Divider(app.fonts, inner);
     for (const ProviderButtonInfo& info : kProviders) {
         uint32_t icon = login.providerIcons[static_cast<int>(info.provider)];
-        const char* label = login.signingUp ? info.signUpLabel : info.label;
+        const char* label = registering ? info.signUpLabel : info.label;
         // Starting again drops the one that's waiting, so the button works
         // after the browser tab was closed
         if (ProviderButton(info, label, app.fonts, icon, inner)) {
-            app.LogInWith(info.provider, login.signingUp ? OidcIntent::SignUp
-                                                         : OidcIntent::LogIn);
+            app.LogInWith(info.provider, registering ? OidcIntent::SignUp
+                                                     : OidcIntent::LogIn);
         }
     }
     if (busy) {
@@ -331,11 +328,17 @@ void DrawLoginScreen(App& app) {
             app.providerLogin.Cancel();
         }
     }
-    // A sign-in from the other mode would finish in this one, so drop it
-    if (ModeLink(login, app.fonts, inner)) {
+    if (ModeToggle(app.fonts,
+                   registering ? "Already have an account? Log in"
+                               : "New here? Create an account",
+                   "##login-mode", inner)) {
+        // A sign-in from the other mode would finish in this one, so drop it
         app.providerLogin.Stop();
-        login.signingUp = !login.signingUp;
+        // Start the other form clean, and don't leave a password behind
+        login.registering = !registering;
         login.error.clear();
+        login.notice.clear();
+        Wipe(login.password, sizeof(login.password));
     }
     ImGui::EndGroup();
 }

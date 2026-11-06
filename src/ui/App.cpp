@@ -1,5 +1,6 @@
 #include "./App.hpp"
 
+#include "account/SharedNotes.hpp"
 #include "model/DiskNoteSource.hpp"
 
 #include "imgui.h"
@@ -10,12 +11,22 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <utility>
+
+// The TrackNote server, which the paths in ServerClient go after. The same
+// address auth/Auth.cpp logs in to
+static const std::string kServerUrl = "https://tracknoteapp.com";
 
 App::App(const std::string& notesFolder)
     : fonts(LoadTheme()), now(std::time(nullptr)) {
     if (notesFolder.empty() || !UseNotesFolder(notesFolder)) {
         UseSampleNotes();
     }
+}
+
+std::string App::UserName() const {
+    return accountUi.email.empty() ? library.GetCurrentUser().name
+                                   : accountUi.email;
 }
 
 bool App::UseNotesFolder(const std::string& path) {
@@ -32,6 +43,8 @@ bool App::UseNotesFolder(const std::string& path) {
     // Ids are paths inside the folder, so another folder can reuse them
     editorUi.canvases.clear();
     libraryUi.query = {};
+    // Loading drops the server's notes, so they're asked for again
+    libraryUi.refreshShared = true;
     libraryUi.notesFolderError.clear();
     snprintf(libraryUi.notesFolder, sizeof(libraryUi.notesFolder), "%s",
              path.c_str());
@@ -44,13 +57,42 @@ void App::UseSampleNotes() {
     source = std::move(mock);
     editorUi.canvases.clear();
     libraryUi.query = {};
+    libraryUi.refreshShared = true;
     libraryUi.notesFolder[0] = '\0';
 }
 
 
 bool App::Register() {
-    return RegisterAccount(loginUi.username, loginUi.password,
-                           sizeof(loginUi.password), loginUi.error);
+    loginUi.notice.clear();
+    if (!RegisterAccount(loginUi.username, loginUi.password,
+                         sizeof(loginUi.password), loginUi.error)) {
+        return false;
+    }
+    // RegisterAccount reports success in the same string as errors
+    loginUi.notice = std::move(loginUi.error);
+    loginUi.error.clear();
+    loginUi.registering = false;
+    return true;
+}
+
+// Each request sends the session, so they stop working once it's cleared,
+// and a refused token signs the user out
+static ServerClient SignedIn(Session& session) {
+    ServerClient server;
+    server.get = [&session](const std::string& path, ServerResponse& out) {
+        HttpResponse response;
+        bool reached = HttpsGet(kServerUrl + path, response, &session);
+        out = {response.status, std::move(response.body)};
+        return reached;
+    };
+    server.post = [&session](const std::string& path, const std::string& body,
+                             ServerResponse& out) {
+        HttpResponse response;
+        bool reached = HttpsPost(kServerUrl + path, body, response, &session);
+        out = {response.status, std::move(response.body)};
+        return reached;
+    };
+    return server;
 }
 
 // no login management yet so any two non-empty inputs gets "logged in"
@@ -65,14 +107,23 @@ bool App::LogIn() {
                       sizeof(loginUi.password), session, loginUi.error)) {
         return false;
     }
+    server = SignedIn(session);
+    accountUi.refresh = true;
+    libraryUi.refreshShared = true;
     screen = Screen::Library;
     return true;
 }
 
 void App::LogOut() {
     providerLogin.Stop();
-    session.Clear();
+    EndSession(session);
+    server = {};
+    accountUi.email.clear();
+    accountUi.hasPassword = true;
+    library.SetSharedNotes({});
     loginUi.error.clear();
+    loginUi.notice.clear();
+    loginUi.registering = false;
     screen = Screen::Login;
 }
 
@@ -87,20 +138,47 @@ void App::PollProviderLogin() {
     if (!providerLogin.Finished(session, signedIn, message)) return;
     loginUi.error = message;
     if (signedIn) {
+        // The same setup as a password login, so sharing and the account
+        // screen work for provider accounts too
+        server = SignedIn(session);
+        accountUi.refresh = true;
+        libraryUi.refreshShared = true;
+        loginUi.notice.clear();
+        loginUi.registering = false;
         screen = Screen::Library;
     }
 }
 
 void App::OpenNote(const std::string& id) {
+    // Only its name is on this device until it's downloaded
+    if (library.IsOnServer(id) && editorUi.canvases.count(id) == 0) {
+        const NoteSummary* note = library.FindNote(id);
+        if (note && server.Ready() && !download.valid()) {
+            downloadError.clear();
+            download = std::async(std::launch::async,
+                                  [server = server, note = *note] {
+                                      NoteDownload result;
+                                      result.id = note.id;
+                                      result.error = FetchSharedNote(
+                                          server, note, result.bytes);
+                                      return result;
+                                  });
+        }
+        return;
+    }
     library.MarkOpened(id, now);
     openNoteId = id;
+    // Open threads and drafts belong to the note that was open before
+    editorUi.comments.Reset();
     screen = Screen::Editor;
 
     auto [it, added] = editorUi.canvases.try_emplace(id);
     if (added) {
         Canvas& canvas = it->second;
-        if (library.LoadContent(id, canvas.GetTree())) {
+        std::vector<Comment> comments;
+        if (library.LoadContent(id, canvas.GetTree(), comments)) {
             canvas.Replay();
+            canvas.Comments().Load(std::move(comments));
         }
         canvas.MarkSaved();
     }
@@ -112,7 +190,8 @@ bool App::SaveOpenNote() {
         return false;
     }
     canvas->second.EndErase();
-    if (!library.SaveContent(openNoteId, canvas->second.GetTree(), now)) {
+    if (!library.SaveContent(openNoteId, canvas->second.GetTree(),
+                             canvas->second.Comments().All(), now)) {
         editorUi.saveError = libraryUi.notesFolder[0] == '\0'
                                  ? "Sample notes can't be saved. Choose a "
                                    "notes folder in the library"
@@ -165,6 +244,13 @@ static void DrawEditorBands() {
 
 void App::Frame() {
     now = std::time(nullptr);
+    UpdateAccount(*this);
+
+    // A request on any thread may have had its token refused
+    if (session.TakeExpired() && screen != Screen::Login) {
+        LogOut();
+        loginUi.error = "Your session expired. Log in again.";
+    }
 
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->WorkPos);
@@ -195,6 +281,9 @@ void App::Frame() {
         break;
     case Screen::Marketplace:
         DrawMarketplaceScreen(*this);
+        break;
+    case Screen::Settings:
+        DrawSettingsScreen(*this);
         break;
     }
 

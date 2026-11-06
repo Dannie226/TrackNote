@@ -166,7 +166,7 @@ void ProviderLogin::Run(OAuthProvider provider, OidcIntent intent) {
     HttpResponse response;
     const std::string startUrl = WithWaitNonce(endpoints.start, nonce);
     bool sent = endpoints.startIsPost
-                    ? HttpsPost(startUrl, "", response, nullptr, quick)
+                    ? HttpsPost(startUrl, "", response, nullptr, nullptr, quick)
                     : HttpsGet(startUrl, response, nullptr, quick);
     std::string signInUrl;
     if (!sent) {
@@ -199,7 +199,7 @@ void ProviderLogin::Run(OAuthProvider provider, OidcIntent intent) {
     wait.timeoutSeconds = kWaitSeconds;
     wait.cancel = &cancel_;
     sent = HttpsPost(WithWaitNonce(endpoints.wait, nonce), "", response,
-                     nullptr, wait);
+                     nullptr, nullptr, wait);
     Wipe(nonce);
 
     std::string sessionId;
@@ -209,7 +209,10 @@ void ProviderLogin::Run(OAuthProvider provider, OidcIntent intent) {
     } else if (response.status != 200) {
         Fail("Signing in failed (server error " +
              std::to_string(response.status) + ")");
-    } else if (!ParseSessionId(response.body, sessionId)) {
+    } else if (!ParseSessionId(response.body, sessionId) ||
+               !IsValidSessionId(sessionId)) {
+        // The same check password logins get, since it's sent back to the
+        // server as the session cookie
         Fail("Signing in didn't finish. Try again");
     } else {
         std::lock_guard<std::mutex> lock(mutex_);

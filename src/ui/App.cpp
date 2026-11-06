@@ -1,7 +1,9 @@
 #include "./App.hpp"
 
 #include "auth/Wipe.hpp"
+#include "account/SharedNotes.hpp"
 #include "model/DiskNoteSource.hpp"
+#include "plugins/PluginPaths.hpp"
 
 #include "imgui.h"
 
@@ -11,12 +13,92 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <utility>
+
+// The TrackNote server, which the paths in ServerClient go after. The same
+// address auth/Auth.cpp logs in to
+static const std::string kServerUrl = "https://tracknoteapp.com";
 
 App::App(const std::string& notesFolder)
-    : fonts(LoadTheme()), now(std::time(nullptr)) {
+    : fonts(LoadTheme()), now(std::time(nullptr)),
+      pluginHost([this] { return OpenCanvas(); },
+                 [this]() -> const Camera* {
+                     // The camera only shows the note it was fitted to
+                     bool shown = OpenCanvas() &&
+                                  editorUi.cameraNoteId == openNoteId;
+                     return shown ? &editorUi.camera : nullptr;
+                 }),
+      plugins(pluginHost) {
     if (notesFolder.empty() || !UseNotesFolder(notesFolder)) {
         UseSampleNotes();
     }
+    LoadPlugins();
+}
+
+void App::LoadPlugins() {
+    pluginHost.ClearLog();
+    pluginsFolder = DefaultPluginsFolder();
+    if (pluginsFolder.empty()) {
+        plugins.Unload();
+        installedPluginIds.clear();
+        return;
+    }
+    std::error_code error;
+    std::filesystem::create_directories(
+        std::filesystem::u8path(pluginsFolder), error);
+    plugins.LoadFolder(pluginsFolder);
+    // Kept so the marketplace can ask every frame without reading the disk
+    installedPluginIds.clear();
+    for (const PluginInfo& info : plugins.Plugins()) {
+        if (!info.manifest.id.empty()) {
+            installedPluginIds.insert(info.manifest.id);
+        }
+    }
+}
+
+bool App::HasPlugin(const std::string& id) const {
+    return installedPluginIds.count(id) > 0;
+}
+
+bool App::ImportPlugin(const DownloadedPlugin& download) {
+    marketplaceUi.installError.clear();
+    marketplaceUi.installWarning.clear();
+
+    std::string folder =
+        pluginsFolder.empty() ? DefaultPluginsFolder() : pluginsFolder;
+    ImportResult result = ::ImportDownloadedPlugin(download, folder);
+    if (!result.ok) {
+        marketplaceUi.installError = result.error;
+        return false;
+    }
+
+    // Loading again is what makes it work without the user pressing
+    // Reload. It also picks up the plugins that need this one
+    LoadPlugins();
+    for (const PluginInfo& info : plugins.Plugins()) {
+        if (info.manifest.id != result.manifest.id || info.running) {
+            continue;
+        }
+        marketplaceUi.installWarning =
+            "\"" + result.manifest.name + "\" is installed but isn't running";
+        if (!info.problems.empty()) {
+            marketplaceUi.installWarning += ": " + info.problems.front();
+        }
+    }
+    return true;
+}
+
+Canvas* App::OpenCanvas() {
+    if (openNoteId.empty()) {
+        return nullptr;
+    }
+    auto canvas = editorUi.canvases.find(openNoteId);
+    return canvas == editorUi.canvases.end() ? nullptr : &canvas->second;
+}
+
+std::string App::UserName() const {
+    return accountUi.email.empty() ? library.GetCurrentUser().name
+                                   : accountUi.email;
 }
 
 bool App::UseNotesFolder(const std::string& path) {
@@ -65,6 +147,26 @@ bool App::Register() {
     return true;
 }
 
+// Each request sends the session, so they stop working once it's cleared,
+// and a refused token signs the user out
+static ServerClient SignedIn(Session& session) {
+    ServerClient server;
+    server.get = [&session](const std::string& path, ServerResponse& out) {
+        HttpResponse response;
+        bool reached = HttpsGet(kServerUrl + path, response, &session);
+        out = {response.status, std::move(response.body)};
+        return reached;
+    };
+    server.post = [&session](const std::string& path, const std::string& body,
+                             ServerResponse& out) {
+        HttpResponse response;
+        bool reached = HttpsPost(kServerUrl + path, body, response, &session);
+        out = {response.status, std::move(response.body)};
+        return reached;
+    };
+    return server;
+}
+
 // no login management yet so any two non-empty inputs gets "logged in"
 bool App::LogIn() {
     if (loginUi.username[0] == '\0' || loginUi.password[0] == '\0') {
@@ -77,30 +179,68 @@ bool App::LogIn() {
                       sizeof(loginUi.password), session, loginUi.error)) {
         return false;
     }
+    server = SignedIn(session);
+    accountUi.refresh = true;
+    libraryUi.refreshShared = true;
     screen = Screen::Library;
     return true;
 }
 
 void App::LogOut() {
+    providerLogin.Stop();
     EndSession(session);
     // Don't leave typed passwords or the last user's details behind
     Wipe(accountUi.currentPassword, sizeof(accountUi.currentPassword));
     Wipe(accountUi.newPassword, sizeof(accountUi.newPassword));
     Wipe(accountUi.confirmPassword, sizeof(accountUi.confirmPassword));
     accountUi = AccountUi{};
+    server = {};
+    accountUi.email.clear();
+    accountUi.hasPassword = true;
+    library.SetSharedNotes({});
     loginUi.error.clear();
     loginUi.notice.clear();
     loginUi.registering = false;
     screen = Screen::Login;
 }
 
-void App::LogInWith(OAuthProvider provider) {
-    AuthenticateWithProvider(provider);
+void App::LogInWith(OAuthProvider provider, OidcIntent intent) {
+    // Making an account also answers with a session, so both sign in
+    providerLogin.Start(provider, intent, loginUi.error);
+}
+
+void App::PollProviderLogin() {
+    bool signedIn = false;
+    std::string message;
+    if (!providerLogin.Finished(session, signedIn, message)) return;
+    loginUi.error = message;
+    if (signedIn) {
+        // The same setup as a password login, so sharing and the account
+        // screen work for provider accounts too
+        server = SignedIn(session);
+        accountUi.refresh = true;
+        libraryUi.refreshShared = true;
+        loginUi.notice.clear();
+        loginUi.registering = false;
+        screen = Screen::Library;
+    }
 }
 
 void App::OpenNote(const std::string& id) {
-    // Only its name is on this device
-    if (library.IsOnServer(id)) {
+    // Only its name is on this device until it's downloaded
+    if (library.IsOnServer(id) && editorUi.canvases.count(id) == 0) {
+        const NoteSummary* note = library.FindNote(id);
+        if (note && server.Ready() && !download.valid()) {
+            downloadError.clear();
+            download = std::async(std::launch::async,
+                                  [server = server, note = *note] {
+                                      NoteDownload result;
+                                      result.id = note.id;
+                                      result.error = FetchSharedNote(
+                                          server, note, result.bytes);
+                                      return result;
+                                  });
+        }
         return;
     }
     library.MarkOpened(id, now);
@@ -181,6 +321,7 @@ static void DrawEditorBands() {
 
 void App::Frame() {
     now = std::time(nullptr);
+    UpdateAccount(*this);
 
     // A request on any thread may have had its token refused
     if (session.TakeExpired() && screen != Screen::Login) {
@@ -217,6 +358,9 @@ void App::Frame() {
         break;
     case Screen::Marketplace:
         DrawMarketplaceScreen(*this);
+        break;
+    case Screen::Plugins:
+        DrawPluginsScreen(*this);
         break;
     case Screen::Settings:
         DrawSettingsScreen(*this);

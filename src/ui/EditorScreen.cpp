@@ -2,6 +2,7 @@
 #include "./CanvasCue.hpp"
 #include "./CommentsUi.hpp"
 #include "./Icons.hpp"
+#include "./PluginCommandsWindow.hpp"
 #include "./MarkdownView.hpp"
 #include "./UndoHistory.hpp"
 #include "./Widgets.hpp"
@@ -80,6 +81,16 @@ static int ToolShortcut(Tool tool) {
 
 // One button per tool, then one that opens the shapes popout. Tools
 // with a key can be picked with it too, but not mid stroke
+static void DrawCommentsButton(EditorUi& ui, const Canvas& canvas) {
+    char label[48];
+    snprintf(label, sizeof(label), "Comments (%d)###commentsButton",
+             static_cast<int>(canvas.Comments().Open().size()));
+    if (ImGui::Button(label)) {
+        ui.comments.showPanel = !ui.comments.showPanel;
+    }
+    ImGui::SetItemTooltip("List open and resolved comments");
+}
+
 static void DrawToolButtons(EditorUi& ui, const Canvas& canvas, bool idle) {
     for (int i = 0; i < kToolCount; i++) {
         Tool tool = static_cast<Tool>(i);
@@ -128,15 +139,7 @@ static void DrawToolButtons(EditorUi& ui, const Canvas& canvas, bool idle) {
         ui.selectTool = false;
         ui.placingShape = false;
     }
-    {
-        char label[48];
-        snprintf(label, sizeof(label), "Comments (%d)###commentsButton",
-                 static_cast<int>(canvas.Comments().Open().size()));
-        if (ImGui::Button(label)) {
-            ui.comments.showPanel = !ui.comments.showPanel;
-        }
-        ImGui::SetItemTooltip("List open and resolved comments");
-    }
+    DrawCommentsButton(ui, canvas);
     ImGui::SameLine();
     if (ImGui::Button("Pages / Layers")) {
 
@@ -934,9 +937,11 @@ static void HandleTextClick(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
                      "");
 }
 
+// A view only note can be looked through but not changed: the pad and
+// mouse only move the view, like read mode
 static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
                        const std::string& noteId, InputManager& input,
-                       int64_t now) {
+                       int64_t now, bool viewOnly) {
     ImVec2 min = ImGui::GetCursorScreenPos();
     ImVec2 size = ImGui::GetContentRegionAvail();
     ImVec2 max(min.x + size.x, min.y + size.y);
@@ -974,7 +979,8 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
     float fingerX = 0, fingerY = 0;
     bool fingerOnPad =
         !input.trackpad().found || input.padFinger(fingerX, fingerY);
-    bool keyDraws = !ui.readMode && !ui.trackpad && ImGui::IsItemHovered() &&
+    bool readMode = ui.readMode || viewOnly;
+    bool keyDraws = !readMode && !ui.trackpad && ImGui::IsItemHovered() &&
                     fingerOnPad && !ImGui::GetIO().WantTextInput &&
                     (ui.drawKey == DrawKeyMode::Toggle
                          ? ui.drawKeyOn
@@ -982,7 +988,7 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
                                abstrack::HotkeyHeld(ui.shortcuts,
                                                     kShortcutDraw));
     input.update({size.x, size.y, ui.trackpad, keyDraws, ui.trackpadArea,
-                  ui.trackpadRotation, ui.readMode},
+                  ui.trackpadRotation, readMode},
                  !ImGui::IsItemHovered());
 
     static int n = 0;
@@ -1065,7 +1071,7 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
     Vector2 mouseWorld = toWorld(mouse.x - min.x, mouse.y - min.y);
     placed.x = static_cast<float>(mouseWorld.x);
     placed.y = static_cast<float>(mouseWorld.y);
-    if (ui.placingShape) {
+    if (ui.placingShape && !viewOnly) {
         // Placed on release so the same click doesn't start a stroke
         if (ImGui::IsItemDeactivated() && ImGui::IsMouseHoveringRect(min, max)) {
             canvas.AddShape(placed);
@@ -1119,7 +1125,7 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
         ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
     };
 
-    if (ui.selectTool) {
+    if (ui.selectTool && !viewOnly) {
         // Click picks the text box or image under the pointer, drag moves
         // it. Text boxes are drawn on top, so they're hit first
         float x = static_cast<float>(mouseWorld.x);
@@ -1167,7 +1173,7 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
             ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         }
     }
-    if (TextToolOn(ui)) {
+    if (TextToolOn(ui) && !viewOnly) {
         std::vector<TextBox>& boxes = canvas.TextBoxes(canvas.curPageIndex());
         int handle = TextHandleAt(fonts, boxes, edit.selected, mouse,
                                   toScreen, zoom);
@@ -1239,7 +1245,7 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
     // absolute mode, otherwise the mouse while it's over the canvas
     std::optional<ImVec2> at;
     if (!ui.selectTool && !ui.placingShape && !comments.tool && !overPin &&
-        !TextToolOn(ui) && !capturing) {
+        !TextToolOn(ui) && !capturing && !viewOnly) {
         if (ui.trackpad && ui.lastTouch) {
             at = ImVec2(min.x + ui.lastTouch->x, min.y + ui.lastTouch->y);
         } else if (!ui.trackpad && overCanvas) {
@@ -1257,7 +1263,7 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
     ui.importer.RenderPage(noteId, canvas.curPageIndex());
     DrawImages(draw, toScreen, ui.importer.Images(noteId), canvas.curPageIndex(),
                ui.importer.SelectedIndex(noteId, canvas.curPageIndex()),
-               ui.selectTool && !capturing);
+               ui.selectTool && !capturing && !viewOnly);
 
     if (ui.showCue && !capturing) {
         draw->AddRectFilled(
@@ -1266,7 +1272,8 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
     DrawStrokes(draw, min, ui, dSize, canvas);
     DrawTextBoxes(draw, fonts, toScreen, zoom,
                   canvas.TextBoxes(canvas.curPageIndex()), edit.index,
-                  capturing ? -1 : edit.selected, TextToolOn(ui) && !capturing);
+                  capturing ? -1 : edit.selected,
+                  TextToolOn(ui) && !capturing && !viewOnly);
     if (!capturing) {
         DrawStrokes(draw, min, ui, dSize, ui.cueCanvas);
         // Comments are notes about the note, so they're not exported
@@ -1279,7 +1286,7 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
         DrawSelectionOverlay(draw, toScreen, ui.showCue ? ui.cueCanvas : canvas, k);
     }
 
-    if (ui.placingShape && overCanvas && !capturing) {
+    if (ui.placingShape && overCanvas && !capturing && !viewOnly) {
         // Faded so it reads as a preview
         placed.borderColor =
             WithOpacity(placed.borderColor, GetOpacity(placed.borderColor) / 2);
@@ -1559,6 +1566,12 @@ static void DrawUndoButtons(EditorUi& ui, Canvas& canvas) {
 // new name, Escape drops it
 static void DrawTitle(App& app, const NoteSummary& note) {
     EditorUi& ui = app.editorUi;
+    if (app.library.IsOnServer(note.id)) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted(note.title.c_str());
+        ImGui::SetItemTooltip("Shared by %s", note.owner.name.c_str());
+        return;
+    }
     if (!ui.renaming) {
         ImGui::AlignTextToFramePadding();
         if (ImGui::Selectable(note.title.c_str(), false, 0,
@@ -1638,9 +1651,23 @@ static void DrawNoteTags(Library& library, EditorUi& ui,
 
 // The status says whether the note matches what's on disk. Undoing back
 // to the saved change counts as saved
-static void DrawSaveButton(App& app, const Canvas& canvas) {
+static void DrawSaveButton(App& app, const NoteSummary& note,
+                           const Canvas& canvas) {
     const EditorUi& ui = app.editorUi;
     ImGui::AlignTextToFramePadding();
+    // The client doesn't upload notes yet, so a shared note's edits only
+    // last until exit
+    if (app.library.IsOnServer(note.id)) {
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
+                           "%s", note.viewOnly ? "View only"
+                                               : "Edits aren't saved");
+        ImGui::SetItemTooltip(
+            "%s", note.viewOnly
+                      ? "The owner shared this note for viewing"
+                      : "Shared notes can't be saved to the server yet, so "
+                        "your edits last until you close the app");
+        return;
+    }
     if (!ui.saveError.empty()) {
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
                            "Not saved");
@@ -2000,8 +2027,9 @@ static void DrawQuickView(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
     ImGui::EndPopup();
 }
 
+// A view only note can still be paged through and its layers hidden
 static void DrawPagesWindow(EditorUi& ui, Canvas& canvas,
-                            const std::string& noteId) {
+                            const std::string& noteId, bool viewOnly) {
     if (!ui.showLayers) {
         return;
     }
@@ -2021,7 +2049,7 @@ static void DrawPagesWindow(EditorUi& ui, Canvas& canvas,
         canvas.nextPage();
     }
     ImGui::SameLine();
-    ImGui::BeginDisabled(canvas.pageCount() <= 1);
+    ImGui::BeginDisabled(canvas.pageCount() <= 1 || viewOnly);
     if (ImGui::Button("Delete page")) {
         int deleted = canvas.curPageIndex();
         int before = canvas.pageCount();
@@ -2047,6 +2075,7 @@ static void DrawPagesWindow(EditorUi& ui, Canvas& canvas,
     }
 
     int active = canvas.activeLayer();
+    ImGui::BeginDisabled(viewOnly);
     if (ImGui::Button("Add")) {
         canvas.addLayer();
     }
@@ -2085,6 +2114,7 @@ static void DrawPagesWindow(EditorUi& ui, Canvas& canvas,
         canvas.pasteClipboard();
     }
     ImGui::EndDisabled();
+    ImGui::EndDisabled();
     ImGui::TextDisabled("Lasso: tap sets the paste spot");
 
     ImGui::End();
@@ -2104,9 +2134,12 @@ void DrawEditorScreen(App& app) {
     DrawTitle(app, *note);
     // The rename can move the note, so it's looked up again
     note = app.library.FindNote(app.openNoteId);
-    DrawNoteTags(app.library, ui, *note);
+    if (!app.library.IsOnServer(note->id)) {
+        DrawNoteTags(app.library, ui, *note);
+    }
 
     Canvas& canvas = ui.canvases[note->id];
+    bool viewOnly = app.library.IsOnServer(note->id) && note->viewOnly;
 
     // The canvas is drawn at framebuffer resolution, so PDFs and SVGs are
     // rendered at that scale to stay sharp
@@ -2115,7 +2148,12 @@ void DrawEditorScreen(App& app) {
     // being looked at stays put
     PageTarget pageTarget{canvas.curPageIndex(),
                           [&canvas]() { return canvas.appendPage(); }};
-    ui.importer.ImportQueued(note->id, ui.canvasRect, pageTarget);
+    // Files dropped on a view only note are thrown away
+    if (viewOnly) {
+        ui.importer.Cancel();
+    } else {
+        ui.importer.ImportQueued(note->id, ui.canvasRect, pageTarget);
+    }
     for (uint32_t texture : ui.importer.TakeReleasedTextures()) {
         DeleteTexture(texture);
     }
@@ -2132,11 +2170,13 @@ void DrawEditorScreen(App& app) {
     ImGui::BeginGroup();
     DrawShareButton(app, *note);
     ImGui::SameLine();
-    DrawSaveButton(app, canvas);
+    DrawSaveButton(app, *note, canvas);
     ImGui::SameLine();
-    DrawImportMenu(ui.importer, note->id, ui.canvasRect, pageTarget,
-                   ui.importPath, sizeof(ui.importPath));
-    ImGui::SameLine();
+    if (!viewOnly) {
+        DrawImportMenu(ui.importer, note->id, ui.canvasRect, pageTarget,
+                       ui.importPath, sizeof(ui.importPath));
+        ImGui::SameLine();
+    }
     DrawExportMenu(ui.exporter, note->title, app.libraryUi.notesFolder,
                    canvas.GetStrokes(), ui.canvasRect, ui.exportPath,
                    sizeof(ui.exportPath));
@@ -2148,29 +2188,44 @@ void DrawEditorScreen(App& app) {
     }
     ImGui::SetItemTooltip("The draw key, and the keys for the drawing mode, "
                           "cue, pen, eraser and trackpad area");
+    ImGui::SameLine();
+    if (ImGui::Button("Plugins")) {
+        ui.showPluginCommands = !ui.showPluginCommands;
+    }
+    ImGui::SetItemTooltip("Commands from installed plugins");
     ImGui::EndGroup();
     ui.headerWidth = ImGui::GetItemRectSize().x;
 
-    DrawUndoButtons(ui, canvas);
-    // Keys typed into a comment aren't tool shortcuts
-    DrawToolButtons(ui, canvas,
-                    !canvas.IsDrawing() && !canvas.IsShaping() &&
-                        !ImGui::GetIO().WantTextInput);
-    DrawColorButtons(ui, canvas);
+    if (viewOnly) {
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
+                           "View only. %s shared this note with you, so it "
+                           "can't be changed.",
+                           note->owner.name.c_str());
+        ImGui::SameLine();
+        DrawCommentsButton(ui, canvas);
+    } else {
+        DrawUndoButtons(ui, canvas);
+        // Keys typed into a comment aren't tool shortcuts
+        DrawToolButtons(ui, canvas,
+                        !canvas.IsDrawing() && !canvas.IsShaping() &&
+                            !ImGui::GetIO().WantTextInput);
+        DrawColorButtons(ui, canvas);
+    }
     ImGui::Separator();
 
     // TODO: load and render strokes through StrokeDrawer and save them
     // in the note file
     // Delete removes the selected image or text box
     if (ui.tool == Tool::Lasso && !ui.shapeTool && !ui.selectTool &&
-    !ImGui::GetIO().WantTextInput) {
+    !ImGui::GetIO().WantTextInput && !viewOnly) {
         if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_C)) canvas.copySelection();
         if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_X)) canvas.cutSelection();
         if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_V)) canvas.pasteClipboard();
         if (ImGui::IsKeyPressed(ImGuiKey_Delete) || ImGui::IsKeyPressed(ImGuiKey_Backspace))
             canvas.deleteSelection();
     }
-    if (ui.selectTool && !ImGui::GetIO().WantTextInput &&
+    if (ui.selectTool && !ImGui::GetIO().WantTextInput && !viewOnly &&
         (ImGui::IsKeyPressed(ImGuiKey_Delete) ||
          ImGui::IsKeyPressed(ImGuiKey_Backspace))) {
         int& box = ui.textEdit.selected;
@@ -2185,17 +2240,25 @@ void DrawEditorScreen(App& app) {
             ui.importer.RemoveSelected(note->id, canvas.curPageIndex());
         }
     }
-    DrawCanvas(ui, app.fonts, canvas, note->id, app.input, app.now);
+    DrawCanvas(ui, app.fonts, canvas, note->id, app.input, app.now, viewOnly);
     if (!ui.exporter.IsCapturing()) {
-        DrawShapeWindow(ui);
-        DrawPagesWindow(ui, canvas, note->id);
+        if (!viewOnly) {
+            DrawShapeWindow(ui);
+        }
+        DrawPagesWindow(ui, canvas, note->id, viewOnly);
         DrawQuickView(ui, app.fonts, canvas, note->id);
         DrawTrackpadAreaWindow(ui, app.input);
         DrawShortcutsWindow(ui.shortcuts, ui.drawKey, ui.showShortcuts);
-        DrawUndoHistory(canvas, ui.showHistory,
-                        [&ui] { LeaveTextBoxes(ui); });
+        if (!viewOnly) {
+            DrawUndoHistory(canvas, ui.showHistory,
+                            [&ui] { LeaveTextBoxes(ui); });
+            // Plugin commands change the canvas, so a viewer can't run them
+            DrawPluginCommandsWindow(app, canvas);
+        }
         Person user = app.source ? app.source->GetCurrentUser()
                                  : Person{"local:me", "Me"};
+        // A viewer can read the comments but can't add or change them
+        ui.comments.readOnly = viewOnly;
         DrawCommentWindows(ui.comments, canvas, ui.camera, ui.canvasRect, user,
                            app.now);
         DrawCommentsPanel(ui.comments, canvas, ui.camera, user, app.now);

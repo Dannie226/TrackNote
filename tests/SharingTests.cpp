@@ -111,6 +111,56 @@ static void TestSendRefused() {
           "Couldn't reach the server");
 }
 
+static void TestParseSharedWith() {
+    std::vector<Share> shares;
+    std::string body =
+        R"({"people":[{"email":"alex@purdue.edu","permission":"Editor"},)"
+        R"({"email":"sam@purdue.edu","permission":"Viewer"}]})";
+    CHECK(ParseSharedWith(body, shares));
+    CHECK(shares.size() == 2);
+    CHECK(shares[0].email == "alex@purdue.edu");
+    CHECK(shares[0].role == Role::Editor);
+    CHECK(shares[1].role == Role::Viewer);
+
+    // A level the app doesn't know is left out
+    CHECK(ParseSharedWith(
+        R"({"people":[{"email":"a@purdue.edu","permission":"Unknown"}]})",
+        shares));
+    CHECK(shares.empty());
+
+    // A bad reply keeps the last list
+    shares = {{"alex@purdue.edu", Role::Viewer}};
+    CHECK(!ParseSharedWith("", shares));
+    CHECK(!ParseSharedWith(R"({"people":[{"email":"a@purdue.edu"}]})",
+                           shares));
+    CHECK(shares.size() == 1);
+}
+
+static void TestFetchSharedWith() {
+    std::string asked;
+    long status = 200;
+    ServerClient server;
+    server.get = [&](const std::string& path, ServerResponse& out) {
+        asked = path;
+        out.status = status;
+        out.body = R"({"people":[]})";
+        return true;
+    };
+
+    std::vector<Share> shares = {{"alex@purdue.edu", Role::Viewer}};
+    CHECK(FetchSharedWith(server, "Physics.trkn", shares).empty());
+    CHECK(asked == "/notes/shared_with/Physics.trkn");
+    CHECK(shares.empty());
+
+    // A note in a folder keeps its / inside the one path part
+    CHECK(FetchSharedWith(server, "Classes/Lab 1.trkn", shares).empty());
+    CHECK(asked == "/notes/shared_with/Classes%2FLab%201.trkn");
+
+    status = 500;
+    CHECK(FetchSharedWith(server, "Physics.trkn", shares) ==
+          "The server couldn't do that (500)");
+}
+
 int main() {
     TestAddShare();
     TestRefused();
@@ -119,5 +169,7 @@ int main() {
     TestRoleNames();
     TestSendShare();
     TestSendRefused();
+    TestParseSharedWith();
+    TestFetchSharedWith();
     return CheckResult("SharingTests");
 }

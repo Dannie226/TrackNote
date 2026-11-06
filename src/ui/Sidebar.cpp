@@ -2,6 +2,8 @@
 #include "./Icons.hpp"
 #include "./Widgets.hpp"
 
+#include "account/Account.hpp"
+
 #include <string>
 
 static constexpr float kRowHeight = 32.0f;
@@ -82,7 +84,8 @@ void DrawSidebar(App& app, float width) {
                         Palette::SidebarBg);
 
     const Person& user = app.library.GetCurrentUser();
-    std::string firstName = user.name.substr(0, user.name.find(' '));
+    std::string name = app.UserName();
+    std::string firstName = FirstName(name);
     ui::DrawText(draw, app.fonts.heading, ImVec2(origin.x + 20, origin.y + 22),
                  Palette::White, "TrackNote");
     ui::DrawText(draw, app.fonts.small, ImVec2(origin.x + 20, origin.y + 48),
@@ -108,6 +111,24 @@ void DrawSidebar(App& app, float width) {
     if (NavItem(app, itemWidth, "##nav-market", Icon::Store, "Plugin Market",
                 app.screen == Screen::Marketplace, true)) {
         app.screen = Screen::Marketplace;
+    }
+    if (NavItem(app, itemWidth, "##nav-plugins", Icon::Package,
+                "Installed Plugins", app.screen == Screen::Plugins, true)) {
+        app.screen = Screen::Plugins;
+    }
+    // A red count when plugins have errors or aren't running
+    int attention = PluginsNeedingAttention(app);
+    if (attention > 0) {
+        std::string count = std::to_string(attention);
+        ImVec2 item = ImGui::GetItemRectMax();
+        float radius = 9;
+        ImVec2 center(item.x - 12 - radius, item.y - 19);
+        draw->AddCircleFilled(center, radius, Palette::Error);
+        ImVec2 size = ui::Measure(app.fonts.badge, count.c_str());
+        ui::DrawText(draw, app.fonts.badge,
+                     ImVec2(center.x - size.x / 2, center.y - size.y / 2),
+                     Palette::White, count.c_str());
+        ui::Tooltip("Plugins with errors, or that aren't running");
     }
 
     ImGui::Dummy(ImVec2(0, 8));
@@ -136,9 +157,13 @@ void DrawSidebar(App& app, float width) {
                   ImVec2(origin.x + width - 20, footerY),
                   Palette::SidebarActive);
     ui::Avatar(draw, app.fonts.small, ImVec2(origin.x + 38, footerY + 36), 17,
-               user.id, user.name);
+               user.id, name);
+    // An email can be longer than the footer, so it's cut before the icon
+    draw->PushClipRect(ImVec2(origin.x, footerY),
+                       ImVec2(origin.x + width - 40, origin.y + height), true);
     ui::DrawText(draw, app.fonts.medium, ImVec2(origin.x + 66, footerY + 19),
-                 Palette::White, user.name.c_str());
+                 Palette::White, name.c_str());
+    draw->PopClipRect();
     std::string count = std::to_string(app.library.CountNotes("")) + " Notes";
     ui::DrawText(draw, app.fonts.small, ImVec2(origin.x + 66, footerY + 38),
                  Palette::SidebarText, count.c_str());

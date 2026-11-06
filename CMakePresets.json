@@ -1,0 +1,41 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "msys2",
+      "displayName": "Windows (MSYS2 UCRT64)",
+      "description": "Needs MSYS2 with: pacman -S mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,curl,openssl}",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-msys",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+      "environment": {
+        "PATH": "C:/msys64/ucrt64/bin;$penv{PATH}"
+      },
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "C:/msys64/ucrt64/bin/gcc.exe",
+        "CMAKE_CXX_COMPILER": "C:/msys64/ucrt64/bin/g++.exe",
+        "CMAKE_MAKE_PROGRAM": "C:/msys64/ucrt64/bin/ninja.exe",
+        "CMAKE_PREFIX_PATH": "C:/msys64/ucrt64"
+      }
+    },
+    {
+      "name": "unix",
+      "displayName": "macOS / Linux",
+      "description": "macOS: brew install openssl@3. Linux: apt install libcurl4-openssl-dev libssl-dev",
+      "binaryDir": "${sourceDir}/build",
+      "condition": { "type": "notEquals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+      "cacheVariables": {
+        "CMAKE_PREFIX_PATH": "/opt/homebrew/opt/openssl@3;/usr/local/opt/openssl@3"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "msys2", "configurePreset": "msys2" },
+    { "name": "unix", "configurePreset": "unix" }
+  ],
+  "testPresets": [
+    { "name": "msys2", "configurePreset": "msys2", "output": { "outputOnFailure": true } },
+    { "name": "unix", "configurePreset": "unix", "output": { "outputOnFailure": true } }
+  ]
+}

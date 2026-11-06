@@ -10,10 +10,17 @@
 struct App;
 struct NoteSummary;
 
+struct SharesFetch {
+    std::vector<Share> shares;
+    std::string error;
+};
+
 struct ShareUi {
-    // Who each note is shared with, by note id. Kept until exit, since
-    // the server can't list them yet
+    // Who each note is shared with, by note id. The server's list
+    // replaces it each time the dialog opens
     std::map<std::string, std::vector<Share>> shares;
+    std::future<SharesFetch> loading;
+    std::string loadingNote;
     // A change the server hasn't answered, and the list to go back to if
     // it's refused
     std::future<std::string> sending;

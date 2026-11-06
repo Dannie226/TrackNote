@@ -218,7 +218,7 @@ std::string Library::RenameNote(const std::string& id,
                                 const std::string& title) {
     NoteSummary* note = FindNote(id);
     size_t first = title.find_first_not_of(' ');
-    if (!note || first == std::string::npos) {
+    if (!note || first == std::string::npos || IsOnServer(id)) {
         return "";
     }
     size_t last = title.find_last_not_of(' ');
@@ -237,7 +237,9 @@ std::string Library::RenameNote(const std::string& id,
 void Library::MarkOpened(const std::string& id, int64_t now) {
     if (NoteSummary* note = FindNote(id)) {
         note->openedAt = now;
-        source->SaveNote(*note);
+        if (!IsOnServer(id)) {
+            source->SaveNote(*note);
+        }
     }
 }
 
@@ -264,7 +266,9 @@ bool Library::AddTag(const std::string& id, const std::string& tag) {
         }
     }
     note->tags.push_back(trimmed);
-    source->SaveTags(*note);
+    if (!IsOnServer(id)) {
+        source->SaveTags(*note);
+    }
     return true;
 }
 
@@ -273,7 +277,9 @@ void Library::RemoveTag(const std::string& id, const std::string& tag) {
         note->tags.erase(
             std::remove(note->tags.begin(), note->tags.end(), tag),
             note->tags.end());
-        source->SaveTags(*note);
+        if (!IsOnServer(id)) {
+            source->SaveTags(*note);
+        }
     }
 }
 
@@ -286,7 +292,8 @@ bool Library::LoadContent(const std::string& id, UndoTree& tree,
 bool Library::SaveContent(const std::string& id, const UndoTree& tree,
                           const std::vector<Comment>& comments, int64_t now) {
     NoteSummary* note = FindNote(id);
-    if (!note || !source->SaveContent(*note, tree, comments)) {
+    if (!note || IsOnServer(id) ||
+        !source->SaveContent(*note, tree, comments)) {
         return false;
     }
     note->editedAt = now;

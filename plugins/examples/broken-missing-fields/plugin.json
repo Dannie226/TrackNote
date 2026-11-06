@@ -1,0 +1,6 @@
+{
+  "id": "broken-missing-fields",
+  "version": 1,
+  "apiVersion": 1,
+  "descriptoin": "No name, a number for a version, and a misspelled field"
+}

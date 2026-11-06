@@ -1,0 +1,8 @@
+{
+  "id": "broken-needs-broken",
+  "name": "Broken: dependency failed",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Its manifest is fine, but the plugin it needs fails when its Lua runs",
+  "dependencies": { "broken-lua-error": "*" }
+}

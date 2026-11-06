@@ -2,11 +2,15 @@
 
 #include "abstrack/Launcher.hpp"
 #include "auth/Auth.hpp"
+#include "auth/ProviderLogin.hpp"
 #include "editor/Canvas.hpp"
 #include "files/export/ExportController.hpp"
 #include "files/import/ImportController.hpp"
 #include "input/InputManager.h"
 #include "library/Library.hpp"
+#include "plugins/CanvasPluginHost.hpp"
+#include "plugins/PluginImporter.hpp"
+#include "plugins/PluginRuntime.hpp"
 #include "market/PluginListing.hpp"
 #include "server/Server.hpp"
 #include "tools/ColorOptions.hpp"
@@ -16,13 +20,15 @@
 #include "ui/Theme.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <future>
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 
-enum class Screen : uint8_t { Login, Library, Editor, Marketplace, Settings};
+enum class Screen : uint8_t { Login, Library, Editor, Marketplace, Plugins, Settings };
 
 struct LoginUi {
     char username[64] = "";
@@ -126,6 +132,10 @@ struct EditorUi {
     CommentUi comments; // placing, reading and listing comments
 
     bool showLayers = true;       // the Pages and layers window
+
+    bool showPluginCommands = false; // the Plugin commands window
+    char pluginFilter[64] = "";
+    std::string pluginError; // why the last plugin command failed
     double pageToastUntil = 0;    // show "Page N of M" until this time
     int stripPage = -1; // page the previews were scrolled to last frame
     bool quickView = false; // every page at once
@@ -135,7 +145,6 @@ struct EditorUi {
 
 };
 
-// Plugins are a backlog story, so installs only last until exit
 struct PluginFetch {
     std::vector<PluginListing> listings;
     std::string error;
@@ -144,6 +153,8 @@ struct PluginFetch {
 struct MarketplaceUi {
     char search[128] = "";
     int category = 0;
+    // Listings marked installed without a download step only last until
+    // exit. Installed plugins are real, in App::plugins
     std::map<std::string, bool> installed; // by plugin id
     // Samples until the server's list comes, asked for once per run
     std::vector<PluginListing> listings = SampleListings();
@@ -151,23 +162,66 @@ struct MarketplaceUi {
     bool asked = false;
     std::future<PluginFetch> fetch;
     std::string error;
+
+    /*
+     * Where the download step plugs in. Given a plugin's id from the
+     * listing, it downloads the plugin and fills in download (the bytes
+     * and the listing's id, version and SHA-256, see DownloadedPlugin),
+     * or returns false with why it failed. It keeps nothing on failure,
+     * so a failed or partial download is simply dropped. The app then
+     * checks the download, installs it and loads it (App::ImportPlugin).
+     * Empty until downloads come from the server, and Get only marks the
+     * listing installed
+     */
+    std::function<bool(const std::string& id, DownloadedPlugin& download,
+                       std::string& error)>
+        fetchPlugin;
+
+    // Why the last install failed, shown on the marketplace screen.
+    // Nothing was installed. Empty when there's nothing to show
+    std::string installError;
+    // The plugin installed, but it isn't running, and why
+    std::string installWarning;
+};
+
+// The installed plugins screen
+struct PluginsUi {
+    bool attentionOnly = false; // only plugins with errors or problems
+    std::string folderError;    // why Open folder didn't work
+};
+
+// What the server said about the account
+struct AccountFetch {
+    std::string email;
+    bool hasPassword = true;
+    std::string error;
+};
+
+// A shared note's file, downloaded to open it
+struct NoteDownload {
+    std::string id;
+    std::string bytes;
+    std::string error;
 };
 
 // Account settings. Changes are checked here, then sent once the app
 // signs in to the server
 struct AccountUi {
-    bool loaded = false; // the fields were filled from the account
-    char name[64] = "";
-    char email[128] = "";
-    std::string profileStatus;
-    bool profileError = false;
+    std::string email; // empty until the server sends the account
+    bool hasPassword = true;
+    bool refresh = true; // ask the server for the account again
+    std::future<AccountFetch> fetch;
+    std::string loadError;
     char currentPassword[64] = "";
     char newPassword[64] = "";
     char confirmPassword[64] = "";
     std::string passwordStatus;
     bool passwordError = false;
+    std::future<std::string> passwordSending; // why it failed, if it did
     char deleteConfirm[128] = ""; // the email, typed again
     std::string deleteStatus;
+    bool deleteError = false;
+    std::future<std::string> deleteSending; // why it failed, if it did
 };
 
 /*
@@ -188,13 +242,18 @@ struct App {
     std::string openNoteId;
     LoginUi loginUi;
     Session session;
+    ProviderLogin providerLogin; // "Continue with ..." sign-in, if running
     LibraryUi libraryUi;
     EditorUi editorUi;
     MarketplaceUi marketplaceUi;
+    PluginsUi pluginsUi;
     AccountUi accountUi;
 
     // Requests to the server, empty until the app signs in
     ServerClient server;
+    // A shared note on its way, opened once it's read
+    std::future<NoteDownload> download;
+    std::string downloadError;
 
     // Mouse and trackpad strokes, from every backend main adds
     InputManager input;
@@ -204,10 +263,23 @@ struct App {
 
     int64_t now = 0; // unix seconds, refreshed every frame
 
+    // Installed plugins, loaded from pluginsFolder (PluginFormat.md).
+    // The host comes first so it outlives the runtime that uses it
+    std::string pluginsFolder;
+    CanvasPluginHost pluginHost;
+    PluginRuntime plugins;
+    std::set<std::string> installedPluginIds; // of the plugins in the folder
+
+    /*
+     * The account's email once the server sent it, else the notes' user
+     */
+    std::string UserName() const;
+
     /*
      * The first open in a session reads the note from its source. After
      * that the canvas stays in memory, so undo reaches past saves until
-     * the app closes
+     * the app closes. A shared note is downloaded first, and opens once
+     * the library has read it
      */
     void OpenNote(const std::string& id);
 
@@ -251,10 +323,44 @@ struct App {
     void LogOut();
 
     /*
-     * Starts signing in with a providers account. Not implemented 
-     * buttons do nothing rn
+     * Starts signing in, or making an account, with a provider's account
+     * in the browser. The login screen shows how it's going and has a
+     * cancel button. Only Google is on the server so far, the others
+     * show an error
      */
-    void LogInWith(OAuthProvider provider);
+    void LogInWith(OAuthProvider provider, OidcIntent intent);
+
+    /*
+     * Called every frame on the login screen. Goes to the library once a
+     * provider sign-in has set the session, or shows why it failed
+     */
+    void PollProviderLogin();
+
+    /*
+     * Unloads the plugins and loads them again from the plugins folder,
+     * making the folder if it's missing
+     */
+    void LoadPlugins();
+
+    /*
+     * Installs a plugin the marketplace downloaded, and loads it, so it
+     * works straight away without Reload. The download is checked first
+     * (PluginIntegrity.hpp): a corrupted, tampered or invalid one is
+     * discarded and nothing is installed. Returns false, with
+     * marketplaceUi.installError set, when that happens or the plugin is
+     * already installed. Returns true once it's installed, even if it
+     * then can't run, say because a plugin it needs isn't installed:
+     * marketplaceUi.installWarning says why, and the Installed Plugins
+     * screen shows it too
+     */
+    bool ImportPlugin(const DownloadedPlugin& download);
+
+    // True when a plugin with this id is in the plugins folder, running
+    // or not. Updated by LoadPlugins
+    bool HasPlugin(const std::string& id) const;
+
+    // The open note's canvas, or null when no note is open
+    Canvas* OpenCanvas();
 
     /*
      * Draws the whole window for this frame
@@ -266,5 +372,18 @@ void DrawLoginScreen(App& app);
 void DrawLibraryScreen(App& app);
 void DrawEditorScreen(App& app);
 void DrawMarketplaceScreen(App& app);
+void DrawPluginsScreen(App& app);
+
+/*
+ * How many plugins need a look: running ones that have logged errors,
+ * and ones that aren't running. Shown on the sidebar
+ */
+int PluginsNeedingAttention(const App& app);
 void DrawSidebar(App& app, float width);
 void DrawSettingsScreen(App& app);
+
+/*
+ * Asks the server for the account once signed in, and fills accountUi
+ * when it answers. Called every frame
+ */
+void UpdateAccount(App& app);

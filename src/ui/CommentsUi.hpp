@@ -18,6 +18,7 @@ struct CommentUi {
     bool tool = false;        // a click on the note adds a comment
     bool showPanel = false;   // the list of comments
     bool showMarkers = true;  // pins on the canvas
+    bool readOnly = false;    // a view only note, comments can only be read
 
     // A comment being written, pinned but not posted yet
     struct Draft {

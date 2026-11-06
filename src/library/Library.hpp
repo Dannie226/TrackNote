@@ -47,8 +47,9 @@ public:
 
     /*
      * Notes shared with the user on the server, shown with the source's.
-     * They replace the last ones. A favorite on one isn't saved, and they
-     * can't be opened until notes sync with the server
+     * They replace the last ones. Nothing about them is saved on this
+     * device, so they can't be renamed or saved, and favorites, tags and
+     * opening times only last until exit
      */
     void SetSharedNotes(std::vector<NoteSummary> shared);
     bool IsOnServer(const std::string& id) const {

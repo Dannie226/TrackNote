@@ -28,7 +28,7 @@ type Encrypter struct {
 // This quite nicely allows for streaming the encrypting and decrypting of
 // the actual message
 func NewEncrypter(w io.Writer, key [32]byte, iv [12]byte) (*Encrypter, error) {
-	buf := make([]byte, 2*1024*1024)
+	buf := make([]byte, 2*MB)
 
 	block, err := aes.NewCipher(key[:])
 

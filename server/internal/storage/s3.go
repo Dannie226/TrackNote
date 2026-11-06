@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/rand"
@@ -9,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sync"
 
 	"github.com/Dannie226/TrackNote/server/internal/keys"
 	"github.com/Dannie226/TrackNote/server/internal/queries"
@@ -82,7 +84,8 @@ func (q *idQueue) len() int {
 }
 
 type S3FileStore struct {
-	client     *s3.Client
+	client *s3.Client
+
 	bucket     *string
 	deleteChan chan string
 }
@@ -142,14 +145,21 @@ func (s *S3FileStore) getPluginObjectId(objectId []byte) string {
 	return "plugin_obj_" + base64.RawURLEncoding.EncodeToString(objectId)
 }
 
+var writePool sync.Pool = sync.Pool{
+	New: func() any {
+		return bytes.NewBuffer(make([]byte, 10*MB))
+	},
+}
+
 func (s *S3FileStore) writeToBucket(
 	ctx context.Context,
 	key [32]byte, iv [12]byte,
 	objectID string, file io.Reader,
 ) error {
-	pipeRead, pipeWrite := io.Pipe()
+	buf := writePool.Get().(*bytes.Buffer)
+	defer writePool.Put(buf)
 
-	enc, err := NewEncrypter(pipeWrite, key, iv)
+	enc, err := NewEncrypter(buf, key, iv)
 
 	if err != nil {
 		return fmt.Errorf("Failed to create data encrypter: %w", err)
@@ -159,52 +169,108 @@ func (s *S3FileStore) writeToBucket(
 	// valid level
 	w, _ := gzip.NewWriterLevel(enc, gzip.BestCompression)
 
-	errCh := make(chan error)
-	go (func() {
-		defer close(errCh)
-
-		_, err := io.Copy(w, file)
-
-		if err != nil {
-			err = fmt.Errorf("Failed to read file: %w", err)
-			pipeWrite.CloseWithError(err)
-			errCh <- err
-			return
-		}
-
-		err = w.Close()
-		if err != nil {
-			err = fmt.Errorf("Failed to close gzip writer: %w", err)
-			pipeWrite.CloseWithError(err)
-			errCh <- err
-			return
-		}
-
-		err = enc.Close()
-		if err != nil {
-			err = fmt.Errorf("Failed to read close encrypter: %w", err)
-			pipeWrite.CloseWithError(err)
-			errCh <- err
-			return
-		}
-
-		pipeWrite.Close()
-	})()
-
-	_, err = s.client.PutObject(ctx, &s3.PutObjectInput{
+	uploadIdInfo, err := s.client.CreateMultipartUpload(ctx, &s3.CreateMultipartUploadInput{
 		Bucket: s.bucket,
 		Key:    &objectID,
-		Body:   pipeRead,
 	})
 
-	pipeRead.Close()
-
-	if ferr, ok := <-errCh; ok {
-		return fmt.Errorf("Failed to read input file: %w", ferr)
+	if err != nil {
+		return fmt.Errorf("Failed to start multipart upload: %w", err)
 	}
 
+	partNum := int32(1)
+
+	abortUpload := func() error {
+		_, err := s.client.AbortMultipartUpload(ctx, &s3.AbortMultipartUploadInput{
+			Bucket:   s.bucket,
+			Key:      &objectID,
+			UploadId: uploadIdInfo.UploadId,
+		})
+
+		if err != nil {
+			return fmt.Errorf("Failed to abort upload: %w", err)
+		}
+
+		return nil
+	}
+
+	for {
+		buf.Reset()
+		n, err := io.CopyN(w, file, 8*MB)
+
+		if err != nil && !errors.Is(err, io.EOF) {
+			return errors.Join(
+				fmt.Errorf("Failed to read from pipe: %w", err),
+				abortUpload(),
+			)
+		}
+
+		if err != nil {
+			err := w.Close()
+
+			if err != nil {
+				return errors.Join(
+					fmt.Errorf("Failed to close gzip: %w", err),
+					abortUpload(),
+				)
+			}
+
+			err = enc.Close()
+
+			if err != nil {
+				return errors.Join(
+					fmt.Errorf("Failed to close encrypter: %w", err),
+					abortUpload(),
+				)
+			}
+		}
+
+		cl := int64(buf.Len())
+
+		_, err = s.client.UploadPart(ctx, &s3.UploadPartInput{
+			Bucket:        s.bucket,
+			Key:           &objectID,
+			UploadId:      uploadIdInfo.UploadId,
+			PartNumber:    &partNum,
+			Body:          buf,
+			ContentLength: &cl,
+		})
+
+		if err != nil {
+			_, aerr := s.client.AbortMultipartUpload(ctx, &s3.AbortMultipartUploadInput{
+				Bucket:   s.bucket,
+				Key:      &objectID,
+				UploadId: uploadIdInfo.UploadId,
+			})
+
+			if aerr != nil {
+				aerr = fmt.Errorf("Failed to abort upload: %w", aerr)
+			}
+
+			return errors.Join(
+				fmt.Errorf("Failed to upload part: %w", err),
+				aerr,
+			)
+		}
+
+		if n != 8*MB {
+			break
+		}
+
+		partNum++
+	}
+
+	_, err = s.client.CompleteMultipartUpload(ctx, &s3.CompleteMultipartUploadInput{
+		Bucket:   s.bucket,
+		Key:      &objectID,
+		UploadId: uploadIdInfo.UploadId,
+	})
+
 	if err != nil {
-		return fmt.Errorf("Failed to create s3 object: %w", err)
+		return errors.Join(
+			fmt.Errorf("Failed to complete upload: %w", err),
+			abortUpload(),
+		)
 	}
 
 	return nil
@@ -401,17 +467,12 @@ func (s *S3FileStore) readFromBucket(
 	}
 
 	_, err = io.Copy(output, r)
-	cerr := out.Body.Close()
 
 	if err != nil {
-		err = fmt.Errorf("Failed to read data from S3: %w", err)
+		return true, fmt.Errorf("Failed to read data from S3: %w", err)
 	}
 
-	if cerr != nil {
-		cerr = fmt.Errorf("Failed to close S3 response body: %w", err)
-	}
-
-	return true, errors.Join(err, cerr)
+	return true, nil
 }
 
 func (s *S3FileStore) GetNote(

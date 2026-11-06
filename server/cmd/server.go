@@ -40,7 +40,7 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 		return nil, fmt.Errorf("Failed to create google OIDC authenticator: %w", err)
 	}
 
-	storage := storage.NewFileStore(awsCfg, "tracknote-bucket")
+	strg := storage.NewFileStore(awsCfg, "tracknote-bucket")
 
 	mux.Handle("/account/basic/", http.StripPrefix("/account/basic", basicAuthenticator.GetHandler()))
 
@@ -51,7 +51,7 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 
 	mux.HandleFunc("POST /account/delete", routes.RequestDelete(client))
 	mux.HandleFunc("GET /account/delete/page", routes.GetDeletePage)
-	mux.HandleFunc("POST /account/delete/verify", routes.DeleteAccount(storage))
+	mux.HandleFunc("POST /account/delete/verify", routes.DeleteAccount(strg))
 	mux.HandleFunc("POST /account/request_email_update", routes.RequestEmailUpdate(client))
 	mux.HandleFunc("POST /account/update_email", routes.UpdateEmail)
 	mux.HandleFunc("POST /account/update_username", routes.UpdateUsername)
@@ -63,25 +63,25 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 	mux.HandleFunc("POST /notes/update_share", routes.UpdateNoteSharePermission)
 	mux.HandleFunc("GET /notes/shared_with/{filename}", routes.GetNoteSharedWith)
 
-	mux.HandleFunc("POST /notes/upload", routes.UploadNoteFile(storage))
-	mux.HandleFunc("POST /notes/upload_shared", routes.UploadSharedNoteFile(storage))
+	mux.HandleFunc("POST /notes/upload", routes.UploadNoteFile(strg))
+	mux.HandleFunc("POST /notes/upload_shared", routes.UploadSharedNoteFile(strg))
 
-	mux.HandleFunc("GET /notes/get_note/{filename}", routes.GetNoteFile(storage))
-	mux.HandleFunc("GET /notes/get_shared/{owner}/{filename}", routes.GetSharedNoteFile(storage))
+	mux.HandleFunc("GET /notes/get_note/{filename}", routes.GetNoteFile(strg))
+	mux.HandleFunc("GET /notes/get_shared/{owner}/{filename}", routes.GetSharedNoteFile(strg))
 
-	mux.HandleFunc("POST /notes/delete", routes.DeleteNoteFile(storage))
+	mux.HandleFunc("POST /notes/delete", routes.DeleteNoteFile(strg))
 
 	mux.HandleFunc("GET /notes/list_accessible", routes.GetAccessibleNotes)
 
 	mux.HandleFunc("POST /notes/publish", routes.PublishNote)
 	mux.HandleFunc("POST /notes/unpublish", routes.UnpublishNote)
 
-	mux.HandleFunc("GET /notes/public/{id}", routes.GetPublicNote(storage, m))
+	mux.HandleFunc("GET /notes/public/{id}", routes.GetPublicNote(strg, m))
 	mux.HandleFunc("GET /notes/public_id/{filename}", routes.GetPublicID)
 
-	mux.HandleFunc("POST /plugins/upload", routes.UploadPlugin(storage))
-	mux.HandleFunc("POST /plugins/delete", routes.DeletePlugin(storage))
-	mux.HandleFunc("GET /plugins/get/{owner}/{pluginname}", routes.GetPlugin(storage))
+	mux.HandleFunc("POST /plugins/upload", routes.UploadPlugin(strg))
+	mux.HandleFunc("POST /plugins/delete", routes.DeletePlugin(strg))
+	mux.HandleFunc("GET /plugins/get/{owner}/{pluginname}", routes.GetPlugin(strg))
 	mux.HandleFunc("GET /plugins/list/{searchstring}", routes.ListPlugins)
 	mux.HandleFunc("GET /plugins/list_all", routes.ListPlugins)
 
@@ -90,7 +90,7 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 	return middleware.StackMiddleware(
 		mux,
 		middleware.LoggingMiddleware,
-		middleware.MaxBytesMiddleware(4*1024, 8*1024*1024*1024, map[string]bool{
+		middleware.MaxBytesMiddleware(4*storage.KB, 8*storage.GB, map[string]bool{
 			"/notes/upload":        true,
 			"/notes/upload_shared": true,
 			"/plugins/upload":      true,

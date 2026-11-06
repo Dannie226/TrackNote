@@ -421,6 +421,23 @@ add_executable(TextBoxSaveTests tests/TextBoxSaveTests.cpp)
 target_link_libraries(TextBoxSaveTests PRIVATE tracknote_library)
 add_test(NAME TextBoxSaveTests COMMAND TextBoxSaveTests)
 
+# Typing a page number to jump to in quick view
+add_executable(PageJumpTests tests/PageJumpTests.cpp)
+target_link_libraries(PageJumpTests PRIVATE tracknote_tools)
+add_test(NAME PageJumpTests COMMAND PageJumpTests)
+
+# Read mode in the input manager. GLFW only for its clock, on the null
+# platform, so no display is needed
+add_executable(ReadModeTests
+    tests/ReadModeTests.cpp
+    src/input/InputManager.cpp
+    src/gestures/GestureMatcher.cpp
+    src/gestures/GestureBridge.cpp
+)
+target_include_directories(ReadModeTests PRIVATE src)
+target_link_libraries(ReadModeTests PRIVATE tracknote_tools glfw)
+add_test(NAME ReadModeTests COMMAND ReadModeTests)
+
 # Markdown for text boxes. No UI code
 add_library(tracknote_markdown STATIC
     src/markdown/Markdown.cpp

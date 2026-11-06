@@ -111,7 +111,7 @@ class Camera {
         const ly = local.y * this.size.y / 2;
 
         out.x = lx + this.position.x;
-        out.y = ly + this.position.y;
+        out.y = this.position.y - ly;
 
         return out;
     }
@@ -121,7 +121,7 @@ class Camera {
         const wy = world.y - this.position.y;
 
         out.x = wx / (this.size.x / 2);
-        out.y = wy / (this.size.y / 2);
+        out.y = -wy / (this.size.y / 2);
 
         return out;
     }
@@ -130,9 +130,8 @@ class Camera {
         const lx = local.x * this.size.x / 2;
         const ly = local.y * this.size.y / 2;
 
-
-        this.position.x -= lx;
-        this.position.y += ly;
+        this.position.x += lx;
+        this.position.y -= ly;
     }
 
     // factor above 1 magnifies, the visible part of the world gets smaller
@@ -1162,7 +1161,7 @@ viewer.addEventListener("wheel", (e) => {
 
         zoomByFactor(p.x, p.y, Math.exp(-dy * WHEEL_ZOOM_RATE), WHEEL_ZOOM_EXPONENT);
     } else {
-        panByPixels(dx, dy);
+        panByPixels(-dx, -dy);
     }
 }, { passive: false });
 

@@ -24,5 +24,10 @@ imgui.ini
 /server/server.crt
 /server/server.key
 
+# Windows Building
+
+/build-mingw
+/build-msys
+
 # WebViewer build
 /web-viewer/script.js

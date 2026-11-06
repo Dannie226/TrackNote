@@ -1,5 +1,6 @@
 #pragma once
 
+#include "model/Comment.hpp"
 #include "model/Note.hpp"
 
 #include <cstdint>
@@ -46,12 +47,15 @@ public:
     virtual void SaveNote(const NoteSummary& note) = 0;
 
     /*
-     * A note's strokes and history. Both return false when the source
-     * can't, like the sample notes, which only live in memory
+     * A note's strokes and history, and the comments on it. Both return
+     * false when the source can't, like the sample notes, which only
+     * live in memory. Saving writes the comments given, so they must be
+     * everything the note has
      */
-    virtual bool LoadContent(const NoteSummary& note, UndoTree& tree) = 0;
-    virtual bool SaveContent(const NoteSummary& note,
-                             const UndoTree& tree) = 0;
+    virtual bool LoadContent(const NoteSummary& note, UndoTree& tree,
+                             std::vector<Comment>& comments) = 0;
+    virtual bool SaveContent(const NoteSummary& note, const UndoTree& tree,
+                             const std::vector<Comment>& comments) = 0;
 
     /*
      * Tags are kept in the note itself, so this writes them there
@@ -76,8 +80,12 @@ public:
     NoteSummary RenameNote(const NoteSummary& note,
                            const std::string& title) override;
     void SaveNote(const NoteSummary&) override {}
-    bool LoadContent(const NoteSummary&, UndoTree&) override { return false; }
-    bool SaveContent(const NoteSummary&, const UndoTree&) override {
+    bool LoadContent(const NoteSummary&, UndoTree&,
+                     std::vector<Comment>&) override {
+        return false;
+    }
+    bool SaveContent(const NoteSummary&, const UndoTree&,
+                     const std::vector<Comment>&) override {
         return false;
     }
     void SaveTags(const NoteSummary&) override {}

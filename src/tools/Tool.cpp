@@ -4,8 +4,8 @@
 #include <cmath>
 
 const char* ToolName(Tool tool) {
-    static const char* kNames[] = {"Pen", "Pencil", "Brush", "Highlighter",
-                                   "Eraser"};
+    static const char* kNames[] = {"Pen",    "Pencil", "Brush", "Highlighter",
+                                   "Eraser", "Lasso",  "Text"};
     return kNames[static_cast<int>(tool)];
 }
 
@@ -14,6 +14,8 @@ ToolStyle GetToolStyle(Tool tool) {
     switch (tool) {
     case Tool::Pen:
     case Tool::Eraser:
+    case Tool::Lasso:
+    case Tool::Text:
         break;
     case Tool::Pencil:
         style.widthScale = 0.6f;

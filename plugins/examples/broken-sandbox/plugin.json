@@ -1,0 +1,7 @@
+{
+  "id": "broken-sandbox",
+  "name": "Broken: outside the sandbox",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Tries to read a file with io, which plugins don't have"
+}

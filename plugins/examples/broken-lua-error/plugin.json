@@ -1,0 +1,7 @@
+{
+  "id": "broken-lua-error",
+  "name": "Broken: Lua error",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "main.lua raises an error while loading"
+}

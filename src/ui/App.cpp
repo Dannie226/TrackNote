@@ -1,18 +1,114 @@
 #include "./App.hpp"
 
+#include "auth/Wipe.hpp"
+#include "account/CloudNotes.hpp"
+#include "account/SharedNotes.hpp"
+#include "file/NoteFile.hpp"
 #include "model/DiskNoteSource.hpp"
+#include "plugins/PluginPaths.hpp"
 
 #include "imgui.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
+#include <future>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+// The TrackNote server, which the paths in ServerClient go after. The same
+// address auth/Auth.cpp logs in to
+static const std::string kServerUrl = "https://tracknoteapp.com";
 
 App::App(const std::string& notesFolder)
-    : fonts(LoadTheme()), now(std::time(nullptr)) {
+    : fonts(LoadTheme()), now(std::time(nullptr)),
+      pluginHost([this] { return OpenCanvas(); },
+                 [this]() -> const Camera* {
+                     // The camera only shows the note it was fitted to
+                     bool shown = OpenCanvas() &&
+                                  editorUi.cameraNoteId == openNoteId;
+                     return shown ? &editorUi.camera : nullptr;
+                 }),
+      plugins(pluginHost) {
     if (notesFolder.empty() || !UseNotesFolder(notesFolder)) {
         UseSampleNotes();
     }
+    LoadPlugins();
+}
+
+void App::LoadPlugins() {
+    pluginHost.ClearLog();
+    pluginsFolder = DefaultPluginsFolder();
+    if (pluginsFolder.empty()) {
+        plugins.Unload();
+        installedPluginIds.clear();
+        return;
+    }
+    std::error_code error;
+    std::filesystem::create_directories(
+        std::filesystem::u8path(pluginsFolder), error);
+    plugins.LoadFolder(pluginsFolder);
+    // Kept so the marketplace can ask every frame without reading the disk
+    installedPluginIds.clear();
+    for (const PluginInfo& info : plugins.Plugins()) {
+        if (!info.manifest.id.empty()) {
+            installedPluginIds.insert(info.manifest.id);
+        }
+    }
+}
+
+bool App::HasPlugin(const std::string& id) const {
+    return installedPluginIds.count(id) > 0;
+}
+
+bool App::ImportPlugin(const DownloadedPlugin& download) {
+    marketplaceUi.installError.clear();
+    marketplaceUi.installWarning.clear();
+
+    std::string folder =
+        pluginsFolder.empty() ? DefaultPluginsFolder() : pluginsFolder;
+    ImportResult result = ::ImportDownloadedPlugin(download, folder);
+    if (!result.ok) {
+        marketplaceUi.installError = result.error;
+        return false;
+    }
+
+    // Loading again is what makes it work without the user pressing
+    // Reload. It also picks up the plugins that need this one
+    LoadPlugins();
+    for (const PluginInfo& info : plugins.Plugins()) {
+        if (info.manifest.id != result.manifest.id || info.running) {
+            continue;
+        }
+        marketplaceUi.installWarning =
+            "\"" + result.manifest.name + "\" is installed but isn't running";
+        if (!info.problems.empty()) {
+            marketplaceUi.installWarning += ": " + info.problems.front();
+        }
+    }
+    return true;
+}
+
+Canvas* App::OpenCanvas() {
+    if (openNoteId.empty()) {
+        return nullptr;
+    }
+    auto canvas = editorUi.canvases.find(openNoteId);
+    return canvas == editorUi.canvases.end() ? nullptr : &canvas->second;
+}
+
+std::string App::UserName() const {
+    if (!accountUi.email.empty()) {
+        return accountUi.email;
+    }
+    if (!accountUi.loginName.empty()) {
+        return accountUi.loginName;
+    }
+    return library.GetCurrentUser().name;
 }
 
 bool App::UseNotesFolder(const std::string& path) {
@@ -29,6 +125,8 @@ bool App::UseNotesFolder(const std::string& path) {
     // Ids are paths inside the folder, so another folder can reuse them
     editorUi.canvases.clear();
     libraryUi.query = {};
+    // Loading drops the server's notes, so they're asked for again
+    libraryUi.refreshShared = true;
     libraryUi.notesFolderError.clear();
     snprintf(libraryUi.notesFolder, sizeof(libraryUi.notesFolder), "%s",
              path.c_str());
@@ -41,19 +139,161 @@ void App::UseSampleNotes() {
     source = std::move(mock);
     editorUi.canvases.clear();
     libraryUi.query = {};
+    libraryUi.refreshShared = true;
     libraryUi.notesFolder[0] = '\0';
 }
 
+
+bool App::Register() {
+    loginUi.notice.clear();
+    if (!RegisterAccount(loginUi.username, loginUi.password,
+                         sizeof(loginUi.password), loginUi.error)) {
+        return false;
+    }
+    // RegisterAccount reports success in the same string as errors
+    loginUi.notice = std::move(loginUi.error);
+    loginUi.error.clear();
+    loginUi.registering = false;
+    return true;
+}
+
+// Each request sends the session, so they stop working once it's cleared,
+// and a refused token signs the user out
+// Note files and plugins are bigger than the default 64 KB reply cap and
+// can take longer than 15 seconds, so these get more room
+static HttpOptions FileOptions() {
+    HttpOptions options;
+    options.maxResponseBytes = 512u * 1024 * 1024;
+    options.timeoutSeconds = 120;
+    return options;
+}
+
+static ServerClient SignedIn(Session& session) {
+    ServerClient server;
+    server.get = [&session](const std::string& path, ServerResponse& out) {
+        HttpResponse response;
+        bool reached =
+            HttpsGet(kServerUrl + path, response, &session, FileOptions());
+        out = {response.status, std::move(response.body),
+               std::move(response.headers)};
+        return reached;
+    };
+    server.postWithHeaders = [&session](const std::string& path,
+                                        const std::string& body,
+                                        const std::vector<std::string>& headers,
+                                        ServerResponse& out) {
+        HttpOptions options = FileOptions();
+        options.headers = headers;
+        HttpResponse response;
+        bool reached = HttpsPost(kServerUrl + path, body, response, &session,
+                                 "application/octet-stream", options);
+        out = {response.status, std::move(response.body),
+               std::move(response.headers)};
+        return reached;
+    };
+    server.post = [&session](const std::string& path, const std::string& body,
+                             ServerResponse& out) {
+        HttpResponse response;
+        bool reached = HttpsPost(kServerUrl + path, body, response, &session);
+        out = {response.status, std::move(response.body),
+               std::move(response.headers)};
+        return reached;
+    };
+    return server;
+}
+
+// no login management yet so any two non-empty inputs gets "logged in"
+bool App::LogIn() {
+    if (loginUi.username[0] == '\0' || loginUi.password[0] == '\0') {
+        loginUi.error.clear();
+        accountUi.loginName = loginUi.username;
+        screen = Screen::Library;
+        return true;
+    }
+
+    if (!Authenticate(loginUi.username, loginUi.password,
+                      sizeof(loginUi.password), session, loginUi.error)) {
+        return false;
+    }
+    server = SignedIn(session);
+    accountUi.loginName = loginUi.username;
+    accountUi.refresh = true;
+    libraryUi.refreshShared = true;
+    screen = Screen::Library;
+    return true;
+}
+
+void App::LogOut() {
+    providerLogin.Stop();
+    EndSession(session);
+    // Don't leave typed passwords or the last user's details behind
+    Wipe(accountUi.currentPassword, sizeof(accountUi.currentPassword));
+    Wipe(accountUi.newPassword, sizeof(accountUi.newPassword));
+    Wipe(accountUi.confirmPassword, sizeof(accountUi.confirmPassword));
+    Wipe(accountUi.emailPassword, sizeof(accountUi.emailPassword));
+    accountUi = AccountUi{};
+    server = {};
+    accountUi.email.clear();
+    accountUi.hasPassword = true;
+    library.SetSharedNotes({});
+    loginUi.error.clear();
+    loginUi.notice.clear();
+    loginUi.registering = false;
+    screen = Screen::Login;
+}
+
+void App::LogInWith(OAuthProvider provider, OidcIntent intent) {
+    // Making an account also answers with a session, so both sign in
+    providerLogin.Start(provider, intent, loginUi.error);
+}
+
+void App::PollProviderLogin() {
+    bool signedIn = false;
+    std::string message;
+    if (!providerLogin.Finished(session, signedIn, message)) return;
+    loginUi.error = message;
+    if (signedIn) {
+        // The same setup as a password login, so sharing and the account
+        // screen work for provider accounts too
+        server = SignedIn(session);
+        accountUi.refresh = true;
+        libraryUi.refreshShared = true;
+        loginUi.notice.clear();
+        loginUi.registering = false;
+        screen = Screen::Library;
+    }
+}
+
 void App::OpenNote(const std::string& id) {
+    // Only its name is on this device until it's downloaded
+    if (library.IsOnServer(id) && editorUi.canvases.count(id) == 0) {
+        const NoteSummary* note = library.FindNote(id);
+        if (note && server.Ready() && !download.valid()) {
+            downloadError.clear();
+            download = std::async(std::launch::async,
+                                  [server = server, note = *note] {
+                                      NoteDownload result;
+                                      result.id = note.id;
+                                      result.error = FetchSharedNote(
+                                          server, note, result.bytes);
+                                      return result;
+                                  });
+        }
+        return;
+    }
     library.MarkOpened(id, now);
     openNoteId = id;
+    // Open threads and drafts belong to the note that was open before
+    editorUi.comments.Reset();
     screen = Screen::Editor;
 
     auto [it, added] = editorUi.canvases.try_emplace(id);
     if (added) {
         Canvas& canvas = it->second;
-        if (library.LoadContent(id, canvas.GetTree())) {
+        std::vector<Comment> comments;
+        if (library.LoadContent(id, canvas.GetTree(), comments)) {
             canvas.Replay();
+            canvas.Comments().Load(std::move(comments));
         }
         canvas.MarkSaved();
     }
@@ -65,7 +305,8 @@ bool App::SaveOpenNote() {
         return false;
     }
     canvas->second.EndErase();
-    if (!library.SaveContent(openNoteId, canvas->second.GetTree(), now)) {
+    if (!library.SaveContent(openNoteId, canvas->second.GetTree(),
+                             canvas->second.Comments().All(), now)) {
         editorUi.saveError = libraryUi.notesFolder[0] == '\0'
                                  ? "Sample notes can't be saved. Choose a "
                                    "notes folder in the library"
@@ -75,6 +316,72 @@ bool App::SaveOpenNote() {
     canvas->second.MarkSaved();
     editorUi.saveError.clear();
     return true;
+}
+
+bool App::SaveOpenNoteToCloud() {
+    EditorUi& ui = editorUi;
+    // One at a time, so the answer goes with the right note
+    if (ui.cloudSaving.valid()) {
+        return false;
+    }
+    ui.cloudError.clear();
+    ui.cloudSaved = false;
+    ui.cloudNoteId = openNoteId;
+    auto canvas = ui.canvases.find(openNoteId);
+    const NoteSummary* note = library.FindNote(openNoteId);
+    if (canvas == ui.canvases.end() || !note) {
+        return false;
+    }
+    if (!server.Ready()) {
+        ui.cloudError = "Sign in to save notes to the cloud";
+        return false;
+    }
+    bool shared = library.IsOnServer(openNoteId);
+    if (shared && note->viewOnly) {
+        ui.cloudError = "The owner shared this note for viewing";
+        return false;
+    }
+    if (!shared && !SaveOpenNote()) {
+        ui.cloudError = ui.saveError;
+        return false;
+    }
+    canvas->second.EndErase();
+    std::string bytes;
+    if (!WriteNoteBytes(*note, canvas->second.GetTree(),
+                        canvas->second.Comments().All(), bytes)) {
+        ui.cloudError = "Couldn't write the note to send it";
+        return false;
+    }
+    ui.cloudChange = canvas->second.GetTree().GetCurrent();
+    std::string name = shared ? SharedNoteFile(*note) : note->id;
+    std::string owner = shared ? note->owner.id : "";
+    ui.cloudSaving = std::async(
+        std::launch::async,
+        [server = server, name, owner, bytes = std::move(bytes)] {
+            return owner.empty() ? UploadNote(server, name, bytes)
+                                 : UploadSharedNote(server, owner, name, bytes);
+        });
+    return true;
+}
+
+void App::FinishCloudSave() {
+    EditorUi& ui = editorUi;
+    if (!ui.cloudSaving.valid() ||
+        ui.cloudSaving.wait_for(std::chrono::seconds(0)) !=
+            std::future_status::ready) {
+        return;
+    }
+    ui.cloudError = ui.cloudSaving.get();
+    ui.cloudSaved = ui.cloudError.empty();
+    // A shared note has no copy on disk, so the upload is its save. Not if
+    // it changed while it was sent
+    auto canvas = ui.canvases.find(ui.cloudNoteId);
+    if (ui.cloudSaved && canvas != ui.canvases.end() &&
+        library.IsOnServer(ui.cloudNoteId) &&
+        canvas->second.GetTree().GetCurrent() == ui.cloudChange) {
+        canvas->second.MarkSaved();
+    }
+    ui.cloudChange = SharedRef<UndoTree::Node>();
 }
 
 bool App::RenameOpenNote(const std::string& title) {
@@ -118,6 +425,14 @@ static void DrawEditorBands() {
 
 void App::Frame() {
     now = std::time(nullptr);
+    UpdateAccount(*this);
+    FinishCloudSave();
+
+    // A request on any thread may have had its token refused
+    if (session.TakeExpired() && screen != Screen::Login) {
+        LogOut();
+        loginUi.error = "Your session expired. Log in again.";
+    }
 
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->WorkPos);
@@ -136,6 +451,9 @@ void App::Frame() {
     }
 
     switch (screen) {
+    case Screen::Login:
+        DrawLoginScreen(*this);
+        break;
     case Screen::Library:
         DrawLibraryScreen(*this);
         break;
@@ -145,6 +463,12 @@ void App::Frame() {
         break;
     case Screen::Marketplace:
         DrawMarketplaceScreen(*this);
+        break;
+    case Screen::Plugins:
+        DrawPluginsScreen(*this);
+        break;
+    case Screen::Settings:
+        DrawSettingsScreen(*this);
         break;
     }
 

@@ -1,0 +1,8 @@
+{
+  "id": "broken-wrong-version",
+  "name": "Broken: wrong dependency version",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Needs geometry-utils 2.0.0 or newer, but 1.0.0 is installed",
+  "dependencies": { "geometry-utils": ">=2.0.0" }
+}

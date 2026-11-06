@@ -1,0 +1,11 @@
+{
+  "id": "shape-stamps",
+  "name": "Shape Stamps",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "author": "TrackNote Team 3",
+  "description": "Stamps stars, hexagons, spirals and targets, and outlines the selection.",
+  "dependencies": {
+    "geometry-utils": "^1.0.0"
+  }
+}

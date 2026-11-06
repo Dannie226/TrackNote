@@ -29,14 +29,22 @@ public:
     ProviderLogin& operator=(const ProviderLogin&) = delete;
 
     /*
-     * Starts signing in. False, with message set, if a sign-in is
-     * already running or the provider isn't supported yet
+     * Starts signing in. A sign-in that's still waiting is dropped first,
+     * so the user can pick again after closing the browser tab. False,
+     * with message set, if the provider isn't supported yet
      */
     bool Start(OAuthProvider provider, OidcIntent intent,
                std::string& message);
 
     // Stops the sign-in. Finished then reports it as cancelled
     void Cancel();
+
+    /*
+     * Stops the sign-in and waits for the thread, without reporting it
+     * through Finished. For when the user does something else instead.
+     * Takes well under a second, libcurl checks the cancel flag often
+     */
+    void Stop();
 
     // A sign-in is running and hasn't been collected by Finished yet
     bool Busy() const;

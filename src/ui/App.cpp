@@ -70,7 +70,7 @@ bool App::LogIn() {
 }
 
 void App::LogOut() {
-    providerLogin.Cancel();
+    providerLogin.Stop();
     session.Clear();
     loginUi.error.clear();
     screen = Screen::Login;

@@ -72,25 +72,17 @@ bool OpenInBrowser(const std::string& url) {
 
 }  // namespace
 
-ProviderLogin::~ProviderLogin() {
-    Cancel();
-    if (thread_.joinable()) thread_.join();
-    Wipe(sessionId_);
-}
+ProviderLogin::~ProviderLogin() { Stop(); }
 
 bool ProviderLogin::Start(OAuthProvider provider, OidcIntent intent,
                           std::string& message) {
-    if (running_) {
-        message = "Already signing in";
-        return false;
-    }
     if (EndpointsFor(provider, intent).start.empty()) {
         message = std::string("Signing in with ") + ProviderName(provider) +
                   " isn't available yet";
         return false;
     }
-    // The last sign-in's thread has finished, Finished collected it
-    if (thread_.joinable()) thread_.join();
+    // Drops a sign-in that's still waiting, e.g. its browser tab was closed
+    Stop();
 
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -108,6 +100,17 @@ bool ProviderLogin::Start(OAuthProvider provider, OidcIntent intent,
 }
 
 void ProviderLogin::Cancel() { cancel_ = true; }
+
+void ProviderLogin::Stop() {
+    cancel_ = true;
+    if (thread_.joinable()) thread_.join();
+    running_ = false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    Wipe(sessionId_);
+    succeeded_ = false;
+    status_.clear();
+    message_.clear();
+}
 
 bool ProviderLogin::Busy() const { return running_; }
 

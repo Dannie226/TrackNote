@@ -264,9 +264,9 @@ void DrawLoginScreen(App& app) {
         items++;
         content += ImGui::GetFontSize();
     }
-    if (busy) { // the status line and the cancel button
-        items += 2;
-        content += ImGui::GetFontSize() + kRowHeight;
+    if (busy) { // the status line, the hint, and the cancel button
+        items += 3;
+        content += 2 * ImGui::GetFontSize() + kRowHeight;
     }
     content += (items - 1) * spacing;
     float header = HeaderHeight(login, app.fonts);
@@ -294,7 +294,11 @@ void DrawLoginScreen(App& app) {
                              ImGuiInputTextFlags_EnterReturnsTrue);
     const char* primary =
         login.signingUp ? "Create account##login" : "Log in##login";
-    if ((LoginButton(app.fonts, primary, inner) || entered) && !busy) {
+    // Nothing here waits on a provider sign-in: the server never hears
+    // when its browser tab is closed, so every button drops the waiting
+    // sign-in and does its own thing instead
+    if (LoginButton(app.fonts, primary, inner) || entered) {
+        app.providerLogin.Stop();
         if (login.signingUp) {
             app.Register();
         } else {
@@ -311,7 +315,9 @@ void DrawLoginScreen(App& app) {
     for (const ProviderButtonInfo& info : kProviders) {
         uint32_t icon = login.providerIcons[static_cast<int>(info.provider)];
         const char* label = login.signingUp ? info.signUpLabel : info.label;
-        if (ProviderButton(info, label, app.fonts, icon, inner) && !busy) {
+        // Starting again drops the one that's waiting, so the button works
+        // after the browser tab was closed
+        if (ProviderButton(info, label, app.fonts, icon, inner)) {
             app.LogInWith(info.provider, login.signingUp ? OidcIntent::SignUp
                                                          : OidcIntent::LogIn);
         }
@@ -319,13 +325,15 @@ void DrawLoginScreen(App& app) {
     if (busy) {
         ImGui::PushStyleColor(ImGuiCol_Text, Palette::TextMuted);
         ImGui::TextUnformatted(status.c_str());
+        ImGui::TextUnformatted("Closed the tab? Click again to retry");
         ImGui::PopStyleColor();
         if (CancelButton(app.fonts, inner)) {
             app.providerLogin.Cancel();
         }
     }
-    // Switching mode mid sign-in would leave it finishing in the other
-    if (ModeLink(login, app.fonts, inner) && !busy) {
+    // A sign-in from the other mode would finish in this one, so drop it
+    if (ModeLink(login, app.fonts, inner)) {
+        app.providerLogin.Stop();
         login.signingUp = !login.signingUp;
         login.error.clear();
     }

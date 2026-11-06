@@ -297,10 +297,24 @@ func (a *OIDCAuthenticator) CreateUser(ctx context.Context, q *queries.Queries, 
 
 	email, emailHash := a.s.EncryptData([]byte(claims.Email))
 
-	userId, err := q.CreateUser(ctx, emailHash, email)
+	id, err := q.GetUserIDByEmail(ctx, emailHash)
 
-	if err != nil {
-		return session.SessionInfo{}, fmt.Errorf("Failed to create new user: %w", err)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return session.SessionInfo{}, fmt.Errorf("Failed to check if user exists: %w", err)
+	}
+
+	var userId int64
+
+	if errors.Is(err, pgx.ErrNoRows) {
+		uid, err := q.CreateUser(ctx, emailHash, email)
+
+		if err != nil {
+			return session.SessionInfo{}, fmt.Errorf("Failed to create new user: %w", err)
+		}
+
+		userId = uid
+	} else {
+		userId = id
 	}
 
 	_, err = a.m.GetSelectingEncrypter(ctx, fmt.Sprintf("user_%d", userId))

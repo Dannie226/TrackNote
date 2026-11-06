@@ -3,6 +3,7 @@
 #include <cctype>
 #include <functional>
 #include <string>
+#include <vector>
 
 struct ServerResponse {
     long status = 0;
@@ -20,6 +21,12 @@ struct ServerClient {
     std::function<bool(const std::string& path, const std::string& body,
                        ServerResponse& out)>
         post;
+    // A POST with more headers, each a whole "Name: value" line. For
+    // uploads, which send the file as the body
+    std::function<bool(const std::string& path, const std::string& body,
+                       const std::vector<std::string>& headers,
+                       ServerResponse& out)>
+        postWithHeaders;
 
     bool Ready() const { return get && post; }
 };

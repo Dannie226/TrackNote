@@ -454,6 +454,7 @@ add_library(tracknote_account STATIC
     src/account/Account.cpp
     src/account/Sharing.cpp
     src/account/SharedNotes.cpp
+    src/account/CloudNotes.cpp
 )
 
 target_include_directories(tracknote_account PUBLIC src)
@@ -474,6 +475,10 @@ add_executable(SharedNotesTests tests/SharedNotesTests.cpp)
 target_link_libraries(SharedNotesTests PRIVATE tracknote_account
                       tracknote_library)
 add_test(NAME SharedNotesTests COMMAND SharedNotesTests)
+
+add_executable(CloudNotesTests tests/CloudNotesTests.cpp)
+target_link_libraries(CloudNotesTests PRIVATE tracknote_account)
+add_test(NAME CloudNotesTests COMMAND CloudNotesTests)
 
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         target_sources(TrackNote PRIVATE

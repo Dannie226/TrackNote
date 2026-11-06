@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -247,4 +248,24 @@ bool ReadNoteBytes(const std::string& bytes, NoteSummary& note,
     bool read = ReadNoteFile(path.string(), note, tree, comments);
     std::filesystem::remove(path, error);
     return read;
+}
+
+bool WriteNoteBytes(const NoteSummary& note, const UndoTree& tree,
+                    const std::vector<Comment>& comments, std::string& bytes) {
+    // The writer only writes files too
+    std::error_code error;
+    std::filesystem::path path = std::filesystem::temp_directory_path(error);
+    if (error) {
+        return false;
+    }
+    path /= "tracknote-" + std::to_string(std::random_device()()) + ".trkn";
+    bool written = WriteNoteFile(path.string(), note, tree, comments);
+    if (written) {
+        std::ifstream in(path, std::ios::binary);
+        bytes.assign(std::istreambuf_iterator<char>(in),
+                     std::istreambuf_iterator<char>());
+        written = !in.bad();
+    }
+    std::filesystem::remove(path, error);
+    return written;
 }

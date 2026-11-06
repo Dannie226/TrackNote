@@ -3,7 +3,9 @@
 #include "auth/Session.hpp"
 
 #include <atomic>
+#include <cstddef>
 #include <string>
+#include <vector>
 
 struct HttpResponse {
     long status = 0;
@@ -20,6 +22,11 @@ struct HttpOptions {
     long timeoutSeconds = 15; // for the whole request
     // When set, the request stops soon after this becomes true
     const std::atomic<bool>* cancel = nullptr;
+    // Longer replies are cut off and the request fails, so a bad server
+    // can't eat memory. Raise it for downloads like note files
+    size_t maxResponseBytes = 64 * 1024;
+    // More request headers, each a whole "Name: value" line
+    std::vector<std::string> headers;
 };
 
 // Initializes libcurl once, thread safe. False if it couldn't start

@@ -35,3 +35,10 @@ bool ReadNoteFile(const std::string& path, NoteSummary& note,
 bool ReadNoteBytes(const std::string& bytes, NoteSummary& note,
                    UndoTree* tree = nullptr,
                    std::vector<Comment>* comments = nullptr);
+
+/*
+ * Writes the note file into bytes instead, like for an upload. Returns
+ * false if it couldn't be written
+ */
+bool WriteNoteBytes(const NoteSummary& note, const UndoTree& tree,
+                    const std::vector<Comment>& comments, std::string& bytes);

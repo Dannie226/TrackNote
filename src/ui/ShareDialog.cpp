@@ -112,8 +112,7 @@ static void DrawDialog(App& app, const NoteSummary& note) {
     std::vector<Share> before = shares;
 
     ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
-                       "People you add can open this note from Shared "
-                       "with Me.");
+                       "People you add see the version saved to cloud.");
     ImGui::Dummy(ImVec2(0, 4));
 
     float roleWidth = 110.0f;

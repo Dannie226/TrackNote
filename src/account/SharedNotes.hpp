@@ -21,6 +21,12 @@ std::string FetchSharedNotes(const ServerClient& server,
                              std::vector<NoteSummary>& out);
 
 /*
+ * The note's file name on the owner's account, or empty if it isn't a
+ * note from that list
+ */
+std::string SharedNoteFile(const NoteSummary& note);
+
+/*
  * Downloads a note from that list, as the note file's bytes. Returns why
  * it failed, or empty if it worked
  */

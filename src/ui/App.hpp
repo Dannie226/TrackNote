@@ -104,6 +104,13 @@ struct EditorUi {
     char titleEdit[128] = "";
     std::string renameError;
     std::string saveError; // why the last save failed, if it did
+    // A save to the cloud the server hasn't answered yet, and how the
+    // last one for cloudNoteId went
+    std::future<std::string> cloudSaving;
+    std::string cloudNoteId;
+    SharedRef<UndoTree::Node> cloudChange; // the change that was sent
+    std::string cloudError;
+    bool cloudSaved = false;
     DrawKeyMode drawKey = DrawKeyMode::Off;
     bool drawKeyOn = false; // toggle mode: drawing until the next press
     bool shapeTool = false;
@@ -288,6 +295,21 @@ struct App {
      * editorUi.saveError set, if it can't
      */
     bool SaveOpenNote();
+
+    /*
+     * Saves the open note to the cloud in the background, once signed in.
+     * The user's own notes are saved on disk first, so a failed upload
+     * keeps the local copy. A note shared with them goes back to its
+     * owner's account. False, with editorUi.cloudError set, if it
+     * couldn't start
+     */
+    bool SaveOpenNoteToCloud();
+
+    /*
+     * Called every frame in the editor. Shows how the upload went once
+     * the server answers
+     */
+    void FinishCloudSave();
 
     /*
      * Renames the open note and moves what's keyed by its id. Returns

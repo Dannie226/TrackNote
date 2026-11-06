@@ -27,12 +27,17 @@ struct CurlDeleter {
 };
 using CurlPtr = std::unique_ptr<CURL, CurlDeleter>;
 
+// Where the reply goes, and how long it may get
+struct BodySink {
+    std::string* body;
+    size_t limit;
+};
+
 size_t WriteCb(char* ptr, size_t size, size_t nmemb, void* userdata) {
-    constexpr size_t kMaxResponse = 64 * 1024;  // don't let a bad server eat memory
-    auto* out = static_cast<std::string*>(userdata);
+    auto* sink = static_cast<BodySink*>(userdata);
     size_t n = size * nmemb;
-    if (out->size() + n > kMaxResponse) return 0;  // abort transfer
-    out->append(ptr, n);
+    if (sink->body->size() + n > sink->limit) return 0;  // abort transfer
+    sink->body->append(ptr, n);
     return n;
 }
 
@@ -82,10 +87,10 @@ int ProgressCb(void* clientp, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
 }
 
 void SetHttpsOptions(CURL* curl, const std::string& url, HttpResponse* response,
-                     const HttpOptions& options) {
+                     BodySink* sink, const HttpOptions& options) {
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteCb);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response->body);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, sink);
     curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, HeaderCb);
     curl_easy_setopt(curl, CURLOPT_HEADERDATA, &response->sessionCookie);
 
@@ -131,11 +136,15 @@ bool HttpsRequest(const std::string& url, const std::string* postBody, Session* 
         return false;
     }
 
-    SetHttpsOptions(curl.get(), url, &out, options);
+    BodySink sink{&out.body, options.maxResponseBytes};
+    SetHttpsOptions(curl.get(), url, &out, &sink, options);
     if (postBody) {
         curl_easy_setopt(curl.get(), CURLOPT_POST, 1L);
         curl_easy_setopt(curl.get(), CURLOPT_POSTFIELDS, postBody->c_str());
-        curl_easy_setopt(curl.get(), CURLOPT_POSTFIELDSIZE, static_cast<long>(postBody->size()));
+        // The large form, since a note file can be bigger than a long
+        // holds on Windows
+        curl_easy_setopt(curl.get(), CURLOPT_POSTFIELDSIZE_LARGE,
+                         static_cast<curl_off_t>(postBody->size()));
     } else {
         curl_easy_setopt(curl.get(), CURLOPT_HTTPGET, 1L);
     }
@@ -145,6 +154,9 @@ bool HttpsRequest(const std::string& url, const std::string* postBody, Session* 
     curl_slist* headers = nullptr;
     if (postBody && contentType) {
         std::string header = std::string("Content-Type: ") + contentType;
+        headers = curl_slist_append(headers, header.c_str());
+    }
+    for (const std::string& header : options.headers) {
         headers = curl_slist_append(headers, header.c_str());
     }
     if (session) {

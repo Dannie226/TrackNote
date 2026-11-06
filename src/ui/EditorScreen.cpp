@@ -1649,25 +1649,87 @@ static void DrawNoteTags(Library& library, EditorUi& ui,
     }
 }
 
+static void MutedText(const char* text) {
+    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
+                       "%s", text);
+}
+
+static bool SavePressed(const char* label, const char* tip) {
+    bool save = ImGui::Button(label);
+    ImGui::SetItemTooltip("%s", tip);
+    return save || (!ImGui::GetIO().WantTextInput &&
+                    ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_S));
+}
+
+// How the last cloud save of this note went. True if it showed something
+static bool DrawCloudStatus(App& app, const NoteSummary& note,
+                            const Canvas& canvas) {
+    EditorUi& ui = app.editorUi;
+    if (ui.cloudNoteId != note.id) {
+        return false;
+    }
+    // A change after the upload means the cloud copy is behind again
+    if (ui.cloudSaved && !canvas.IsSaved()) {
+        ui.cloudSaved = false;
+    }
+    if (ui.cloudSaving.valid()) {
+        MutedText("Saving to the cloud...");
+    } else if (!ui.cloudError.empty()) {
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
+                           "Not saved to the cloud");
+        ImGui::SetItemTooltip("%s", ui.cloudError.c_str());
+    } else if (ui.cloudSaved) {
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
+                           "%s  In the cloud", Icon::Cloud);
+    } else {
+        return false;
+    }
+    return true;
+}
+
+// A shared note has no copy on disk. An editor's Save sends it back to
+// the owner's account
+static void DrawSharedSaveButton(App& app, const NoteSummary& note,
+                                 const Canvas& canvas) {
+    ImGui::AlignTextToFramePadding();
+    if (note.viewOnly) {
+        MutedText("View only");
+        ImGui::SetItemTooltip("The owner shared this note for viewing");
+        return;
+    }
+    if (!DrawCloudStatus(app, note, canvas)) {
+        if (canvas.IsSaved()) {
+            MutedText("No changes");
+        } else {
+            ImGui::TextColored(
+                ImGui::ColorConvertU32ToFloat4(Palette::Warning),
+                "Unsaved changes");
+            ImGui::SetItemTooltip("They're saved to the owner's note when "
+                                  "you press Save");
+        }
+    }
+    ImGui::SameLine();
+    std::string label = std::string(Icon::CloudUpload) + "  Save";
+    ImGui::BeginDisabled(app.editorUi.cloudSaving.valid());
+    bool save = SavePressed(label.c_str(), "Save your changes to the "
+                                           "owner's note");
+    ImGui::EndDisabled();
+    if (save && !app.editorUi.cloudSaving.valid()) {
+        StopEditingText(app.editorUi);
+        app.SaveOpenNoteToCloud();
+    }
+}
+
 // The status says whether the note matches what's on disk. Undoing back
 // to the saved change counts as saved
 static void DrawSaveButton(App& app, const NoteSummary& note,
                            const Canvas& canvas) {
     const EditorUi& ui = app.editorUi;
-    ImGui::AlignTextToFramePadding();
-    // The client doesn't upload notes yet, so a shared note's edits only
-    // last until exit
     if (app.library.IsOnServer(note.id)) {
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
-                           "%s", note.viewOnly ? "View only"
-                                               : "Edits aren't saved");
-        ImGui::SetItemTooltip(
-            "%s", note.viewOnly
-                      ? "The owner shared this note for viewing"
-                      : "Shared notes can't be saved to the server yet, so "
-                        "your edits last until you close the app");
+        DrawSharedSaveButton(app, note, canvas);
         return;
     }
+    ImGui::AlignTextToFramePadding();
     if (!ui.saveError.empty()) {
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
                            "Not saved");
@@ -1682,13 +1744,30 @@ static void DrawSaveButton(App& app, const NoteSummary& note,
 
     ImGui::SameLine();
     std::string label = std::string(Icon::Save) + "  Save";
-    bool save = ImGui::Button(label.c_str());
-    ImGui::SetItemTooltip("%s", kSaveTip);
-    if (save || (!ImGui::GetIO().WantTextInput &&
-                 ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_S))) {
+    if (SavePressed(label.c_str(), kSaveTip)) {
         // The box being typed in is only in the tree once it's finished
         StopEditingText(app.editorUi);
         app.SaveOpenNote();
+    }
+
+    // Signed in, the note can also go to the account, which sharing needs
+    if (!app.server.Ready()) {
+        return;
+    }
+    ImGui::SameLine();
+    std::string cloud = std::string(Icon::CloudUpload) + "  Save to cloud";
+    ImGui::BeginDisabled(ui.cloudSaving.valid());
+    bool upload = ImGui::Button(cloud.c_str());
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("Saves it to disk and to your account, so you "
+                          "can share it and people you share it with see "
+                          "this version");
+    // After the button, so the button doesn't move
+    ImGui::SameLine();
+    DrawCloudStatus(app, note, canvas);
+    if (upload) {
+        StopEditingText(app.editorUi);
+        app.SaveOpenNoteToCloud();
     }
 }
 

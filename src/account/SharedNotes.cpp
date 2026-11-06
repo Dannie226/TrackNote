@@ -47,14 +47,21 @@ std::string FetchSharedNotes(const ServerClient& server,
     return error;
 }
 
-std::string FetchSharedNote(const ServerClient& server,
-                            const NoteSummary& note, std::string& bytes) {
+std::string SharedNoteFile(const NoteSummary& note) {
     // The id is "server:" then the owner, a /, and the file name
     std::string prefix = "server:" + note.owner.id + "/";
     if (note.id.rfind(prefix, 0) != 0) {
+        return "";
+    }
+    return note.id.substr(prefix.size());
+}
+
+std::string FetchSharedNote(const ServerClient& server,
+                            const NoteSummary& note, std::string& bytes) {
+    std::string file = SharedNoteFile(note);
+    if (file.empty()) {
         return "That note isn't on the server";
     }
-    std::string file = note.id.substr(prefix.size());
     ServerResponse response;
     std::string error = RequestError(
         server.get("/notes/get_shared/" + EscapePathPart(note.owner.id) +

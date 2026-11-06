@@ -122,6 +122,38 @@ static void TestReadNoteBytes() {
     CHECK(comments.size() == 1 && comments[0].text == "Check step 3");
 }
 
+// What an upload sends reads back as the same note
+static void TestWriteNoteBytes() {
+    NoteSummary note;
+    note.tags = {"calc"};
+    note.owner = {"local:Pedro", "Pedro"};
+    Canvas canvas;
+    Comment comment;
+    comment.id = 1;
+    comment.author = note.owner;
+    comment.text = "Redo this";
+    std::string bytes;
+    CHECK(WriteNoteBytes(note, canvas.GetTree(), {comment}, bytes));
+    CHECK(!bytes.empty());
+
+    NoteSummary read;
+    Canvas loaded;
+    std::vector<Comment> comments;
+    CHECK(ReadNoteBytes(bytes, read, &loaded.GetTree(), &comments));
+    CHECK(read.tags == note.tags);
+    CHECK(read.owner.id == "local:Pedro");
+    CHECK(comments.size() == 1 && comments[0].text == "Redo this");
+}
+
+static void TestSharedNoteFile() {
+    NoteSummary note;
+    note.owner.id = "alex@purdue.edu";
+    note.id = "server:alex@purdue.edu/Chem/Lab Notes.trkn";
+    CHECK(SharedNoteFile(note) == "Chem/Lab Notes.trkn");
+    note.id = "Chem/Lab Notes.trkn"; // a note on disk
+    CHECK(SharedNoteFile(note).empty());
+}
+
 static void TestParseRefused() {
     std::vector<NoteSummary> notes = {NoteSummary()};
     CHECK(!ParseSharedNotes("", notes));
@@ -188,6 +220,8 @@ int main() {
     TestViewOnly();
     TestFetchNote();
     TestReadNoteBytes();
+    TestWriteNoteBytes();
+    TestSharedNoteFile();
     TestFetch();
     TestLibraryShowsThem();
     return CheckResult("SharedNotesTests");

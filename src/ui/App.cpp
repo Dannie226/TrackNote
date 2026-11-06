@@ -1,19 +1,24 @@
 #include "./App.hpp"
 
 #include "auth/Wipe.hpp"
+#include "account/CloudNotes.hpp"
 #include "account/SharedNotes.hpp"
+#include "file/NoteFile.hpp"
 #include "model/DiskNoteSource.hpp"
 #include "plugins/PluginPaths.hpp"
 
 #include "imgui.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
+#include <future>
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 // The TrackNote server, which the paths in ServerClient go after. The same
 // address auth/Auth.cpp logs in to
@@ -149,11 +154,33 @@ bool App::Register() {
 
 // Each request sends the session, so they stop working once it's cleared,
 // and a refused token signs the user out
+// Note files and plugins are bigger than the default 64 KB reply cap and
+// can take longer than 15 seconds, so these get more room
+static HttpOptions FileOptions() {
+    HttpOptions options;
+    options.maxResponseBytes = 512u * 1024 * 1024;
+    options.timeoutSeconds = 120;
+    return options;
+}
+
 static ServerClient SignedIn(Session& session) {
     ServerClient server;
     server.get = [&session](const std::string& path, ServerResponse& out) {
         HttpResponse response;
-        bool reached = HttpsGet(kServerUrl + path, response, &session);
+        bool reached =
+            HttpsGet(kServerUrl + path, response, &session, FileOptions());
+        out = {response.status, std::move(response.body)};
+        return reached;
+    };
+    server.postWithHeaders = [&session](const std::string& path,
+                                        const std::string& body,
+                                        const std::vector<std::string>& headers,
+                                        ServerResponse& out) {
+        HttpOptions options = FileOptions();
+        options.headers = headers;
+        HttpResponse response;
+        bool reached = HttpsPost(kServerUrl + path, body, response, &session,
+                                 "application/octet-stream", options);
         out = {response.status, std::move(response.body)};
         return reached;
     };
@@ -280,6 +307,72 @@ bool App::SaveOpenNote() {
     return true;
 }
 
+bool App::SaveOpenNoteToCloud() {
+    EditorUi& ui = editorUi;
+    // One at a time, so the answer goes with the right note
+    if (ui.cloudSaving.valid()) {
+        return false;
+    }
+    ui.cloudError.clear();
+    ui.cloudSaved = false;
+    ui.cloudNoteId = openNoteId;
+    auto canvas = ui.canvases.find(openNoteId);
+    const NoteSummary* note = library.FindNote(openNoteId);
+    if (canvas == ui.canvases.end() || !note) {
+        return false;
+    }
+    if (!server.Ready()) {
+        ui.cloudError = "Sign in to save notes to the cloud";
+        return false;
+    }
+    bool shared = library.IsOnServer(openNoteId);
+    if (shared && note->viewOnly) {
+        ui.cloudError = "The owner shared this note for viewing";
+        return false;
+    }
+    if (!shared && !SaveOpenNote()) {
+        ui.cloudError = ui.saveError;
+        return false;
+    }
+    canvas->second.EndErase();
+    std::string bytes;
+    if (!WriteNoteBytes(*note, canvas->second.GetTree(),
+                        canvas->second.Comments().All(), bytes)) {
+        ui.cloudError = "Couldn't write the note to send it";
+        return false;
+    }
+    ui.cloudChange = canvas->second.GetTree().GetCurrent();
+    std::string name = shared ? SharedNoteFile(*note) : note->id;
+    std::string owner = shared ? note->owner.id : "";
+    ui.cloudSaving = std::async(
+        std::launch::async,
+        [server = server, name, owner, bytes = std::move(bytes)] {
+            return owner.empty() ? UploadNote(server, name, bytes)
+                                 : UploadSharedNote(server, owner, name, bytes);
+        });
+    return true;
+}
+
+void App::FinishCloudSave() {
+    EditorUi& ui = editorUi;
+    if (!ui.cloudSaving.valid() ||
+        ui.cloudSaving.wait_for(std::chrono::seconds(0)) !=
+            std::future_status::ready) {
+        return;
+    }
+    ui.cloudError = ui.cloudSaving.get();
+    ui.cloudSaved = ui.cloudError.empty();
+    // A shared note has no copy on disk, so the upload is its save. Not if
+    // it changed while it was sent
+    auto canvas = ui.canvases.find(ui.cloudNoteId);
+    if (ui.cloudSaved && canvas != ui.canvases.end() &&
+        library.IsOnServer(ui.cloudNoteId) &&
+        canvas->second.GetTree().GetCurrent() == ui.cloudChange) {
+        canvas->second.MarkSaved();
+    }
+    ui.cloudChange = SharedRef<UndoTree::Node>();
+}
+
 bool App::RenameOpenNote(const std::string& title) {
     std::string id = library.RenameNote(openNoteId, title);
     if (id.empty()) {
@@ -322,6 +415,7 @@ static void DrawEditorBands() {
 void App::Frame() {
     now = std::time(nullptr);
     UpdateAccount(*this);
+    FinishCloudSave();
 
     // A request on any thread may have had its token refused
     if (session.TakeExpired() && screen != Screen::Login) {

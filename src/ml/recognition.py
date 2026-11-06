@@ -22,6 +22,8 @@ interpreter.invoke()
 
 scores = interpreter.get_tensor(out["index"])[0]
 best = int(np.argmax(scores))
-letter = chr(ord("a") + best - 1) if 1 <= best <= 26 else "?"
+import json
+labels = json.load(open(os.path.join(os.path.dirname(__file__), "..", "..", "assets", "models", "labels.json"), encoding="utf-8"))
+letter = labels[best]
 print(letter, float(scores[best]))
 

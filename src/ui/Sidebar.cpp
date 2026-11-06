@@ -91,6 +91,10 @@ void DrawSidebar(App& app, float width) {
     ui::DrawText(draw, app.fonts.small, ImVec2(origin.x + 20, origin.y + 48),
                  Palette::SidebarText, (firstName + "'s Workspace").c_str());
 
+    // Anything that runs down behind the account footer is clipped away, so
+    // it can't be seen or clicked there
+    float footerY = origin.y + height - 72;
+    ImGui::PushClipRect(origin, ImVec2(origin.x + width, footerY), true);
     ImGui::SetCursorScreenPos(ImVec2(origin.x + 14, origin.y + 86));
     ImGui::BeginGroup();
     float itemWidth = width - 28;
@@ -140,9 +144,9 @@ void DrawSidebar(App& app, float width) {
     DrawFolderRows(app, "", 0, itemWidth);
     ImGui::PopStyleVar();
     ImGui::EndGroup();
+    ImGui::PopClipRect();
 
     // Account footer, which opens the account settings
-    float footerY = origin.y + height - 72;
     ImGui::SetCursorScreenPos(ImVec2(origin.x, footerY));
     if (ImGui::InvisibleButton("##account", ImVec2(width, 72))) {
         app.screen = Screen::Settings;

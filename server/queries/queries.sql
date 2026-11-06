@@ -29,6 +29,9 @@ select exists (select 1 from users where email_hash=$1);
 -- name: UpdateUserEmail :exec
 update users set email=$1, email_hash=$2 where id=$3;
 
+-- name: UpdateUsername :exec
+update user_basic_auth set username=$1, username_hash=$2 where user_id=$3;
+
 -- name: CreateBasicInfo :exec
 insert into user_basic_auth (
     user_id,

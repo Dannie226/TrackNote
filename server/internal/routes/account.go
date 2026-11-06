@@ -506,3 +506,70 @@ func UpdateEmail(w http.ResponseWriter, r *http.Request) {
 
 	w.WriteHeader(http.StatusOK)
 }
+
+type updateUsernameInfo struct {
+	NewUsername string `json:"new_username"`
+	Password    string `json:"password"`
+}
+
+func UpdateUsername(w http.ResponseWriter, r *http.Request) {
+	logger := middleware.GetLogger(r.Context())
+	userId := middleware.GetUserID(r.Context())
+	globalSel := middleware.GetGlobalSelector(r.Context())
+
+	data, err := io.ReadAll(r.Body)
+
+	if err != nil {
+		logger.Error("Failed to read update request", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	info := updateUsernameInfo{}
+
+	err = json.Unmarshal(data, &info)
+
+	if err != nil {
+		logger.Error("Failed to unmarshal update request", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	q, tx := middleware.GetQueries(r.Context())
+
+	basicInfo, err := q.GetPasswordInfo(r.Context(), userId)
+
+	if err != nil {
+		logger.Error("Failed to get password checking information", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	hash := argon2.IDKey([]byte(info.Password), basicInfo.PasswordSalt, auth.Argon2Time, auth.Argon2Mem, auth.Argon2Par, auth.Argon2KeyLen)
+
+	if subtle.ConstantTimeCompare(hash, basicInfo.PasswordHash) == 0 {
+		logger.Error("Current password did not match the given password")
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	username, usernameHash := globalSel.EncryptData([]byte(info.NewUsername))
+
+	err = q.UpdateUsername(r.Context(), username, usernameHash, userId)
+
+	if err != nil {
+		logger.Error("Failed to update username", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	err = tx.Commit(r.Context())
+
+	if err != nil {
+		logger.Error("Failed to commit username update", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+}

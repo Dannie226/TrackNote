@@ -924,6 +924,15 @@ func (q *Queries) UpdateUserEmail(ctx context.Context, email []byte, emailHash [
 	return err
 }
 
+const UpdateUsername = `-- name: UpdateUsername :exec
+update user_basic_auth set username=$1, username_hash=$2 where user_id=$3
+`
+
+func (q *Queries) UpdateUsername(ctx context.Context, username []byte, usernameHash []byte, userID int64) error {
+	_, err := q.db.Exec(ctx, UpdateUsername, username, usernameHash, userID)
+	return err
+}
+
 const UserHasBasicInfo = `-- name: UserHasBasicInfo :one
 select exists (select 1 from user_basic_auth where user_id=$1)
 `

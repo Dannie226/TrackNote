@@ -22,6 +22,7 @@ struct NoteSummary {
     int64_t openedAt = 0;
     bool favorite = false;
     Person owner;
+    bool viewOnly = false; // shared with the user to read, not edit
 };
 
 struct Folder {

@@ -28,8 +28,8 @@ static void TestTapMatchesCue() {
 
 static void TestCueGrowsWithWidth() {
     Color black(0, 0, 0);
-    for (int i = 0; i < kToolCount; i++) {
-        Tool tool = static_cast<Tool>(i);
+    for (Tool tool : {Tool::Pen, Tool::Pencil, Tool::Brush,
+                      Tool::Highlighter, Tool::Eraser}) {
         CHECK(GetToolCue(tool, black, 10.0f).size >
               GetToolCue(tool, black, 2.0f).size);
     }

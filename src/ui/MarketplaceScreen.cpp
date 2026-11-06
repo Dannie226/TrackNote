@@ -2,67 +2,27 @@
 #include "./Icons.hpp"
 #include "./Widgets.hpp"
 
-#include <algorithm>
-#include <cctype>
-#include <cmath>
-#include <cstdio>
-#include <string>
+#include "market/PluginListing.hpp"
 
-// A static mock of the marketplace. Plugins are a backlog story, so
-// nothing here talks to a server yet
-// TODO: load listings from the plugin server
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <string>
 
 static constexpr float kSidebarWidth = 210.0f;
 static constexpr float kHeaderHeight = 88.0f;
 static constexpr float kPad = 32.0f;
 
-enum Category { Trending, Productivity, Math, Drawing, Automation };
+// The first chip shows every category
 static const char* kCategories[] = {"Trending", "Productivity",
                                     "Math & Science", "Drawing & Art",
                                     "Automation"};
 
-struct Plugin {
-    const char* id;
-    const char* name;
-    const char* author;
-    const char* description;
-    float rating;
-    const char* downloads;
-    int category;
-    bool hasUpdate;
-};
-
-static const Plugin kPlugins[] = {
-    {"ink", "Ink Stabilizer Pro", "V-Labs",
-     "Applies real-time bezier smoothing filters to eliminate jitter on "
-     "laptop trackpads.",
-     4.9f, "142K", Drawing, false},
-    {"lens", "LaTeX Lens", "TeX-Group",
-     "Directly converts handwritten formulas into pure scientific LaTeX "
-     "formatting blocks.",
-     4.7f, "89K", Math, false},
-    {"focus", "Focus Canvas", "Aura Inc.",
-     "Distraction-free drawing slate mimicking traditional drafting table "
-     "paper profiles.",
-     4.5f, "24K", Productivity, true},
-    {"snap", "Diagram Snap", "DevToolbox",
-     "Aligns handdrawn circles, arrows and rectangles to crisp layout "
-     "structures.",
-     4.8f, "56K", Drawing, false},
-    {"recall", "Study Recall OCR", "MentalSpace",
-     "Indexes handwritten trackpad notes into quick quiz models.", 4.2f, "12K",
-     Productivity, false},
-    {"pdf", "PDF Annotator Extra", "Fintrex Core",
-     "Layered vector annotation and sketching overlays on embedded "
-     "multi-page PDFs.",
-     4.6f, "110K", Automation, false},
-};
-
 /*
  * Gets a plugin from the server and installs it. A download that fails,
  * is corrupted or isn't valid is dropped and the reason shown, with
- * nothing installed. Without a server yet (fetchPlugin is empty) it only
- * marks the mock plugin installed
+ * nothing installed. Without a download step yet (fetchPlugin is empty)
+ * it only marks the listing installed until exit
  */
 static void InstallPlugin(App& app, const std::string& id) {
     MarketplaceUi& ui = app.marketplaceUi;
@@ -89,17 +49,28 @@ static std::string OneLine(std::string text) {
     return text;
 }
 
-static bool ContainsText(const std::string& text, const std::string& part) {
-    auto lower = [](std::string s) {
-        std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
-            return static_cast<char>(std::tolower(c));
-        });
-        return s;
-    };
-    return lower(text).find(lower(part)) != std::string::npos;
+// Installed for real, or marked installed until exit
+static bool IsInstalled(App& app, const PluginListing& listing) {
+    return app.marketplaceUi.installed[listing.id] || app.HasPlugin(listing.id);
 }
 
-static void DrawHero(App& app, ImVec2 pos, float width) {
+// A plugin that's installed can't be downloaded again
+static void DrawGetButton(App& app, const PluginListing& listing,
+                          const char* label, float height) {
+    bool installed = IsInstalled(app, listing);
+    ImGui::PushID(listing.id.c_str());
+    ImGui::BeginDisabled(installed);
+    if (ui::Button("##get", app.fonts, installed ? Icon::Check : Icon::Download,
+                   installed ? "Installed" : label, !installed, height)) {
+        InstallPlugin(app, listing.id);
+    }
+    ImGui::EndDisabled();
+    ImGui::PopID();
+}
+
+// The most downloaded plugin, given more room
+static void DrawHero(App& app, ImVec2 pos, float width,
+                     const PluginListing& featured) {
     ImDrawList* draw = ImGui::GetWindowDrawList();
     constexpr float kHeight = 250.0f;
     ImVec2 end(pos.x + width, pos.y + kHeight);
@@ -127,29 +98,31 @@ static void DrawHero(App& app, ImVec2 pos, float width) {
     float x = artEnd.x + 32;
     ui::Badge(draw, app.fonts.badge, ImVec2(x, pos.y + 40),
               "FEATURED HIGHLIGHT", Palette::AccentSoft, Palette::Accent);
+    std::string title = featured.name + " " + featured.version;
     ui::DrawText(draw, app.fonts.heading, ImVec2(x, pos.y + 64), Palette::Text,
-                 "LaTeX Formula Recognition V2.5");
+                 title.c_str());
     ui::DrawText(draw, app.fonts.body, ImVec2(x, pos.y + 98),
-                 Palette::TextMuted,
-                 "The ultimate companion for STEM students and researchers. "
-                 "Converts direct trackpad handwriting gestures into "
-                 "structured LaTeX codes instantly.",
+                 Palette::TextMuted, featured.description.c_str(),
                  std::min(360.0f, width - (x - pos.x) - 28));
 
     ImGui::SetCursorScreenPos(ImVec2(x, pos.y + 180));
-    bool& installed = app.marketplaceUi.installed["featured"];
-    if (ui::Button(
-            "##featured", app.fonts, installed ? Icon::Check : Icon::Download,
-            installed ? "Installed" : "Install Extension", !installed, 38)) {
-        installed = true;
+    // Its card in the grid has a button too
+    ImGui::PushID("featured");
+    DrawGetButton(app, featured, "Install Plugin", 38);
+    ImGui::PopID();
+    // The server doesn't count downloads yet
+    std::string details = "By " + featured.author;
+    if (featured.downloads > 0) {
+        details +=
+            "      " + FormatDownloads(featured.downloads) + " downloads";
     }
     ui::DrawText(draw, app.fonts.body,
                  ImVec2(ImGui::GetItemRectMax().x + 20, pos.y + 190),
-                 Palette::TextMuted, "Developer: TeX-Group      Rating: 4.9");
+                 Palette::TextMuted, details.c_str());
 }
 
 static void DrawPluginCard(App& app, ImVec2 pos, ImVec2 size,
-                           const Plugin& plugin) {
+                           const PluginListing& listing) {
     ImDrawList* draw = ImGui::GetWindowDrawList();
     ImVec2 end(pos.x + size.x, pos.y + size.y);
     draw->AddRectFilled(pos, end, Palette::CardBg, 12);
@@ -163,43 +136,69 @@ static void DrawPluginCard(App& app, ImVec2 pos, ImVec2 size,
     ui::DrawText(draw, app.fonts.icon, ImVec2(head.x + 19, head.y + 20),
                  Palette::Accent, Icon::Package);
     ui::DrawText(draw, app.fonts.medium, ImVec2(head.x + 58, head.y + 12),
-                 Palette::Text, plugin.name);
-    std::string by = std::string("By ") + plugin.author;
+                 Palette::Text, listing.name.c_str());
+    std::string by = "By " + listing.author;
+    if (!listing.version.empty()) {
+        by += "  v" + listing.version;
+    }
     ui::DrawText(draw, app.fonts.small, ImVec2(head.x + 58, head.y + 32),
                  Palette::TextMuted, by.c_str());
 
     ui::DrawText(draw, app.fonts.body, ImVec2(pos.x + 16, pos.y + 92),
-                 Palette::Rgb(0x4B4852), plugin.description, size.x - 32);
+                 Palette::Rgb(0x4B4852), listing.description.c_str(),
+                 size.x - 32);
+    if (!listing.dependencies.empty()) {
+        std::string needs = "Needs";
+        for (const std::string& id : listing.dependencies) {
+            needs += (needs == "Needs" ? " " : ", ") + id;
+        }
+        ui::DrawText(draw, app.fonts.small, ImVec2(pos.x + 16, end.y - 70),
+                     Palette::TextFaint, needs.c_str());
+    }
 
     float footerY = end.y - 46;
     draw->AddLine(ImVec2(pos.x + 16, footerY), ImVec2(end.x - 16, footerY),
                   Palette::CardBorder);
-    ui::Star(draw, ImVec2(pos.x + 23, footerY + 23), 6, false, Palette::Star);
-    char rating[16];
-    std::snprintf(rating, sizeof(rating), "%.1f", plugin.rating);
-    ui::DrawText(draw, app.fonts.medium, ImVec2(pos.x + 34, footerY + 14),
-                 Palette::Text, rating);
-    std::string downloads = std::string(plugin.downloads) + " DLs";
-    ui::DrawText(draw, app.fonts.small, ImVec2(pos.x + 64, footerY + 16),
-                 Palette::TextFaint, downloads.c_str());
-
-    // Installed for real, or in the mock. A plugin that's installed can't
-    // be downloaded again
-    bool installed = app.marketplaceUi.installed[plugin.id] ||
-                     app.HasPlugin(plugin.id);
-    bool update = plugin.hasUpdate && installed;
-    const char* label = update ? "Update" : (installed ? "Installed" : "Get");
-    float buttonWidth = ui::Measure(app.fonts.medium, label).x + 44;
-    ImGui::SetCursorScreenPos(ImVec2(end.x - 16 - buttonWidth, footerY + 7));
-    ImGui::PushID(plugin.id);
-    if (ui::Button("##get", app.fonts, "", label, update, 32) && !installed) {
-        InstallPlugin(app, plugin.id);
+    if (listing.downloads > 0) {
+        std::string downloads =
+            FormatDownloads(listing.downloads) + " downloads";
+        ui::DrawText(draw, app.fonts.small, ImVec2(pos.x + 16, footerY + 16),
+                     Palette::TextFaint, downloads.c_str());
     }
-    ImGui::PopID();
+
+    const char* label = IsInstalled(app, listing) ? "Installed" : "Get";
+    float buttonWidth = ui::Measure(app.fonts.medium, label).x + 60;
+    ImGui::SetCursorScreenPos(ImVec2(end.x - 16 - buttonWidth, footerY + 7));
+    DrawGetButton(app, listing, "Get", 32);
+}
+
+// Asks the server for its plugins once it can, and keeps the samples if
+// that fails
+static void UpdateListings(App& app) {
+    MarketplaceUi& ui = app.marketplaceUi;
+    if (ui.fetch.valid() && ui.fetch.wait_for(std::chrono::seconds(0)) ==
+                                std::future_status::ready) {
+        PluginFetch result = ui.fetch.get();
+        ui.error = result.error;
+        if (result.error.empty()) {
+            ui.listings = std::move(result.listings);
+            ui.fromServer = true;
+        }
+    }
+    if (ui.asked || !app.server.Ready()) {
+        return;
+    }
+    ui.asked = true;
+    ui.fetch = std::async(std::launch::async, [server = app.server] {
+        PluginFetch result;
+        result.error = FetchPlugins(server, result.listings);
+        return result;
+    });
 }
 
 void DrawMarketplaceScreen(App& app) {
     MarketplaceUi& ui = app.marketplaceUi;
+    UpdateListings(app);
     DrawSidebar(app, kSidebarWidth);
 
     ImVec2 window = ImGui::GetWindowPos();
@@ -214,9 +213,13 @@ void DrawMarketplaceScreen(App& app) {
     ui::DrawText(draw, app.fonts.heading,
                  ImVec2(origin.x + kPad, origin.y + 24), Palette::Text,
                  "Plugin Marketplace");
+    const char* subtitle =
+        ui.fromServer ? "Plugins uploaded by TrackNote users."
+                      : "Plugins uploaded by TrackNote users. Sample listings "
+                        "until the market connects to the server.";
     ui::DrawText(draw, app.fonts.body, ImVec2(origin.x + kPad, origin.y + 52),
-                 Palette::TextMuted,
-                 "Discover plugins designed to enhance your notes.");
+                 ui.error.empty() ? Palette::TextMuted : Palette::Error,
+                 ui.error.empty() ? subtitle : ui.error.c_str());
 
     float right = origin.x + width - kPad;
     float libraryWidth = ui::Measure(app.fonts.medium, "My Library").x + 64;
@@ -236,7 +239,11 @@ void DrawMarketplaceScreen(App& app) {
                       ImVec2(width, size.y - kHeaderHeight));
     ImVec2 start = ImGui::GetCursorScreenPos();
     float inner = width - kPad * 2;
-    DrawHero(app, ImVec2(start.x + kPad, start.y + 24), inner);
+    const std::vector<PluginListing>& listings = ui.listings;
+    std::vector<const PluginListing*> all = FilterListings(listings, "", "");
+    if (!all.empty()) {
+        DrawHero(app, ImVec2(start.x + kPad, start.y + 24), inner, *all[0]);
+    }
 
     // Why an install failed, or didn't run. Pushes the rest of the page
     // down while it's there
@@ -271,17 +278,8 @@ void DrawMarketplaceScreen(App& app) {
         ImGui::SameLine(0, 8);
     }
 
-    // Trending shows every plugin. The other chips and search filter
-    std::vector<const Plugin*> shown;
-    for (const Plugin& plugin : kPlugins) {
-        bool inCategory =
-            ui.category == Trending || plugin.category == ui.category;
-        bool matches = ContainsText(plugin.name, ui.search) ||
-                       ContainsText(plugin.description, ui.search);
-        if (inCategory && matches) {
-            shown.push_back(&plugin);
-        }
-    }
+    std::vector<const PluginListing*> shown = FilterListings(
+        listings, ui.category == 0 ? "" : kCategories[ui.category], ui.search);
 
     constexpr float kGap = 20.0f;
     constexpr float kCardHeight = 220.0f;

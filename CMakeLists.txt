@@ -24,7 +24,12 @@ add_subdirectory(libraries/lua)
 
 add_executable(TrackNote
     src/main.cpp
+    src/auth/Auth.cpp
+    src/auth/Http.cpp
+    src/auth/ProviderLogin.cpp
+    src/auth/Session.cpp
     src/ui/App.cpp
+    src/ui/LoginScreen.cpp
     src/ui/LibraryScreen.cpp
     src/ui/CanvasCue.cpp
     src/ui/Theme.cpp
@@ -34,7 +39,11 @@ add_executable(TrackNote
     src/ui/PluginsScreen.cpp
     src/ui/PluginCommandsWindow.cpp
     src/ui/OpenFolder.cpp
+    src/ui/SettingsScreen.cpp
+    src/ui/ShareDialog.cpp
+    src/ui/MarkdownView.cpp
     src/ui/EditorScreen.cpp
+    src/ui/CommentsUi.cpp
     src/ui/UndoHistory.cpp
     src/ui/ExportMenu.cpp
     src/ui/ImportMenu.cpp
@@ -93,6 +102,26 @@ target_include_directories(TrackNote PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/libraries/stb_image
 )
 
+find_package(CURL REQUIRED)
+
+target_link_libraries(TrackNote PRIVATE CURL::libcurl)
+
+# Provider sign-in helpers (nonce, base64url, URL checks). No networking,
+# so the tests link it on its own. The wait nonce comes from OpenSSL's
+# RAND_bytes. Install it with MSYS2 (mingw-w64-x86_64-openssl) on Windows,
+# Homebrew (openssl@3) on macOS, or libssl-dev on Linux
+find_package(OpenSSL REQUIRED)
+add_library(tracknote_oidc STATIC
+    src/auth/Oidc.cpp
+    src/auth/Wipe.cpp
+)
+target_include_directories(tracknote_oidc PUBLIC src)
+target_link_libraries(tracknote_oidc PUBLIC OpenSSL::Crypto)
+if (WIN32)
+    # ShellExecute opens the sign-in page in the browser
+    target_link_libraries(TrackNote PRIVATE shell32 ole32)
+endif()
+target_link_libraries(TrackNote PRIVATE tracknote_oidc)
 
 # PDF import renders with PDFium (BSD-3-Clause / Apache-2.0). Download a build
 # from https://github.com/bblanchon/pdfium-binaries/releases (MIT packaging)
@@ -140,6 +169,7 @@ target_link_libraries(TrackNote PRIVATE
         tracknote_library
         tracknote_tools
         tracknote_plugin_runtime
+        tracknote_account
 )
 
 # Fonts are read from the source tree, so the app runs from any folder
@@ -225,17 +255,42 @@ target_compile_definitions(TrackNote PRIVATE
 # can link it without a window
 add_library(tracknote_tools STATIC
     src/math/Color.cpp
+    src/math/Vector2.cpp
+    src/math/Vector3.cpp
+    src/math/Matrix3.cpp
+    src/Camera.cpp
     src/tools/ColorOptions.cpp
     src/tools/Tool.cpp
     src/tools/Shape.cpp
     src/tools/Cue.cpp
     src/editor/Canvas.cpp
+    src/editor/CommentBoard.cpp
+    src/editor/PageJump.cpp
     src/undo/Tree.cpp
 )
 
 target_include_directories(tracknote_tools PUBLIC src)
 
 enable_testing()
+
+add_executable(OidcTests tests/OidcTests.cpp)
+target_link_libraries(OidcTests PRIVATE tracknote_oidc)
+add_test(NAME OidcTests COMMAND OidcTests)
+
+# MinGW: put the curl and OpenSSL DLLs (and their dependencies) next to
+# the exes after each build, so they start without the compiler's bin
+# folder on PATH
+if (MINGW)
+    get_filename_component(TRACKNOTE_COMPILER_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    foreach(target TrackNote OidcTests)
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND}
+                    -DEXE=$<TARGET_FILE:${target}>
+                    "-DSEARCH_DIRS=${TRACKNOTE_COMPILER_BIN}"
+                    -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/CopyRuntimeDlls.cmake"
+            VERBATIM)
+    endforeach()
+endif()
 
 # add_executable(ColorOptionsTests tests/ColorOptionsTests.cpp)
 # target_link_libraries(ColorOptionsTests PRIVATE tracknote_tools)
@@ -344,6 +399,81 @@ set_tests_properties(ExamplePluginsTests PROPERTIES TIMEOUT 60)
 # add_executable(DiskNoteSourceTests tests/DiskNoteSourceTests.cpp)
 # target_link_libraries(DiskNoteSourceTests PRIVATE tracknote_library)
 # add_test(NAME DiskNoteSourceTests COMMAND DiskNoteSourceTests)
+
+# Comments: who can change them, threads, resolving, and saving
+add_executable(CommentTests tests/CommentTests.cpp)
+target_link_libraries(CommentTests PRIVATE tracknote_library)
+add_test(NAME CommentTests COMMAND CommentTests)
+
+add_executable(SessionTests
+    tests/SessionTests.cpp
+    src/auth/Auth.cpp
+    src/auth/Http.cpp
+    src/auth/Session.cpp
+    src/auth/Wipe.cpp
+)
+target_include_directories(SessionTests PRIVATE src)
+target_link_libraries(SessionTests PRIVATE CURL::libcurl)
+add_test(NAME SessionTests COMMAND SessionTests)
+
+# Text boxes in the undo tree and the note file
+add_executable(TextBoxSaveTests tests/TextBoxSaveTests.cpp)
+target_link_libraries(TextBoxSaveTests PRIVATE tracknote_library)
+add_test(NAME TextBoxSaveTests COMMAND TextBoxSaveTests)
+
+# Markdown for text boxes. No UI code
+add_library(tracknote_markdown STATIC
+    src/markdown/Markdown.cpp
+)
+
+target_include_directories(tracknote_markdown PUBLIC src)
+
+target_link_libraries(TrackNote PRIVATE tracknote_markdown)
+
+add_executable(MarkdownTests tests/MarkdownTests.cpp)
+target_link_libraries(MarkdownTests PRIVATE tracknote_markdown)
+add_test(NAME MarkdownTests COMMAND MarkdownTests)
+
+# Plugin market listings. No UI code
+add_library(tracknote_market STATIC
+    src/market/PluginListing.cpp
+)
+
+target_include_directories(tracknote_market PUBLIC src)
+target_include_directories(tracknote_market PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/json/include
+)
+target_link_libraries(TrackNote PRIVATE tracknote_market)
+
+add_executable(MarketTests tests/MarketTests.cpp)
+target_link_libraries(MarketTests PRIVATE tracknote_market)
+add_test(NAME MarketTests COMMAND MarketTests)
+
+# Account checks done before anything goes to the server
+add_library(tracknote_account STATIC
+    src/account/Account.cpp
+    src/account/Sharing.cpp
+    src/account/SharedNotes.cpp
+)
+
+target_include_directories(tracknote_account PUBLIC src)
+# nlohmann/json reads the server's replies. Only the .cpp files include it
+target_include_directories(tracknote_account PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/json/include
+)
+
+add_executable(AccountTests tests/AccountTests.cpp)
+target_link_libraries(AccountTests PRIVATE tracknote_account)
+add_test(NAME AccountTests COMMAND AccountTests)
+
+add_executable(SharingTests tests/SharingTests.cpp)
+target_link_libraries(SharingTests PRIVATE tracknote_account)
+add_test(NAME SharingTests COMMAND SharingTests)
+
+add_executable(SharedNotesTests tests/SharedNotesTests.cpp)
+target_link_libraries(SharedNotesTests PRIVATE tracknote_account
+                      tracknote_library)
+add_test(NAME SharedNotesTests COMMAND SharedNotesTests)
 
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         target_sources(TrackNote PRIVATE

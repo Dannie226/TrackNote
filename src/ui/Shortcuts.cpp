@@ -12,7 +12,10 @@ abstrack::HotkeyEditor MakeShortcuts() {
     shortcuts.map.Add("Draw (relative mode)", ImGuiKey_D);
     shortcuts.map.Add("Pen", ImGuiKey_P);
     shortcuts.map.Add("Eraser", ImGuiKey_E);
-    shortcuts.map.Add("Trackpad area settings", ImGuiKey_T);
+    shortcuts.map.Add("Trackpad area settings", ImGuiKey_A);
+    shortcuts.map.Add("Text", ImGuiKey_T);
+    shortcuts.map.Add("Previous Page", ImGuiKey_LeftArrow);
+    shortcuts.map.Add("Next Page", ImGuiKey_RightArrow);
     return shortcuts;
 }
 

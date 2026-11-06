@@ -18,4 +18,11 @@ imgui.ini
 # macOS installer builds (packaging/macos/package.sh)
 
 /build-macos
+
+# Windows Building
+
 /build-mingw
+/build-msys
+
+# WebViewer build
+/web-viewer/script.js

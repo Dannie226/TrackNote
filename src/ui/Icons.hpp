@@ -26,6 +26,7 @@ inline constexpr const char* Brush = "\xee\x8b\xa7";        // paintbrush
 inline constexpr const char* Highlighter = "\xee\x83\xb4";  // highlighter
 inline constexpr const char* Eraser = "\xee\x8a\x8f";       // eraser
 inline constexpr const char* Lasso = "\xee\x87\x8e";        // lasso
+inline constexpr const char* Type = "\xee\x86\x98";         // type
 inline constexpr const char* Undo = "\xee\x8a\xa1";         // undo-2
 inline constexpr const char* Redo = "\xee\x8a\xa0";         // redo-2
 inline constexpr const char* History = "\xee\x83\xa2";      // git-branch

@@ -2,6 +2,8 @@
 #include "./Icons.hpp"
 #include "./Widgets.hpp"
 
+#include "account/Account.hpp"
+
 #include <string>
 
 static constexpr float kRowHeight = 32.0f;
@@ -82,7 +84,8 @@ void DrawSidebar(App& app, float width) {
                         Palette::SidebarBg);
 
     const Person& user = app.library.GetCurrentUser();
-    std::string firstName = user.name.substr(0, user.name.find(' '));
+    std::string name = app.UserName();
+    std::string firstName = FirstName(name);
     ui::DrawText(draw, app.fonts.heading, ImVec2(origin.x + 20, origin.y + 22),
                  Palette::White, "TrackNote");
     ui::DrawText(draw, app.fonts.small, ImVec2(origin.x + 20, origin.y + 48),
@@ -138,19 +141,34 @@ void DrawSidebar(App& app, float width) {
     ImGui::PopStyleVar();
     ImGui::EndGroup();
 
-    // Account footer
+    // Account footer, which opens the account settings
     float footerY = origin.y + height - 72;
+    ImGui::SetCursorScreenPos(ImVec2(origin.x, footerY));
+    if (ImGui::InvisibleButton("##account", ImVec2(width, 72))) {
+        app.screen = Screen::Settings;
+    }
+    bool settings = app.screen == Screen::Settings;
+    bool hovered = ImGui::IsItemHovered();
     draw->AddRectFilled(ImVec2(origin.x, footerY),
                         ImVec2(origin.x + width, origin.y + height),
-                        Palette::SidebarBg);
+                        settings || hovered ? Palette::SidebarActive
+                                            : Palette::SidebarBg);
     draw->AddLine(ImVec2(origin.x + 20, footerY),
                   ImVec2(origin.x + width - 20, footerY),
                   Palette::SidebarActive);
     ui::Avatar(draw, app.fonts.small, ImVec2(origin.x + 38, footerY + 36), 17,
-               user.id, user.name);
+               user.id, name);
+    // An email can be longer than the footer, so it's cut before the icon
+    draw->PushClipRect(ImVec2(origin.x, footerY),
+                       ImVec2(origin.x + width - 40, origin.y + height), true);
     ui::DrawText(draw, app.fonts.medium, ImVec2(origin.x + 66, footerY + 19),
-                 Palette::White, user.name.c_str());
+                 Palette::White, name.c_str());
+    draw->PopClipRect();
     std::string count = std::to_string(app.library.CountNotes("")) + " Notes";
     ui::DrawText(draw, app.fonts.small, ImVec2(origin.x + 66, footerY + 38),
                  Palette::SidebarText, count.c_str());
+    ui::DrawText(draw, app.fonts.medium,
+                 ImVec2(origin.x + width - 34, footerY + 27),
+                 settings ? Palette::Rgb(0xA78BFA) : Palette::SidebarText,
+                 Icon::Settings);
 }

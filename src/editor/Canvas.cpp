@@ -417,6 +417,53 @@ void Canvas::Restore(uint64_t id) {
     erased.erase(it);
 }
 
+static TextBoxState StateOf(const TextBox& box) {
+    return {Vector2(box.x, box.y), box.width, box.size, box.fixedWidth,
+            box.text};
+}
+
+void Canvas::RecordTextBox(int page, const TextBox& before,
+                           const TextBox& after) {
+    TextBoxData d{StateOf(before), StateOf(after)};
+    const TextBoxState& a = d.before;
+    const TextBoxState& b = d.after;
+    if (a.position == b.position && a.width == b.width && a.size == b.size &&
+        a.fixedWidth == b.fixedWidth && a.text == b.text) {
+        return;
+    }
+    tree.AddAction(Action(before.id, std::move(d), page, 0));
+}
+
+// Ids grow with each new item, so boxes stay in the order they were made.
+// A note's pages aren't saved, so a box on a later page adds pages
+void Canvas::SetTextBox(uint64_t id, int page, const TextBoxState& state) {
+    while (static_cast<int>(pages.size()) <= page) {
+        pages.push_back(makePage());
+    }
+    std::vector<TextBox>& boxes = pages[page].textBoxes;
+    auto it = std::find_if(boxes.begin(), boxes.end(),
+                           [&](const TextBox& b) { return b.id >= id; });
+    bool found = it != boxes.end() && it->id == id;
+    if (state.text.empty()) {
+        if (found) {
+            boxes.erase(it);
+        }
+        return;
+    }
+    TextBox box{static_cast<float>(state.position.x),
+                static_cast<float>(state.position.y),
+                static_cast<float>(state.width),
+                static_cast<float>(state.size),
+                state.text,
+                state.fixedWidth,
+                id};
+    if (found) {
+        *it = std::move(box);
+    } else {
+        boxes.insert(it, std::move(box));
+    }
+}
+
 void Canvas::UndoAction(const Action& a) {
     switch (a.data.index()) {
     case 1:
@@ -435,6 +482,11 @@ void Canvas::UndoAction(const Action& a) {
         }
         break;
     }
+
+    case 10:
+        SetTextBox(a.itemId, a.pageNumber,
+                   std::get<TextBoxData>(a.data).before);
+        break;
 
     default:
         break;
@@ -483,6 +535,11 @@ void Canvas::RedoAction(const Action& a) {
         }
         break;
 
+    case 10:
+        SetTextBox(a.itemId, a.pageNumber,
+                   std::get<TextBoxData>(a.data).after);
+        break;
+
     default:
         break;
     }
@@ -503,9 +560,11 @@ void Canvas::Redo() {
 }
 
 void Canvas::Replay() {
-    for (Page& page : pages)
+    for (Page& page : pages) {
         for (Layer& layer : page.layers)
             layer.strokes.clear();
+        page.textBoxes.clear();
+    }
     erased.clear();
     tree.TraverseCurrentTree(
         [&](SharedRef<UndoTree::Node> n, size_t) { RedoAction(*n->action); });
@@ -912,6 +971,7 @@ void Canvas::deletePage(int i) {
 
     ResetInteraction();
     pages.erase(pages.begin() + i);
+    commentBoard.OnPageDeleted(i);
 
     if (curPage > i) {
 

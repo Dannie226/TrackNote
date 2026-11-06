@@ -73,6 +73,15 @@ void FileWriter::AddSegment(const IndexingSegment& indexing) {
     }
 }
 
+static void WriteTextBox(std::ostream& output, const TextBoxState& box) {
+    write_vec2(output, box.position);
+    write_f64(output, box.width);
+    write_f64(output, box.size);
+    write_u8(output, box.fixedWidth);
+    write_u64(output, box.text.size());
+    write_buffer(output, box.text.data(), box.text.size());
+}
+
 void WriteAction(std::ostream& output, const Action& action,
                  const std::vector<Vector2>& strokePoints) {
     switch (action.data.index()) {
@@ -208,6 +217,19 @@ void WriteAction(std::ostream& output, const Action& action,
         write_f64(output, p.borderWidth);
         write_u8(output, p.filled);
         write_color(output, p.fillColor);
+
+        return;
+    }
+
+    case 10: {
+        write_u16(output, 0x000A);
+        write_u64(output, action.itemId);
+        write_u32(output, action.pageNumber);
+        write_u32(output, action.layerNumber);
+
+        const TextBoxData& d = std::get<TextBoxData>(action.data);
+        WriteTextBox(output, d.before);
+        WriteTextBox(output, d.after);
 
         return;
     }

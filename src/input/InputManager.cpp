@@ -56,6 +56,7 @@ void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
     };
     std::map<int, PadContact> padContacts;
 
+    const bool padDraws = ctx.touchpadDraws && !ctx.readMode;
     padFingerDown = false;
     for (auto it = raw.begin(); it != raw.end();) {
         if (it->source != BrushSource::Touchpad) {
@@ -68,7 +69,7 @@ void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
             padFingerX = it->x;
             padFingerY = it->y;
         }
-        if (!ctx.touchpadDraws) {
+        if (!padDraws) {
             it = raw.erase(it);
             continue;
         }
@@ -77,18 +78,6 @@ void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
         it->x = p.x;
         it->y = p.y;
         ++it;
-    }
-
-    // Two finger gestures only in relative mode, where the pad doesn't
-    // draw. Fed every frame, even with no fingers, so a lift is noticed.
-    // The aspect ratio is pad height over width, 1 if the size is unknown
-    if (ctx.touchpadDraws) {
-        gestures.Reset();
-        view_delta = ViewDelta();
-    } else {
-        float aspect = padHeight / padWidth;
-        view_delta = gestures.update(glfwGetTime(), padContacts, aspect,
-                                     ctx.canvasWidth, ctx.canvasHeight);
     }
 
     // Ignore mouse presses that began on an ImGui widget, until released
@@ -111,6 +100,13 @@ void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
         it = nowDown.count(*it) ? std::next(it) : blocked.erase(it);
     }
     seen = nowDown;
+
+    // Read mode: Click and drag pans by inserting a ghost finger
+    // that mimics the single finger
+    const bool clicked = ctx.readMode && !brushes_vec.empty();
+    if (ctx.readMode) {
+        brushes_vec.clear();
+    }
 
     // Stay with one primary pointer until it lifts
     const BrushDetails* primary = nullptr;
@@ -156,5 +152,28 @@ void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
         last_y = primary->y;
         event_vec.push_back({primary->source, primary->id, BrushPhase::Drawing,
                              primary->x, primary->y});
+    }
+
+    // Two finger gestures only in relative mode
+    // While locked out the gestures are reset and nothing is reported; 
+    // Lockout keeps them disabled for a moment after to prevent misinput
+    // Otherwise they are fed every frame, even with no fingers, so a lift is
+    // noticed. The aspect ratio is pad height over width, 1 if the size is
+    // unknown
+    const bool drawingActive = hasPrimary || lockout || ctx.mouseDraws;
+    if (padDraws || drawingActive) {
+        gestures.Reset();
+        view_delta = ViewDelta();
+        gestures.Lockout(glfwGetTime());
+    } else {
+        // Read mode: a single finger that is clicking gets a copy beside it
+        // (id -1, a little to the right) so the matcher sees a two finger drag
+        if (clicked && padContacts.size() == 1) {
+            PadContact c = padContacts.begin()->second;
+            padContacts[-1] = {c.x + 0.05f, c.y};
+        }
+        float aspect = padHeight / padWidth;
+        view_delta = gestures.update(glfwGetTime(), padContacts, aspect,
+                                     ctx.canvasWidth, ctx.canvasHeight);
     }
 }

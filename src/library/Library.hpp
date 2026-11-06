@@ -3,6 +3,7 @@
 #include "model/NoteSource.hpp"
 
 #include <cstdint>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -43,6 +44,17 @@ public:
      * True when someone else owns the note
      */
     bool IsShared(const NoteSummary& note) const;
+
+    /*
+     * Notes shared with the user on the server, shown with the source's.
+     * They replace the last ones. Nothing about them is saved on this
+     * device, so they can't be renamed or saved, and favorites, tags and
+     * opening times only last until exit
+     */
+    void SetSharedNotes(std::vector<NoteSummary> shared);
+    bool IsOnServer(const std::string& id) const {
+        return onServer.count(id) > 0;
+    }
 
     /*
      * Dates sort newest first, names and tags A to Z
@@ -93,11 +105,12 @@ public:
     void RemoveTag(const std::string& id, const std::string& tag);
 
     /*
-     * The note's strokes and history, see NoteSource
+     * The note's strokes, history and comments, see NoteSource
      */
-    bool LoadContent(const std::string& id, UndoTree& tree);
+    bool LoadContent(const std::string& id, UndoTree& tree,
+                     std::vector<Comment>& comments);
     bool SaveContent(const std::string& id, const UndoTree& tree,
-                     int64_t now);
+                     const std::vector<Comment>& comments, int64_t now);
 
 private:
     bool InView(const NoteSummary& note, const LibraryQuery& query) const;
@@ -108,4 +121,5 @@ private:
     Person user;
     std::vector<Folder> folders;
     std::vector<NoteSummary> notes;
+    std::set<std::string> onServer; // ids of the notes from SetSharedNotes
 };

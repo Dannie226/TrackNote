@@ -41,26 +41,57 @@ size_t WriteCb(char* ptr, size_t size, size_t nmemb, void* userdata) {
     return n;
 }
 
+bool StartsWithNoCase(std::string_view s, std::string_view prefix) {
+    if (s.size() < prefix.size()) return false;
+    for (size_t i = 0; i < prefix.size(); ++i) {
+        if (std::tolower(static_cast<unsigned char>(s[i])) !=
+            std::tolower(static_cast<unsigned char>(prefix[i]))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Keeps an "x-track-note-..." header, like a plugin's checksum. A few
+// short ones at most, so a bad server can't fill memory with them
+void KeepServerHeader(std::string_view line, HttpResponse& response) {
+    constexpr size_t kMaxHeaders = 16;
+    constexpr size_t kMaxValue = 1024;
+    size_t colon = line.find(':');
+    if (colon == std::string_view::npos ||
+        response.headers.size() >= kMaxHeaders) {
+        return;
+    }
+    std::string name(line.substr(0, colon));
+    for (char& c : name) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    std::string_view value = line.substr(colon + 1);
+    while (!value.empty() && (value.front() == ' ' || value.front() == '\t')) {
+        value.remove_prefix(1);
+    }
+    size_t end = value.find_first_of("\r\n");
+    if (end != std::string_view::npos) value = value.substr(0, end);
+    if (value.size() <= kMaxValue) {
+        response.headers[name] = std::string(value);
+    }
+}
+
 // Picks the session cookie's value out of "Set-Cookie: TrackNote_SessionID=
-// <value>; attributes". Nothing else the server sets is kept. libcurl calls
-// this once per header line, and the line isn't null terminated
+// <value>; attributes", and keeps the server's own headers. Nothing else
+// is kept. libcurl calls this once per header line, and the line isn't
+// null terminated
 size_t HeaderCb(char* ptr, size_t size, size_t nitems, void* userdata) {
     constexpr size_t kMaxCookie = 512;
     size_t n = size * nitems;
     std::string_view line(ptr, n);
+    auto* response = static_cast<HttpResponse*>(userdata);
 
-    auto startsWithNoCase = [](std::string_view s, std::string_view prefix) {
-        if (s.size() < prefix.size()) return false;
-        for (size_t i = 0; i < prefix.size(); ++i) {
-            if (std::tolower(static_cast<unsigned char>(s[i])) !=
-                std::tolower(static_cast<unsigned char>(prefix[i]))) {
-                return false;
-            }
-        }
-        return true;
-    };
-
-    if (!startsWithNoCase(line, "set-cookie:")) return n;
+    if (StartsWithNoCase(line, "x-track-note-")) {
+        KeepServerHeader(line, *response);
+        return n;
+    }
+    if (!StartsWithNoCase(line, "set-cookie:")) return n;
     line.remove_prefix(std::strlen("set-cookie:"));
     while (!line.empty() && (line.front() == ' ' || line.front() == '\t')) {
         line.remove_prefix(1);
@@ -73,9 +104,8 @@ size_t HeaderCb(char* ptr, size_t size, size_t nitems, void* userdata) {
     if (end != std::string_view::npos) line = line.substr(0, end);
     if (line.size() > kMaxCookie) return n;
 
-    auto* out = static_cast<std::string*>(userdata);
-    Wipe(*out);
-    out->assign(line);
+    Wipe(response->sessionCookie);
+    response->sessionCookie.assign(line);
     return n;
 }
 
@@ -92,7 +122,7 @@ void SetHttpsOptions(CURL* curl, const std::string& url, HttpResponse* response,
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteCb);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, sink);
     curl_easy_setopt(curl, CURLOPT_HEADERFUNCTION, HeaderCb);
-    curl_easy_setopt(curl, CURLOPT_HEADERDATA, &response->sessionCookie);
+    curl_easy_setopt(curl, CURLOPT_HEADERDATA, response);
 
 #if LIBCURL_VERSION_NUM >= 0x075500
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "https");

@@ -3,10 +3,12 @@
 #include "./Widgets.hpp"
 
 #include "market/PluginListing.hpp"
+#include "market/PluginTransfer.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <future>
 #include <string>
 
 static constexpr float kSidebarWidth = 210.0f;
@@ -21,24 +23,55 @@ static const char* kCategories[] = {"Trending", "Productivity",
 /*
  * Gets a plugin from the server and installs it. A download that fails,
  * is corrupted or isn't valid is dropped and the reason shown, with
- * nothing installed. Without a download step yet (fetchPlugin is empty)
- * it only marks the listing installed until exit
+ * nothing installed. Server plugins download in the background. The
+ * samples aren't on the server, so without a download step (fetchPlugin
+ * is empty) they're only marked installed until exit
  */
-static void InstallPlugin(App& app, const std::string& id) {
+static void InstallPlugin(App& app, const PluginListing& listing) {
     MarketplaceUi& ui = app.marketplaceUi;
+    if (ui.downloading.valid()) {
+        return; // one at a time
+    }
     ui.installError.clear();
     ui.installWarning.clear();
+    if (ui.fromServer && app.server.Ready()) {
+        ui.downloadingId = listing.id;
+        ui.downloading = std::async(
+            std::launch::async, [server = app.server, listing] {
+                PluginDownload result;
+                result.error = DownloadPlugin(server, listing, result.plugin);
+                return result;
+            });
+        return;
+    }
     if (!ui.fetchPlugin) {
-        ui.installed[id] = true;
+        ui.installed[listing.id] = true;
         return;
     }
     DownloadedPlugin download;
     std::string error;
-    if (!ui.fetchPlugin(id, download, error)) {
+    if (!ui.fetchPlugin(listing.id, download, error)) {
         ui.installError = error.empty() ? "The download failed" : error;
         return;
     }
     app.ImportPlugin(download);
+}
+
+// Installs the download once it's all here. ImportPlugin checks it first
+static void FinishDownload(App& app) {
+    MarketplaceUi& ui = app.marketplaceUi;
+    if (!ui.downloading.valid() ||
+        ui.downloading.wait_for(std::chrono::seconds(0)) !=
+            std::future_status::ready) {
+        return;
+    }
+    PluginDownload result = ui.downloading.get();
+    ui.downloadingId.clear();
+    if (!result.error.empty()) {
+        ui.installError = result.error;
+        return;
+    }
+    app.ImportPlugin(result.plugin);
 }
 
 // A message as one line, since the plugin checks can give several
@@ -58,11 +91,15 @@ static bool IsInstalled(App& app, const PluginListing& listing) {
 static void DrawGetButton(App& app, const PluginListing& listing,
                           const char* label, float height) {
     bool installed = IsInstalled(app, listing);
+    bool busy = app.marketplaceUi.downloading.valid();
+    if (busy && app.marketplaceUi.downloadingId == listing.id) {
+        label = "Installing...";
+    }
     ImGui::PushID(listing.id.c_str());
-    ImGui::BeginDisabled(installed);
+    ImGui::BeginDisabled(installed || busy);
     if (ui::Button("##get", app.fonts, installed ? Icon::Check : Icon::Download,
                    installed ? "Installed" : label, !installed, height)) {
-        InstallPlugin(app, listing.id);
+        InstallPlugin(app, listing);
     }
     ImGui::EndDisabled();
     ImGui::PopID();
@@ -166,7 +203,12 @@ static void DrawPluginCard(App& app, ImVec2 pos, ImVec2 size,
                      Palette::TextFaint, downloads.c_str());
     }
 
-    const char* label = IsInstalled(app, listing) ? "Installed" : "Get";
+    const MarketplaceUi& ui = app.marketplaceUi;
+    bool downloading =
+        ui.downloading.valid() && ui.downloadingId == listing.id;
+    const char* label = IsInstalled(app, listing) ? "Installed"
+                        : downloading             ? "Installing..."
+                                                  : "Get";
     float buttonWidth = ui::Measure(app.fonts.medium, label).x + 60;
     ImGui::SetCursorScreenPos(ImVec2(end.x - 16 - buttonWidth, footerY + 7));
     DrawGetButton(app, listing, "Get", 32);
@@ -199,6 +241,7 @@ static void UpdateListings(App& app) {
 void DrawMarketplaceScreen(App& app) {
     MarketplaceUi& ui = app.marketplaceUi;
     UpdateListings(app);
+    FinishDownload(app);
     DrawSidebar(app, kSidebarWidth);
 
     ImVec2 window = ImGui::GetWindowPos();

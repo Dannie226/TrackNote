@@ -152,6 +152,11 @@ struct EditorUi {
 
 };
 
+struct PluginDownload {
+    DownloadedPlugin plugin;
+    std::string error;
+};
+
 struct PluginFetch {
     std::vector<PluginListing> listings;
     std::string error;
@@ -169,6 +174,9 @@ struct MarketplaceUi {
     bool asked = false;
     std::future<PluginFetch> fetch;
     std::string error;
+    // A plugin download the server hasn't finished
+    std::future<PluginDownload> downloading;
+    std::string downloadingId;
 
     /*
      * Where the download step plugs in. Given a plugin's id from the
@@ -177,8 +185,9 @@ struct MarketplaceUi {
      * or returns false with why it failed. It keeps nothing on failure,
      * so a failed or partial download is simply dropped. The app then
      * checks the download, installs it and loads it (App::ImportPlugin).
-     * Empty until downloads come from the server, and Get only marks the
-     * listing installed
+     * The server's plugins don't use it, they're downloaded with
+     * DownloadPlugin (market/PluginTransfer.hpp). Without it, Get only
+     * marks a sample listing installed
      */
     std::function<bool(const std::string& id, DownloadedPlugin& download,
                        std::string& error)>
@@ -195,6 +204,11 @@ struct MarketplaceUi {
 struct PluginsUi {
     bool attentionOnly = false; // only plugins with errors or problems
     std::string folderError;    // why Open folder didn't work
+    // A plugin being shared on the market, and how the last share went
+    std::future<std::string> sharing;
+    std::string sharingId;
+    std::string shareMessage;
+    bool shareFailed = false;
 };
 
 // What the server said about the account

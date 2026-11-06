@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <cstddef>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -14,6 +15,9 @@ struct HttpResponse {
     // The value the server set for the session cookie, if it did. Wipe it
     // once it's been handed to a Session
     std::string sessionCookie;
+    // The server's own headers (names starting "x-track-note-"), by
+    // lowercase name. Others aren't kept
+    std::map<std::string, std::string> headers;
     bool cancelled = false; // stopped because the cancel flag was set
     bool timedOut = false;  // ran past HttpOptions::timeoutSeconds
 };

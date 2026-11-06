@@ -454,17 +454,25 @@ add_test(NAME MarkdownTests COMMAND MarkdownTests)
 # Plugin market listings. No UI code
 add_library(tracknote_market STATIC
     src/market/PluginListing.cpp
+    src/market/PluginTransfer.cpp
 )
 
 target_include_directories(tracknote_market PUBLIC src)
 target_include_directories(tracknote_market PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/libraries/json/include
 )
+# Downloads go through the plugin checks, uploads use the account's token
+target_link_libraries(tracknote_market PUBLIC tracknote_plugins
+                      tracknote_account)
 target_link_libraries(TrackNote PRIVATE tracknote_market)
 
 add_executable(MarketTests tests/MarketTests.cpp)
 target_link_libraries(MarketTests PRIVATE tracknote_market)
 add_test(NAME MarketTests COMMAND MarketTests)
+
+add_executable(PluginTransferTests tests/PluginTransferTests.cpp)
+target_link_libraries(PluginTransferTests PRIVATE tracknote_market)
+add_test(NAME PluginTransferTests COMMAND PluginTransferTests)
 
 # Account checks done before anything goes to the server
 add_library(tracknote_account STATIC

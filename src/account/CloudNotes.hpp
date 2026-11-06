@@ -5,6 +5,12 @@
 #include <string>
 
 /*
+ * Every upload needs a token from the server first, used once and good
+ * for 5 minutes. Returns why it failed, or empty with token set
+ */
+std::string FetchUploadToken(const ServerClient& server, std::string& token);
+
+/*
  * Saves a note file's bytes to the user's account under name, the note's
  * path in the notes folder like "Courses/Calc 1.trkn". The sharing
  * requests use the same name. A note already there is replaced. Returns

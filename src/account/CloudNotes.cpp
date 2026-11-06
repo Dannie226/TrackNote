@@ -9,10 +9,8 @@ static bool FitsInHeader(const std::string& value) {
            value.find_first_of("\r\n") == std::string::npos;
 }
 
-// Each upload needs a token from the server first, used once and good
-// for 5 minutes. It comes back as base64url text
-static std::string FetchUploadToken(const ServerClient& server,
-                                    std::string& token) {
+// It comes back as base64url text, which goes in a header
+std::string FetchUploadToken(const ServerClient& server, std::string& token) {
     ServerResponse response;
     std::string error = RequestError(
         server.post("/upload/upload_token", "", response), response);

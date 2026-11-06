@@ -2,12 +2,15 @@
 
 #include <cctype>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
 struct ServerResponse {
     long status = 0;
     std::string body;
+    // The server's "x-track-note-..." headers, by lowercase name
+    std::map<std::string, std::string> headers;
 };
 
 /*

@@ -3,8 +3,12 @@
 #include "./OpenFolder.hpp"
 #include "./Widgets.hpp"
 
+#include "market/PluginTransfer.hpp"
+
 #include <cfloat>
+#include <chrono>
 #include <filesystem>
+#include <future>
 #include <string>
 #include <vector>
 
@@ -99,9 +103,10 @@ static float RowHeight(const App& app, const PluginInfo& info,
     return height + 12;
 }
 
+// buttonWidth is kept free left of the status, for the Share button
 static void DrawRow(const App& app, ImVec2 pos, float width,
                     const PluginInfo& info, Health health,
-                    const std::vector<Note>& notes) {
+                    const std::vector<Note>& notes, float buttonWidth) {
     ImDrawList* draw = ImGui::GetWindowDrawList();
     float height = RowHeight(app, info, notes, width);
     ImVec2 end(pos.x + width, pos.y + height);
@@ -138,7 +143,8 @@ static void DrawRow(const App& app, ImVec2 pos, float width,
     ui::DrawText(
         draw, app.fonts.cardTitle, ImVec2(pos.x + kRowPad, pos.y + 12),
         Palette::Text,
-        ui::Ellipsize(app.fonts.cardTitle, name, textWidth - statusWidth - 12)
+        ui::Ellipsize(app.fonts.cardTitle, name,
+                      textWidth - statusWidth - 12 - buttonWidth)
             .c_str());
 
     std::string details;
@@ -203,8 +209,51 @@ static float DrawMessages(const App& app, ImVec2 pos, float width) {
     return y - pos.y;
 }
 
+// Packs the plugin's folder and uploads it in the background
+static void SharePlugin(App& app, const PluginInfo& info) {
+    PluginsUi& ui = app.pluginsUi;
+    if (ui.sharing.valid() || !app.server.Ready()) {
+        return;
+    }
+    ui.shareMessage.clear();
+    ui.sharingId = info.manifest.id;
+    ui.sharing = std::async(
+        std::launch::async,
+        [server = app.server, folder = info.folder, manifest = info.manifest] {
+            std::vector<PluginFile> files;
+            std::string error = ReadPluginFolder(folder, files);
+            if (!error.empty()) {
+                return error;
+            }
+            return UploadPlugin(server, manifest, PackPluginArchive(files));
+        });
+}
+
+static void FinishSharing(App& app) {
+    PluginsUi& ui = app.pluginsUi;
+    if (!ui.sharing.valid() || ui.sharing.wait_for(std::chrono::seconds(0)) !=
+                                   std::future_status::ready) {
+        return;
+    }
+    std::string error = ui.sharing.get();
+    ui.shareFailed = !error.empty();
+    ui.shareMessage = ui.shareFailed
+                          ? "Couldn't share " + ui.sharingId + ": " + error
+                          : "Shared " + ui.sharingId +
+                                " on the plugin market";
+    if (!ui.shareFailed) {
+        app.marketplaceUi.asked = false; // the market shows it next time
+    }
+}
+
+// Only a plugin that loads goes on the market, so others can run it
+static bool CanShare(const App& app, const PluginInfo& info) {
+    return app.server.Ready() && info.running && !info.manifest.id.empty();
+}
+
 void DrawPluginsScreen(App& app) {
     PluginsUi& ui = app.pluginsUi;
+    FinishSharing(app);
     DrawSidebar(app, kSidebarWidth);
 
     ImVec2 window = ImGui::GetWindowPos();
@@ -230,9 +279,16 @@ void DrawPluginsScreen(App& app) {
                              ? "There's no app data folder to load plugins from"
                              : "From " + app.pluginsFolder;
     bool failed = !ui.folderError.empty();
+    std::string line = failed ? ui.folderError : folder;
+    if (ui.sharing.valid()) {
+        line = "Sharing " + ui.sharingId + " on the plugin market...";
+    } else if (!failed && !ui.shareMessage.empty()) {
+        line = ui.shareMessage;
+        failed = ui.shareFailed;
+    }
     ui::DrawText(draw, app.fonts.body, ImVec2(origin.x + kPad, origin.y + 52),
                  failed ? Palette::Error : Palette::TextMuted,
-                 ui::Ellipsize(app.fonts.body, failed ? ui.folderError : folder,
+                 ui::Ellipsize(app.fonts.body, line,
                                width - kPad * 2 - buttonsWidth - 16)
                      .c_str());
 
@@ -300,8 +356,32 @@ void DrawPluginsScreen(App& app) {
             continue;
         }
         std::vector<Note> notes = NotesFor(app, plugins[i], health[i]);
+        bool share = CanShare(app, plugins[i]);
+        float shareWidth =
+            share ? ui::Measure(app.fonts.medium, "Share").x + 44 : 0;
         DrawRow(app, ImVec2(start.x + kPad, y), inner, plugins[i], health[i],
-                notes);
+                notes, share ? shareWidth + 8 : 0);
+        if (share) {
+            // Left of the status badge, which DrawRow puts top right
+            const char* status = health[i] == Health::Erroring
+                                     ? "RUNNING WITH ERRORS"
+                                     : "RUNNING";
+            float statusWidth = ui::Measure(app.fonts.badge, status).x + 12;
+            ImGui::SetCursorScreenPos(
+                ImVec2(start.x + kPad + inner - kRowPad - statusWidth - 8 -
+                           shareWidth,
+                       y + 10));
+            ImGui::PushID(static_cast<int>(i));
+            ImGui::BeginDisabled(ui.sharing.valid());
+            if (ui::Button("##share-plugin", app.fonts, "", "Share", false,
+                           26)) {
+                SharePlugin(app, plugins[i]);
+            }
+            ImGui::EndDisabled();
+            ui::Tooltip("Upload this plugin to the plugin market, so other "
+                        "TrackNote users can get it");
+            ImGui::PopID();
+        }
         y += RowHeight(app, plugins[i], notes, inner) + 12;
         shownAny = true;
     }

@@ -169,7 +169,8 @@ static ServerClient SignedIn(Session& session) {
         HttpResponse response;
         bool reached =
             HttpsGet(kServerUrl + path, response, &session, FileOptions());
-        out = {response.status, std::move(response.body)};
+        out = {response.status, std::move(response.body),
+               std::move(response.headers)};
         return reached;
     };
     server.postWithHeaders = [&session](const std::string& path,
@@ -181,14 +182,16 @@ static ServerClient SignedIn(Session& session) {
         HttpResponse response;
         bool reached = HttpsPost(kServerUrl + path, body, response, &session,
                                  "application/octet-stream", options);
-        out = {response.status, std::move(response.body)};
+        out = {response.status, std::move(response.body),
+               std::move(response.headers)};
         return reached;
     };
     server.post = [&session](const std::string& path, const std::string& body,
                              ServerResponse& out) {
         HttpResponse response;
         bool reached = HttpsPost(kServerUrl + path, body, response, &session);
-        out = {response.status, std::move(response.body)};
+        out = {response.status, std::move(response.body),
+               std::move(response.headers)};
         return reached;
     };
     return server;

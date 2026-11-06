@@ -161,6 +161,97 @@ static void TestFetchSharedWith() {
           "The server couldn't do that (500)");
 }
 
+// Answers GET /notes/public_id with status and body, and keeps the posts
+struct FakePublicServer {
+    std::vector<std::string> asked;
+    std::string body = "abc_DEF-123";
+    long getStatus = 200;
+    long postStatus = 200;
+
+    ServerClient Client() {
+        ServerClient server;
+        server.get = [this](const std::string& p, ServerResponse& out) {
+            asked.push_back("GET " + p);
+            out.status = getStatus;
+            out.body = body;
+            return true;
+        };
+        server.post = [this](const std::string& p, const std::string& b,
+                             ServerResponse& out) {
+            asked.push_back("POST " + p + " " + b);
+            out.status = postStatus;
+            return true;
+        };
+        return server;
+    }
+};
+
+static void TestFetchPublicState() {
+    FakePublicServer fake;
+    ServerClient server = fake.Client();
+    PublicState state;
+
+    CHECK(FetchPublicState(server, "Classes/Lab 1.trkn", state).empty());
+    CHECK(fake.asked.back() == "GET /notes/public_id/Classes%2FLab%201.trkn");
+    CHECK(state.isPublic && state.id == "abc_DEF-123");
+
+    // The server answers a private note with an error
+    fake.getStatus = 500;
+    CHECK(FetchPublicState(server, "Physics.trkn", state).empty());
+    CHECK(!state.isPublic && state.id.empty());
+
+    // An id that can't go in a link keeps the last state
+    fake.getStatus = 200;
+    fake.body = "abc/../def";
+    state = {true, "old"};
+    CHECK(FetchPublicState(server, "Physics.trkn", state) ==
+          "The server's public link couldn't be read");
+    CHECK(state.id == "old");
+
+    ServerClient offline;
+    offline.get = [](const std::string&, ServerResponse&) { return false; };
+    CHECK(FetchPublicState(offline, "Physics.trkn", state) ==
+          "Couldn't reach the server");
+}
+
+static void TestPublish() {
+    FakePublicServer fake;
+    ServerClient server = fake.Client();
+    PublicState state;
+
+    CHECK(SendPublish(server, "Physics.trkn", state).empty());
+    CHECK(fake.asked.size() == 2);
+    CHECK(fake.asked[0] ==
+          R"(POST /notes/publish {"note_name":"Physics.trkn"})");
+    CHECK(fake.asked[1] == "GET /notes/public_id/Physics.trkn");
+    CHECK(state.isPublic && state.id == "abc_DEF-123");
+    CHECK(PublicNoteLink(state.id) ==
+          "https://tracknoteapp.com/public/abc_DEF-123");
+
+    CHECK(SendUnpublish(server, "Physics.trkn", state).empty());
+    CHECK(fake.asked.back() ==
+          R"(POST /notes/unpublish {"note_name":"Physics.trkn"})");
+    CHECK(!state.isPublic && state.id.empty());
+
+    // A note that was never uploaded is refused, and the state stays
+    fake.postStatus = 500;
+    CHECK(SendPublish(server, "Physics.trkn", state) ==
+          "The server couldn't do that (500). Save the note to the cloud "
+          "first");
+    CHECK(!state.isPublic);
+    state = {true, "abc"};
+    CHECK(SendUnpublish(server, "Physics.trkn", state) ==
+          "The server couldn't do that (500)");
+    CHECK(state.isPublic && state.id == "abc");
+
+    // Published, but the id can't be read back
+    fake.postStatus = 200;
+    fake.getStatus = 500;
+    state = {};
+    CHECK(SendPublish(server, "Physics.trkn", state) ==
+          "The note was made public, but its link couldn't be found");
+}
+
 int main() {
     TestAddShare();
     TestRefused();
@@ -171,5 +262,7 @@ int main() {
     TestSendRefused();
     TestParseSharedWith();
     TestFetchSharedWith();
+    TestFetchPublicState();
+    TestPublish();
     return CheckResult("SharingTests");
 }

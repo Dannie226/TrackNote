@@ -51,3 +51,35 @@ bool ParseSharedWith(const std::string& body, std::vector<Share>& out);
 std::string FetchSharedWith(const ServerClient& server,
                             const std::string& noteName,
                             std::vector<Share>& out);
+
+/*
+ * Whether anyone with the link can view a note, and the id in that link
+ */
+struct PublicState {
+    bool isPublic = false;
+    std::string id; // empty unless isPublic
+};
+
+/*
+ * Asks the server if the owner's note is public. The server answers a
+ * note that isn't with an error status, so any status but 200 means not
+ * public. Returns why it failed only if the server couldn't be reached
+ * or sent an id that can't go in a link
+ */
+std::string FetchPublicState(const ServerClient& server,
+                             const std::string& noteName, PublicState& out);
+
+/*
+ * Makes the note public and reads back its new id, or makes it private.
+ * The note has to be saved to the cloud first. Returns why it failed, or
+ * empty with out set to the note's new state
+ */
+std::string SendPublish(const ServerClient& server,
+                        const std::string& noteName, PublicState& out);
+std::string SendUnpublish(const ServerClient& server,
+                          const std::string& noteName, PublicState& out);
+
+/*
+ * The web viewer's page for a public note, which opens without an account
+ */
+std::string PublicNoteLink(const std::string& id);

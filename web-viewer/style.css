@@ -11,3 +11,23 @@ html, body {
     /* Pan, zoom and rotate are handled in script.ts, not by the browser */
     touch-action: none;
 }
+
+/* Loading and error text, over the middle of the canvas */
+#viewer-message {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    max-width: 80vw;
+    padding: 12px 18px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.92);
+    color: #333;
+    font: 15px/1.4 system-ui, sans-serif;
+    text-align: center;
+    pointer-events: none;
+}
+
+#viewer-message[hidden] {
+    display: none;
+}

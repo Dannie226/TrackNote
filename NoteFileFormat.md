@@ -53,8 +53,9 @@ This segment has a magic number of 0x54524B44 (TRKD), and details
 offsets for where you can find the relevant other segments in the
 file. For this segment, all offsets are offsets within the file
 itself, not within this segments data buffer. This segment is also
-guaranteed to be immediately after the magic of the file, with no
-padding between the file magic, and the directory segment header<br>
+guaranteed to be immediately after the file magic and the 32-bit version
+number, with no padding, so its magic is at byte 8 and its entries start at
+byte 20<br>
 
 This stores an array of the following data:
 1) The magic number of the segment this entry points to

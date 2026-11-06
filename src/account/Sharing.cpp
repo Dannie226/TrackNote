@@ -114,3 +114,59 @@ std::string FetchSharedWith(const ServerClient& server,
     }
     return error;
 }
+
+// The id is base64url text, which goes in the link as is
+static bool IsPublicId(const std::string& id) {
+    return !id.empty() &&
+           std::all_of(id.begin(), id.end(), [](unsigned char c) {
+               return std::isalnum(c) || c == '-' || c == '_';
+           });
+}
+
+std::string FetchPublicState(const ServerClient& server,
+                             const std::string& noteName, PublicState& out) {
+    ServerResponse response;
+    if (!server.get("/notes/public_id/" + EscapePathPart(noteName),
+                    response)) {
+        return "Couldn't reach the server";
+    }
+    if (response.status != 200) {
+        out = {};
+        return "";
+    }
+    if (!IsPublicId(response.body)) {
+        return "The server's public link couldn't be read";
+    }
+    out = {true, response.body};
+    return "";
+}
+
+std::string SendPublish(const ServerClient& server,
+                        const std::string& noteName, PublicState& out) {
+    std::string error =
+        Post(server, "/notes/publish", {{"note_name", noteName}});
+    if (!error.empty()) {
+        // It fails the same way for a note that was never uploaded
+        return error + ". Save the note to the cloud first";
+    }
+    error = FetchPublicState(server, noteName, out);
+    if (error.empty() && !out.isPublic) {
+        error = "The note was made public, but its link couldn't be found";
+    }
+    return error;
+}
+
+std::string SendUnpublish(const ServerClient& server,
+                          const std::string& noteName, PublicState& out) {
+    std::string error =
+        Post(server, "/notes/unpublish", {{"note_name", noteName}});
+    if (error.empty()) {
+        out = {};
+    }
+    return error;
+}
+
+std::string PublicNoteLink(const std::string& id) {
+    // The server's web viewer, at the address the app signs in to
+    return "https://tracknoteapp.com/public/" + id;
+}

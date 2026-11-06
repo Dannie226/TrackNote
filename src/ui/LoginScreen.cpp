@@ -245,13 +245,16 @@ void DrawLoginScreen(App& app) {
     int items = 5 + providers;
     float content = (3 + providers) * kRowHeight + ImGui::GetFontSize() +
                     kToggleHeight;
+    // Long messages wrap inside the card, so they can take a few lines
     if (!login.error.empty()) {
         items++;
-        content += ImGui::GetFontSize();
+        content += ImGui::CalcTextSize(login.error.c_str(), nullptr, false,
+                                       inner).y;
     }
     if (!login.notice.empty()) {
         items++;
-        content += ImGui::GetFontSize();
+        content += ImGui::CalcTextSize(login.notice.c_str(), nullptr, false,
+                                       inner).y;
     }
     if (busy) { // the status line, the hint, and the cancel button
         items += 3;
@@ -299,6 +302,7 @@ void DrawLoginScreen(App& app) {
             app.LogIn();
         }
     }
+    ImGui::PushTextWrapPos(left + inner - window.x);
     if (!login.error.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, Palette::Error);
         ImGui::TextUnformatted(login.error.c_str());
@@ -307,6 +311,7 @@ void DrawLoginScreen(App& app) {
     if (!login.notice.empty()) {
         ImGui::TextUnformatted(login.notice.c_str());
     }
+    ImGui::PopTextWrapPos();
 
     Divider(app.fonts, inner);
     for (const ProviderButtonInfo& info : kProviders) {

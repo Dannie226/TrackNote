@@ -223,6 +223,7 @@ void App::LogOut() {
     Wipe(accountUi.currentPassword, sizeof(accountUi.currentPassword));
     Wipe(accountUi.newPassword, sizeof(accountUi.newPassword));
     Wipe(accountUi.confirmPassword, sizeof(accountUi.confirmPassword));
+    Wipe(accountUi.emailPassword, sizeof(accountUi.emailPassword));
     accountUi = AccountUi{};
     server = {};
     accountUi.email.clear();

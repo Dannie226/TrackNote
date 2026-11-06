@@ -2,6 +2,7 @@
 #include "./Widgets.hpp"
 
 #include "account/Account.hpp"
+#include "auth/Wipe.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -59,12 +60,147 @@ static void Status(const std::string& text, bool error) {
     ImGui::SameLine();
     ImGui::AlignTextToFramePadding();
     ImU32 color = error ? Palette::Error : Palette::TextMuted;
-    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(color), "%s",
-                       text.c_str());
+    // Wrapped at the card's edge, since some messages are long
+    ImGui::PushStyleColor(ImGuiCol_Text, color);
+    ImGui::TextWrapped("%s", text.c_str());
+    ImGui::PopStyleColor();
 }
 
-// The server has no display names and can't change an email, so the
-// profile only shows it
+// Changing the login after the email, with the password
+static EmailChange ChangeLogin(const ServerClient& server,
+                               const std::string& email,
+                               const std::string& password) {
+    std::string error = SendUsernameChange(server, email, password);
+    return {error.empty() ? EmailChange::LoginChanged
+                          : EmailChange::EmailChanged,
+            error};
+}
+
+static void FinishEmailChange(AccountUi& ui) {
+    if (!ui.emailSending.valid() ||
+        ui.emailSending.wait_for(std::chrono::seconds(0)) !=
+            std::future_status::ready) {
+        return;
+    }
+    EmailChange result = ui.emailSending.get();
+    ui.emailError = !result.error.empty();
+    ui.emailStatus = result.error;
+    switch (result.reached) {
+    case EmailChange::Nothing:
+        break;
+    case EmailChange::CodeSent:
+        ui.emailCodeSent = true;
+        if (!ui.emailError) {
+            ui.emailStatus = "Check your email for the code. It works for "
+                             "10 minutes";
+        }
+        break;
+    case EmailChange::EmailChanged:
+        // The code is used up, so only the login is left to try again
+        ui.loginBehind = true;
+        ui.changedEmail = ui.newEmail;
+        ui.emailCodeSent = false;
+        ui.emailCode[0] = '\0';
+        ui.emailStatus = "Your email changed, but you still log in with the "
+                         "old one. " + result.error;
+        ui.refresh = true;
+        break;
+    case EmailChange::LoginChanged:
+        ui.loginBehind = false;
+        ui.emailCodeSent = false;
+        ui.newEmail[0] = ui.emailCode[0] = '\0';
+        Wipe(ui.emailPassword, sizeof(ui.emailPassword));
+        ui.emailStatus = "Email changed. Log in with it next time";
+        ui.refresh = true; // the greeting and sidebar show the new one
+        break;
+    }
+}
+
+// Takes a code emailed to the new address. The server keeps the login
+// separate from the email, so the password changes the login too. Google
+// accounts get their email from Google, so it can't change here
+static void DrawEmailChange(App& app) {
+    AccountUi& ui = app.accountUi;
+    if (!app.server.Ready() || ui.email.empty()) {
+        return;
+    }
+    ImGui::Dummy(ImVec2(0, 4));
+    if (!ui.hasPassword) {
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
+                           "You sign in with Google, so your email comes "
+                           "from your Google account.");
+        return;
+    }
+    FinishEmailChange(ui);
+    bool busy = ui.emailSending.valid();
+    ImGui::BeginDisabled(busy);
+    if (ui.loginBehind) {
+        Field("Current password", "##email-password", ui.emailPassword,
+              sizeof(ui.emailPassword), ImGuiInputTextFlags_Password);
+        if (ImGui::Button("Log in with the new email")) {
+            ui.emailError = ui.emailPassword[0] == '\0';
+            ui.emailStatus = ui.emailError ? "Enter your current password"
+                                           : "Saving...";
+            if (!ui.emailError) {
+                ui.emailSending = std::async(
+                    std::launch::async,
+                    [server = app.server, email = ui.changedEmail,
+                     password = std::string(ui.emailPassword)] {
+                        return ChangeLogin(server, email, password);
+                    });
+            }
+        }
+        ImGui::EndDisabled();
+        Status(ui.emailStatus, ui.emailError);
+        return;
+    }
+    Field("New email", "##new-email", ui.newEmail, sizeof(ui.newEmail));
+    if (ImGui::Button(ui.emailCodeSent ? "Send a new code" : "Send code")) {
+        ui.emailStatus = NewEmailError(ui.email, ui.newEmail);
+        ui.emailError = !ui.emailStatus.empty();
+        if (!ui.emailError) {
+            ui.emailStatus = "Sending...";
+            ui.emailSending = std::async(
+                std::launch::async,
+                [server = app.server, email = std::string(ui.newEmail)] {
+                    std::string error = RequestEmailChange(server, email);
+                    return EmailChange{error.empty() ? EmailChange::CodeSent
+                                                     : EmailChange::Nothing,
+                                       error};
+                });
+        }
+    }
+    if (ui.emailCodeSent) {
+        Field("Code from the email", "##email-code", ui.emailCode,
+              sizeof(ui.emailCode));
+        Field("Current password", "##email-password", ui.emailPassword,
+              sizeof(ui.emailPassword), ImGuiInputTextFlags_Password);
+        if (ImGui::Button("Change email")) {
+            std::string code = TrimCode(ui.emailCode);
+            ui.emailError = code.empty() || ui.emailPassword[0] == '\0';
+            ui.emailStatus = code.empty() ? "Paste the code from the email"
+                             : ui.emailError ? "Enter your current password"
+                                             : "Saving...";
+            if (!ui.emailError) {
+                ui.emailSending = std::async(
+                    std::launch::async,
+                    [server = app.server, code,
+                     email = std::string(ui.newEmail),
+                     password = std::string(ui.emailPassword)] {
+                        std::string error = ConfirmEmailChange(server, code);
+                        if (!error.empty()) {
+                            return EmailChange{EmailChange::CodeSent, error};
+                        }
+                        return ChangeLogin(server, email, password);
+                    });
+            }
+        }
+    }
+    ImGui::EndDisabled();
+    Status(ui.emailStatus, ui.emailError);
+}
+
+// The server has no display names, so the profile is the email
 static void DrawProfile(App& app, float width) {
     AccountUi& ui = app.accountUi;
     BeginCard(app, "##profile", "Profile",
@@ -79,6 +215,7 @@ static void DrawProfile(App& app, float width) {
     } else {
         ImGui::TextUnformatted(ui.email.c_str());
     }
+    DrawEmailChange(app);
     EndCard();
 }
 

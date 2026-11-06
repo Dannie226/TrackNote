@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <cctype>
 #include <utility>
 
 using json = nlohmann::json;
@@ -89,4 +90,72 @@ std::string RequestAccountDeletion(const ServerClient& server) {
                "link in that email";
     }
     return RequestError(reached, response);
+}
+
+std::string RequestEmailChange(const ServerClient& server,
+                               const std::string& newEmail) {
+    json body = {{"new_email", newEmail}};
+    ServerResponse response;
+    bool reached =
+        server.post("/account/request_email_update", body.dump(), response);
+    // The server doesn't say why, and an address that's already used is
+    // the likely reason
+    if (reached && response.status != 200) {
+        return "Couldn't send a code to that email. It may already have "
+               "an account";
+    }
+    return RequestError(reached, response);
+}
+
+std::string ConfirmEmailChange(const ServerClient& server,
+                               const std::string& code) {
+    json body = {{"token", code}};
+    ServerResponse response;
+    bool reached = server.post("/account/update_email", body.dump(), response);
+    if (reached && response.status != 200) {
+        return "That code didn't work. Check it, or send a new one if it's "
+               "been over 10 minutes";
+    }
+    return RequestError(reached, response);
+}
+
+std::string SendUsernameChange(const ServerClient& server,
+                               const std::string& newUsername,
+                               const std::string& password) {
+    json body = {{"new_username", newUsername}, {"password", password}};
+    ServerResponse response;
+    bool reached =
+        server.post("/account/update_username", body.dump(), response);
+    if (reached && response.status != 200) {
+        return "Couldn't change your login. Check your current password";
+    }
+    return RequestError(reached, response);
+}
+
+static std::string Lower(std::string text) {
+    for (char& c : text) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return text;
+}
+
+std::string NewEmailError(const std::string& current,
+                          const std::string& next) {
+    if (!IsValidEmail(next)) {
+        return "Enter a valid email";
+    }
+    if (Lower(next) == Lower(current)) {
+        return "That's already your email";
+    }
+    return "";
+}
+
+std::string TrimCode(const std::string& code) {
+    std::string out;
+    for (char c : code) {
+        if (!std::isspace(static_cast<unsigned char>(c))) {
+            out += c;
+        }
+    }
+    return out;
 }

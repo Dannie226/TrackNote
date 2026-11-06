@@ -55,3 +55,34 @@ std::string SendPasswordChange(const ServerClient& server,
  * Returns why it failed, or empty if the email was sent
  */
 std::string RequestAccountDeletion(const ServerClient& server);
+
+/*
+ * Changing the email takes two steps. The first asks the server to email
+ * a code for the new address, and the second sends that code back.
+ * The code works for 10 minutes. Google accounts can't change it. It's
+ * the email shown on shared notes. Each returns why it failed, or empty
+ * if it worked
+ */
+std::string RequestEmailChange(const ServerClient& server,
+                               const std::string& newEmail);
+std::string ConfirmEmailChange(const ServerClient& server,
+                               const std::string& code);
+
+/*
+ * Logging in uses the username, which is separate on the server, so the
+ * app changes it to the new email too. Needs the current password.
+ * Returns why it failed, or empty if it worked
+ */
+std::string SendUsernameChange(const ServerClient& server,
+                               const std::string& newUsername,
+                               const std::string& password);
+
+/*
+ * Why the new email can't be used, or empty if it can
+ */
+std::string NewEmailError(const std::string& current,
+                          const std::string& next);
+
+// A pasted code without spaces or line breaks. The code is long, so an
+// email app may wrap it
+std::string TrimCode(const std::string& code);

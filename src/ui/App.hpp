@@ -227,12 +227,31 @@ struct NoteDownload {
 
 // Account settings. Changes are checked here, then sent once the app
 // signs in to the server
+// How a step of changing the email went
+struct EmailChange {
+    enum Step { Nothing, CodeSent, EmailChanged, LoginChanged };
+    Step reached = Nothing;
+    std::string error; // why the next step failed, if it did
+};
+
 struct AccountUi {
     std::string email; // empty until the server sends the account
     bool hasPassword = true;
     bool refresh = true; // ask the server for the account again
     std::future<AccountFetch> fetch;
     std::string loadError;
+    // Changing the email: a code is sent to the new one, then pasted here
+    // with the password, which changes the login to it too
+    char newEmail[128] = "";
+    char emailCode[512] = ""; // the server's codes are 342 characters
+    char emailPassword[64] = "";
+    bool emailCodeSent = false;
+    // The email changed but the login didn't, so only that is tried again
+    bool loginBehind = false;
+    std::string changedEmail;
+    std::string emailStatus;
+    bool emailError = false;
+    std::future<EmailChange> emailSending;
     char currentPassword[64] = "";
     char newPassword[64] = "";
     char confirmPassword[64] = "";

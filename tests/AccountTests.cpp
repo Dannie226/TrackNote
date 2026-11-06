@@ -2,6 +2,9 @@
 
 #include "Check.hpp"
 
+#include <string>
+#include <vector>
+
 static void TestValidEmail() {
     CHECK(IsValidEmail("pedro@purdue.edu"));
     CHECK(IsValidEmail("a.b@mail.example.com"));
@@ -141,6 +144,68 @@ static void TestRequestAccountDeletion() {
           "that email");
 }
 
+static void TestEmailChange() {
+    std::vector<std::string> paths;
+    std::vector<std::string> bodies;
+    long status = 200;
+    bool reached = true;
+    ServerClient server;
+    server.post = [&](const std::string& p, const std::string& b,
+                      ServerResponse& out) {
+        paths.push_back(p);
+        bodies.push_back(b);
+        out.status = status;
+        return reached;
+    };
+
+    CHECK(RequestEmailChange(server, "new@purdue.edu").empty());
+    CHECK(ConfirmEmailChange(server, "abc123").empty());
+    CHECK(paths.size() == 2);
+    CHECK(paths[0] == "/account/request_email_update");
+    CHECK(bodies[0] == R"({"new_email":"new@purdue.edu"})");
+    CHECK(paths[1] == "/account/update_email");
+    CHECK(bodies[1] == R"({"token":"abc123"})");
+
+    status = 500;
+    CHECK(!RequestEmailChange(server, "taken@purdue.edu").empty());
+    CHECK(ConfirmEmailChange(server, "old") ==
+          "That code didn't work. Check it, or send a new one if it's "
+          "been over 10 minutes");
+    reached = false;
+    CHECK(ConfirmEmailChange(server, "abc123") == "Couldn't reach the server");
+
+    // The login is separate on the server, so it changes to the new email
+    // with the password
+    reached = true;
+    status = 200;
+    CHECK(SendUsernameChange(server, "new@purdue.edu", "mypassword").empty());
+    CHECK(paths.back() == "/account/update_username");
+    CHECK(bodies.back() ==
+          R"({"new_username":"new@purdue.edu","password":"mypassword"})");
+    status = 500;
+    CHECK(SendUsernameChange(server, "new@purdue.edu", "wrong") ==
+          "Couldn't change your login. Check your current password");
+}
+
+static void TestNewEmailError() {
+    CHECK(NewEmailError("pedro@purdue.edu", "new@purdue.edu").empty());
+    CHECK(NewEmailError("pedro@purdue.edu", "not an email") ==
+          "Enter a valid email");
+    // Emails ignore case, so this is the same one
+    CHECK(NewEmailError("pedro@purdue.edu", "Pedro@Purdue.edu") ==
+          "That's already your email");
+}
+
+static void TestTrimCode() {
+    CHECK(TrimCode("  abc123\n") == "abc123");
+    // Wrapped by an email app
+    CHECK(TrimCode("\tab c\r\nde") == "abcde");
+    // The server's codes are 256 bytes as base64url, 342 characters
+    std::string code(342, 'A');
+    CHECK(TrimCode(code.substr(0, 76) + "\r\n" + code.substr(76)) == code);
+    CHECK(TrimCode(" \n ").empty());
+}
+
 int main() {
     TestValidEmail();
     TestFirstName();
@@ -149,5 +214,8 @@ int main() {
     TestFetchAccountInfo();
     TestSendPasswordChange();
     TestRequestAccountDeletion();
+    TestEmailChange();
+    TestNewEmailError();
+    TestTrimCode();
     return CheckResult("AccountTests");
 }

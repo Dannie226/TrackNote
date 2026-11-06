@@ -773,6 +773,32 @@ void Canvas::deleteSelection() {
 
 }
 
+Canvas::RemovedStrokes Canvas::TakeSelection() {
+    RemovedStrokes out;
+    out.page = curPage;
+    out.layer = activeLayer();
+    std::vector<Stroke>& strokes = StrokesOf(pages, curPage, out.layer);
+
+    std::vector<int> chosen = selected;
+    std::sort(chosen.begin(), chosen.end());
+    for (int i : chosen) {
+        if (i >= 0 && i < static_cast<int>(strokes.size())) out.strokes.push_back(strokes[i]);
+    }
+    for (int k = static_cast<int>(chosen.size()) - 1; k >= 0; k--) {
+        if (chosen[k] >= 0 && chosen[k] < static_cast<int>(strokes.size()))
+            strokes.erase(strokes.begin() + chosen[k]);
+    }
+    selected.clear();
+    return out;
+}
+
+void Canvas::PutBack(const RemovedStrokes& removed) {
+    if (removed.page < 0 || removed.page >= static_cast<int>(pages.size())) return;
+    if (removed.layer < 0 || removed.layer >= static_cast<int>(pages[removed.page].layers.size())) return;
+    std::vector<Stroke>& strokes = StrokesOf(pages, removed.page, removed.layer);
+    for (const Stroke& s : removed.strokes) strokes.push_back(s);
+}
+
 void Canvas::pasteClipboard() {
 
     if (clipboard.empty()) {

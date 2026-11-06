@@ -1,10 +1,3 @@
-//
-// Created by mt917 on 11/6/2026.
-//
-
-#ifndef TRACKNOTE_TEXTINDEX_H
-#define TRACKNOTE_TEXTINDEX_H
-
 #pragma once
 #include "editor/Canvas.hpp"
 #include "ml/NoteIndex.h"
@@ -151,21 +144,41 @@ inline std::string IndexPage(Canvas& canvas, int page, const std::string& noteId
     };
     Invalidate();
 
+    // Text boxes are typed Markdown, so their text goes into the page's text as it is
+    std::string typed;
+    for (const TextBox& box : canvas.TextBoxes(page)) {
+        if (box.text.find_first_not_of(" \t\r\n") == std::string::npos) continue;
+        if (!typed.empty()) typed += "\n";
+        typed += box.text;
+    }
+
     std::vector<const Stroke*> strokes = PageStrokes(canvas.page(page));
-    if (strokes.empty()) { forget(); return ""; }
+    if (strokes.empty() && typed.empty()) { forget(); return ""; }   // blank page: nothing stored
 
     fs::create_directories(dir, ec);
-    WriteStrokesJson(strokes, "page_strokes.json");
-    std::string command = ".venv\\Scripts\\python.exe src\\ml\\pipeline.py page_strokes.json \"" +
-                          base + ".txt\" 2> error.txt";
-    int code = std::system(command.c_str());
-    if (code != 0) {
-        std::ifstream err("error.txt");
-        std::string e((std::istreambuf_iterator<char>(err)), std::istreambuf_iterator<char>());
-        return "Failed (code " + std::to_string(code) + "): " +
-               (e.size() > 300 ? e.substr(e.size() - 300) : e);
+    if (strokes.empty()) {
+        // Only typed text: no handwriting to read, so no word boxes either
+        forget();
+        std::ofstream(base + ".txt", std::ios::binary) << typed;
+    } else {
+        WriteStrokesJson(strokes, "page_strokes.json");
+        std::string command = ".venv\\Scripts\\python.exe src\\ml\\pipeline.py page_strokes.json \"" +
+                              base + ".txt\" 2> error.txt";
+        int code = std::system(command.c_str());
+        if (code != 0) {
+            std::ifstream err("error.txt");
+            std::string e((std::istreambuf_iterator<char>(err)), std::istreambuf_iterator<char>());
+            return "Failed (code " + std::to_string(code) + "): " +
+                   (e.size() > 300 ? e.substr(e.size() - 300) : e);
+        }
+        bool read = fs::exists(base + ".tsv", ec) && fs::file_size(base + ".tsv", ec) > 0;
+        if (!read && typed.empty()) { forget(); return ""; }
+        if (!typed.empty()) {
+            std::string hand = ReadFile(base + ".txt");
+            std::ofstream(base + ".txt", std::ios::binary)
+                << hand << (hand.empty() ? "" : "\n") << typed;
+        }
     }
-    if (!fs::exists(base + ".tsv", ec) || fs::file_size(base + ".tsv", ec) == 0) { forget(); return ""; }
     std::ofstream(dir / "note.txt") << noteId;    // so a search result can name its note
     return "";
 }
@@ -245,5 +258,3 @@ inline std::vector<Related> RelatedTo(const std::string& noteId, const TagWordsF
 }
 
 }  // namespace textindex
-
-#endif //TRACKNOTE_TEXTINDEX_H

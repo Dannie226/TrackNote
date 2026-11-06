@@ -123,6 +123,14 @@ public:
     void cutSelection();
     void pasteClipboard();
     void deleteSelection();
+    struct RemovedStrokes {
+        int page = 0;
+        int layer = 0;
+        std::vector<Stroke> strokes;
+    };
+    RemovedStrokes TakeSelection();               // removes the lassoed strokes and returns them
+    void PutBack(const RemovedStrokes& removed);  // puts them back on the page and layer they left
+
     void clearSelection();
     bool hasSelection() const { return !selected.empty(); }
     bool hasClipboard() const { return !clipboard.empty(); }

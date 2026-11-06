@@ -191,6 +191,107 @@ static void ConvertPage(Canvas& canvas, const std::string& noteId, std::string& 
     text = textindex::ReadFile(textindex::DirFor(noteId) / ("page" + std::to_string(page) + ".txt"));
 }
 
+// ---------------------------------------------------------------------------
+// Handwriting to LaTeX
+// ---------------------------------------------------------------------------
+
+// One converted expression. The result sits in a text box beside the handwriting
+struct Conversion {
+    Canvas* canvas;
+    int page;
+    std::string latex;
+    std::string boxText;   // how the text box finds itself again
+    size_t strokeCount;    // strokes on the page then, to tell if more was drawn since
+    Canvas::RemovedStrokes removed;   // the handwriting that was replaced
+};
+static std::vector<Conversion> gConversions;
+static std::string gLatexError;
+
+static std::string ReadSmall(const char* path) {
+    std::ifstream in(path, std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    while (!text.empty() && (text.back() == '\n' || text.back() == '\r' || text.back() == ' '))
+        text.pop_back();
+    return text;
+}
+
+// Reads the lassoed handwriting as a math expression and swaps it for the LaTeX, as a
+// Markdown text box where the handwriting was. On failure the page is left alone
+static void ConvertToLatex(Canvas& canvas) {
+    gLatexError.clear();
+    std::vector<const Stroke*> strokes = LassoedStrokes(canvas);
+    Rect area;
+    if (strokes.empty() || !canvas.selectionBounds(area)) {
+        gLatexError = "Lasso an expression first";
+        return;
+    }
+    if (!WriteStrokesJson(strokes, "latex_strokes.json")) {
+        gLatexError = "Couldn't write the strokes";
+        return;
+    }
+    std::remove("latex_result.tex");
+    int code = std::system(".venv\\Scripts\\python.exe src\\ml\\latex.py latex_strokes.json latex_result.tex 2> latex_error.txt");
+    std::string latex = ReadSmall("latex_result.tex");
+    if (code != 0 || latex.empty()) {
+        std::string why = ReadSmall("latex_error.txt");
+        if (why.size() > 200) why = why.substr(why.size() - 200);
+        gLatexError = why.empty() ? "The handwriting could not be recognized" : why;
+        return;   // nothing was changed, so the handwriting is exactly as it was
+    }
+
+    int page = canvas.curPageIndex();
+    float height = std::max(area.y1 - area.y0, 1.0f);
+    float size = std::clamp(height * 0.6f, 12.0f, 60.0f);
+    // In backticks so Markdown leaves the backslashes and underscores alone
+    std::string text = "`" + latex + "`";
+    float width = std::max(area.x1 - area.x0, size * 0.6f * static_cast<float>(text.size()));
+
+    // The handwriting is taken out and kept, and the text takes its place
+    Canvas::RemovedStrokes removed = canvas.TakeSelection();
+    std::vector<TextBox>& boxes = canvas.TextBoxes(page);
+    boxes.push_back({area.x0, area.y0 + (height - size) / 2, width, size, text});
+    gConversions.push_back({&canvas, page, latex, text, canvas.GetStrokes().size(),
+                            std::move(removed)});
+}
+
+// Undo takes back the newest conversion, if nothing was drawn after it: the text goes
+// and the handwriting comes back. True when it did, so the normal undo is skipped
+static bool UndoConversion(Canvas& canvas) {
+    if (gConversions.empty() || gConversions.back().canvas != &canvas) return false;
+    Conversion c = gConversions.back();
+    if (c.page != canvas.curPageIndex() || c.strokeCount != canvas.GetStrokes().size())
+        return false;
+    gConversions.pop_back();
+    std::vector<TextBox>& boxes = canvas.TextBoxes(c.page);
+    for (size_t i = boxes.size(); i-- > 0;) {
+        if (boxes[i].text == c.boxText) { boxes.erase(boxes.begin() + i); break; }
+    }
+    canvas.PutBack(c.removed);   // the handwriting comes back
+    return true;
+}
+
+static void DrawLatexWindow(Canvas& canvas) {
+    ImGui::Begin("LaTeX");
+    ImGui::TextUnformatted("Lasso an expression, then convert it. It is replaced by its LaTeX");
+    if (ImGui::Button("Convert to LaTeX")) ConvertToLatex(canvas);
+    if (!gLatexError.empty())
+        ImGui::TextColored(ImVec4(0.86f, 0.2f, 0.2f, 1), "%s. Your handwriting was kept.",
+                           gLatexError.c_str());
+    ImGui::Separator();
+    bool any = false;
+    for (size_t i = 0; i < gConversions.size(); i++) {
+        const Conversion& c = gConversions[i];
+        if (c.canvas != &canvas || c.page != canvas.curPageIndex()) continue;
+        any = true;
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::TextWrapped("%s", c.latex.c_str());
+        if (ImGui::SmallButton("Copy LaTeX")) ImGui::SetClipboardText(c.latex.c_str());
+        ImGui::PopID();
+    }
+    if (!any) ImGui::TextDisabled("No conversions on this page");
+    ImGui::End();
+}
+
 static void DrawRecognitionTest(Canvas& canvas, const std::string& noteId) {
     static char expected[2] = "";
     static std::string result;
@@ -278,6 +379,13 @@ static int ToolShortcut(Tool tool) {
 // One button per tool, then one that opens the shapes popout. Tools
 // with a key can be picked with it too, but not mid stroke
 static void DrawToolButtons(EditorUi& ui, bool idle) {
+    // L picks the lasso and T the text tool, whatever the Shortcuts window has
+    // set, as long as no text field is being typed in
+    if (idle && !ImGui::GetIO().WantTextInput && !ImGui::GetIO().KeyCtrl &&
+        !ImGui::GetIO().KeyAlt) {
+        if (ImGui::IsKeyPressed(ImGuiKey_L, false)) SelectTool(ui, Tool::Lasso);
+        if (ImGui::IsKeyPressed(ImGuiKey_T, false)) SelectTool(ui, Tool::Text);
+    }
     for (int i = 0; i < kToolCount; i++) {
         Tool tool = static_cast<Tool>(i);
         int shortcut = ToolShortcut(tool);
@@ -1707,7 +1815,8 @@ static void DrawUndoButtons(EditorUi& ui, Canvas& canvas) {
     ImGui::SameLine();
 
     if (idle && undo) {
-        canvas.Undo();
+        // A conversion is taken back first, then the normal undo
+        if (!UndoConversion(canvas)) canvas.Undo();
     } else if (idle && redo) {
         canvas.Redo();
     }
@@ -2452,6 +2561,7 @@ void DrawEditorScreen(App& app) {
         DrawQuickView(ui, app.fonts, canvas, note->id);
         DrawFindWindow(ui, canvas, note->id);
         DrawRecognitionTest(canvas, note->id);
+        DrawLatexWindow(canvas);
         DrawTextWindow(app, canvas, *note);
         DrawTrackpadAreaWindow(ui, app.input);
         DrawShortcutsWindow(ui.shortcuts, ui.drawKey, ui.showShortcuts);

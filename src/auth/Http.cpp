@@ -56,6 +56,13 @@ void SetHttpsOptions(CURL* curl, const std::string& url, std::string* response,
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
     curl_easy_setopt(curl, CURLOPT_SSLVERSION, static_cast<long>(CURL_SSLVERSION_TLSv1_2));
+#if defined(_WIN32) && defined(CURLSSLOPT_NATIVE_CA)
+    // Trust the certificates Windows trusts. MSYS2's libcurl otherwise looks
+    // for a CA bundle file relative to its DLL (..\etc\ssl\certs), which
+    // isn't there once the DLL is copied next to the exe, so every request
+    // failed certificate checks
+    curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_NATIVE_CA));
+#endif
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, options.timeoutSeconds);
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 7L);
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
@@ -117,9 +124,16 @@ bool HttpsRequest(const std::string& url, const std::string* postBody, const Ses
             return false;
         }
         out.timedOut = rc == CURLE_OPERATION_TIMEDOUT;
-        out.error = (rc == CURLE_OPERATION_TIMEDOUT)
-            ? "Connection timed out"
-            : "Could not connect to the server";
+        if (rc == CURLE_OPERATION_TIMEDOUT) {
+            out.error = "Connection timed out";
+        } else if (rc == CURLE_PEER_FAILED_VERIFICATION ||
+                   rc == CURLE_SSL_CACERT_BADFILE ||
+                   rc == CURLE_SSL_CONNECT_ERROR) {
+            // Says it's the secure connection, not the server being down
+            out.error = "Couldn't make a secure connection to the server";
+        } else {
+            out.error = "Could not connect to the server";
+        }
         return false;
     }
     curl_easy_getinfo(curl.get(), CURLINFO_RESPONSE_CODE, &out.status);

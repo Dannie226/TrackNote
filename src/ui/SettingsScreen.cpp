@@ -136,6 +136,18 @@ static void DrawPassword(App& app, float width) {
     EndCard();
 }
 
+static void DrawLogOut(App& app, float width) {
+    BeginCard(app, "##logout", "Log out",
+              "Signs you out on this computer. Notes on this computer "
+              "stay.",
+              width);
+    if (ImGui::Button("Log out")) {
+        app.LogOut();
+    }
+    EndCard();
+}
+
+// Deleting asks again in a popup, where the email has to be typed
 // Deleting asks again in a popup, where the email has to be typed. Then
 // the server emails a link, so a stolen session can't delete it alone
 static void DrawDeleteAccount(App& app, float width) {
@@ -255,6 +267,7 @@ void DrawSettingsScreen(App& app) {
     ImGui::BeginGroup();
     DrawProfile(app, cardWidth);
     DrawPassword(app, cardWidth);
+    DrawLogOut(app, cardWidth);
     DrawDeleteAccount(app, cardWidth);
     ImGui::EndGroup();
     ImGui::EndChild();

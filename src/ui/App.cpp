@@ -1,5 +1,6 @@
 #include "./App.hpp"
 
+#include "auth/Wipe.hpp"
 #include "account/SharedNotes.hpp"
 #include "model/DiskNoteSource.hpp"
 #include "plugins/PluginPaths.hpp"
@@ -188,6 +189,11 @@ bool App::LogIn() {
 void App::LogOut() {
     providerLogin.Stop();
     EndSession(session);
+    // Don't leave typed passwords or the last user's details behind
+    Wipe(accountUi.currentPassword, sizeof(accountUi.currentPassword));
+    Wipe(accountUi.newPassword, sizeof(accountUi.newPassword));
+    Wipe(accountUi.confirmPassword, sizeof(accountUi.confirmPassword));
+    accountUi = AccountUi{};
     server = {};
     accountUi.email.clear();
     accountUi.hasPassword = true;

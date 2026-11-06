@@ -2336,6 +2336,9 @@ void DrawEditorScreen(App& app) {
         }
         Person user = app.source ? app.source->GetCurrentUser()
                                  : Person{"local:me", "Me"};
+        // Comments are signed with the logged in account, not the device's
+        // user
+        user.name = app.UserName();
         // A viewer can read the comments but can't add or change them
         ui.comments.readOnly = viewOnly;
         DrawCommentWindows(ui.comments, canvas, ui.camera, ui.canvasRect, user,

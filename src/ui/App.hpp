@@ -236,6 +236,9 @@ struct EmailChange {
 
 struct AccountUi {
     std::string email; // empty until the server sends the account
+    // What was typed to log in, shown until the server sends the account so
+    // the name doesn't fall back to the device's user
+    std::string loginName;
     bool hasPassword = true;
     bool refresh = true; // ask the server for the account again
     std::future<AccountFetch> fetch;

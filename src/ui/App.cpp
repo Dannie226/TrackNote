@@ -102,8 +102,13 @@ Canvas* App::OpenCanvas() {
 }
 
 std::string App::UserName() const {
-    return accountUi.email.empty() ? library.GetCurrentUser().name
-                                   : accountUi.email;
+    if (!accountUi.email.empty()) {
+        return accountUi.email;
+    }
+    if (!accountUi.loginName.empty()) {
+        return accountUi.loginName;
+    }
+    return library.GetCurrentUser().name;
 }
 
 bool App::UseNotesFolder(const std::string& path) {
@@ -201,6 +206,7 @@ static ServerClient SignedIn(Session& session) {
 bool App::LogIn() {
     if (loginUi.username[0] == '\0' || loginUi.password[0] == '\0') {
         loginUi.error.clear();
+        accountUi.loginName = loginUi.username;
         screen = Screen::Library;
         return true;
     }
@@ -210,6 +216,7 @@ bool App::LogIn() {
         return false;
     }
     server = SignedIn(session);
+    accountUi.loginName = loginUi.username;
     accountUi.refresh = true;
     libraryUi.refreshShared = true;
     screen = Screen::Library;

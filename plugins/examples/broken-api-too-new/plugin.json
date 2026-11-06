@@ -1,0 +1,7 @@
+{
+  "id": "broken-api-too-new",
+  "name": "Broken: API too new",
+  "version": "1.0.0",
+  "apiVersion": 99,
+  "description": "Written for a plugin API this TrackNote doesn't have yet"
+}

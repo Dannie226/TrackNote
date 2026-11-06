@@ -1,0 +1,7 @@
+{
+  "id": "broken-command",
+  "name": "Broken: failing commands",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Loads fine. Its commands fail: one with an error, one by running forever"
+}

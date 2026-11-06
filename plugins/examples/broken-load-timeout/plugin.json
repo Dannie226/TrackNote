@@ -1,0 +1,7 @@
+{
+  "id": "broken-load-timeout",
+  "name": "Broken: runs forever",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "main.lua never finishes, so it is stopped after the time limit"
+}

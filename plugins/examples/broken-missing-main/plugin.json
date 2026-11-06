@@ -1,0 +1,8 @@
+{
+  "id": "broken-missing-main",
+  "name": "Broken: missing main file",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "main": "start.lua",
+  "description": "plugin.json names start.lua, which isn't there"
+}

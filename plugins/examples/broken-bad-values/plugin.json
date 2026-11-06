@@ -1,0 +1,9 @@
+{
+  "id": "Broken_Bad_Values",
+  "name": "Broken: bad values",
+  "version": "1.0",
+  "apiVersion": 1,
+  "main": "../outside.lua",
+  "homepage": "ftp://example.com",
+  "description": "Every field has the right type, but the values break the rules"
+}

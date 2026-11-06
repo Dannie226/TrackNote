@@ -1,0 +1,8 @@
+{
+  "id": "broken-missing-dependency",
+  "name": "Broken: missing dependency",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Needs a plugin that isn't installed",
+  "dependencies": { "not-installed": "*" }
+}

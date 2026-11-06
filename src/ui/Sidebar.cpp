@@ -112,6 +112,24 @@ void DrawSidebar(App& app, float width) {
                 app.screen == Screen::Marketplace, true)) {
         app.screen = Screen::Marketplace;
     }
+    if (NavItem(app, itemWidth, "##nav-plugins", Icon::Package,
+                "Installed Plugins", app.screen == Screen::Plugins, true)) {
+        app.screen = Screen::Plugins;
+    }
+    // A red count when plugins have errors or aren't running
+    int attention = PluginsNeedingAttention(app);
+    if (attention > 0) {
+        std::string count = std::to_string(attention);
+        ImVec2 item = ImGui::GetItemRectMax();
+        float radius = 9;
+        ImVec2 center(item.x - 12 - radius, item.y - 19);
+        draw->AddCircleFilled(center, radius, Palette::Error);
+        ImVec2 size = ui::Measure(app.fonts.badge, count.c_str());
+        ui::DrawText(draw, app.fonts.badge,
+                     ImVec2(center.x - size.x / 2, center.y - size.y / 2),
+                     Palette::White, count.c_str());
+        ui::Tooltip("Plugins with errors, or that aren't running");
+    }
 
     ImGui::Dummy(ImVec2(0, 8));
     ImVec2 label = ImGui::GetCursorScreenPos();

@@ -2,6 +2,7 @@
 
 #include "account/SharedNotes.hpp"
 #include "model/DiskNoteSource.hpp"
+#include "plugins/PluginPaths.hpp"
 
 #include "imgui.h"
 
@@ -18,10 +19,80 @@
 static const std::string kServerUrl = "https://tracknoteapp.com";
 
 App::App(const std::string& notesFolder)
-    : fonts(LoadTheme()), now(std::time(nullptr)) {
+    : fonts(LoadTheme()), now(std::time(nullptr)),
+      pluginHost([this] { return OpenCanvas(); },
+                 [this]() -> const Camera* {
+                     // The camera only shows the note it was fitted to
+                     bool shown = OpenCanvas() &&
+                                  editorUi.cameraNoteId == openNoteId;
+                     return shown ? &editorUi.camera : nullptr;
+                 }),
+      plugins(pluginHost) {
     if (notesFolder.empty() || !UseNotesFolder(notesFolder)) {
         UseSampleNotes();
     }
+    LoadPlugins();
+}
+
+void App::LoadPlugins() {
+    pluginHost.ClearLog();
+    pluginsFolder = DefaultPluginsFolder();
+    if (pluginsFolder.empty()) {
+        plugins.Unload();
+        installedPluginIds.clear();
+        return;
+    }
+    std::error_code error;
+    std::filesystem::create_directories(
+        std::filesystem::u8path(pluginsFolder), error);
+    plugins.LoadFolder(pluginsFolder);
+    // Kept so the marketplace can ask every frame without reading the disk
+    installedPluginIds.clear();
+    for (const PluginInfo& info : plugins.Plugins()) {
+        if (!info.manifest.id.empty()) {
+            installedPluginIds.insert(info.manifest.id);
+        }
+    }
+}
+
+bool App::HasPlugin(const std::string& id) const {
+    return installedPluginIds.count(id) > 0;
+}
+
+bool App::ImportPlugin(const DownloadedPlugin& download) {
+    marketplaceUi.installError.clear();
+    marketplaceUi.installWarning.clear();
+
+    std::string folder =
+        pluginsFolder.empty() ? DefaultPluginsFolder() : pluginsFolder;
+    ImportResult result = ::ImportDownloadedPlugin(download, folder);
+    if (!result.ok) {
+        marketplaceUi.installError = result.error;
+        return false;
+    }
+
+    // Loading again is what makes it work without the user pressing
+    // Reload. It also picks up the plugins that need this one
+    LoadPlugins();
+    for (const PluginInfo& info : plugins.Plugins()) {
+        if (info.manifest.id != result.manifest.id || info.running) {
+            continue;
+        }
+        marketplaceUi.installWarning =
+            "\"" + result.manifest.name + "\" is installed but isn't running";
+        if (!info.problems.empty()) {
+            marketplaceUi.installWarning += ": " + info.problems.front();
+        }
+    }
+    return true;
+}
+
+Canvas* App::OpenCanvas() {
+    if (openNoteId.empty()) {
+        return nullptr;
+    }
+    auto canvas = editorUi.canvases.find(openNoteId);
+    return canvas == editorUi.canvases.end() ? nullptr : &canvas->second;
 }
 
 std::string App::UserName() const {
@@ -281,6 +352,9 @@ void App::Frame() {
         break;
     case Screen::Marketplace:
         DrawMarketplaceScreen(*this);
+        break;
+    case Screen::Plugins:
+        DrawPluginsScreen(*this);
         break;
     case Screen::Settings:
         DrawSettingsScreen(*this);

@@ -9,9 +9,18 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Oldest macOS to run on")
 # Raise for each release. The macOS installer is named after it
 project(TrackNote VERSION 0.1.0)
 
+# MinGW: put libstdc++, libgcc and libwinpthread inside the .exe, so it
+# doesn't load another toolchain's DLL (Git Bash's) or need them shipped
+# next to it. -static covers all three. Windows' own DLLs and PDFium are
+# still loaded from their import libraries
+if(MINGW)
+    add_link_options(-static)
+endif()
+
 add_subdirectory(libraries/glfw)
 add_subdirectory(libraries/imgui)
 add_subdirectory(libraries/glad)
+add_subdirectory(libraries/lua)
 
 add_executable(TrackNote
     src/main.cpp
@@ -27,6 +36,9 @@ add_executable(TrackNote
     src/ui/Widgets.cpp
     src/ui/Sidebar.cpp
     src/ui/MarketplaceScreen.cpp
+    src/ui/PluginsScreen.cpp
+    src/ui/PluginCommandsWindow.cpp
+    src/ui/OpenFolder.cpp
     src/ui/SettingsScreen.cpp
     src/ui/ShareDialog.cpp
     src/ui/MarkdownView.cpp
@@ -68,6 +80,9 @@ add_executable(TrackNote
 
     src/files/import/FileImporter.cpp
     src/files/import/ImportController.cpp
+
+    # Lets plugins draw on the open note
+    src/plugins/CanvasPluginHost.cpp
 )
 # MT's DrawingController isn't built into the app. Its Stroke and Color
 # share names with the app's, and two types with one name crash at runtime
@@ -153,6 +168,7 @@ target_link_libraries(TrackNote PRIVATE
         glad
         tracknote_library
         tracknote_tools
+        tracknote_plugin_runtime
         tracknote_account
 )
 
@@ -305,6 +321,76 @@ add_library(tracknote_library STATIC
 target_include_directories(tracknote_library PUBLIC src)
 # The note file holds the undo tree
 target_link_libraries(tracknote_library PUBLIC tracknote_tools)
+
+# Plugin manifests (see PluginFormat.md). No Lua or UI code, so tests
+# can link it without a window
+add_library(tracknote_plugins STATIC
+    src/plugins/PluginManifest.cpp
+    src/plugins/Version.cpp
+    src/plugins/DependencyResolver.cpp
+    src/plugins/PluginPaths.cpp
+    # Checks a downloaded plugin and installs it (marketplace)
+    src/plugins/Sha256.cpp
+    src/plugins/PluginIntegrity.cpp
+    src/plugins/PluginImporter.cpp
+)
+
+target_include_directories(tracknote_plugins PUBLIC src)
+# nlohmann/json reads plugin.json. Only the .cpp files include it
+target_include_directories(tracknote_plugins PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/json/include
+)
+
+foreach(test PluginVersionTests PluginManifestTests DependencyResolverTests
+             PluginIntegrityTests)
+    add_executable(${test} tests/${test}.cpp)
+    target_link_libraries(${test} PRIVATE tracknote_plugins)
+    add_test(NAME ${test} COMMAND ${test})
+endforeach()
+
+# Runs plugins: a sandboxed Lua state each, and the tracknote API they
+# call (see PluginApi.md). Reaches the app only through PluginHost, so
+# tests run it without a window
+add_library(tracknote_plugin_runtime STATIC
+    src/plugins/LuaPlugin.cpp
+    src/plugins/PluginApi.cpp
+    src/plugins/PluginRuntime.cpp
+)
+
+target_link_libraries(tracknote_plugin_runtime PUBLIC
+    tracknote_plugins
+    tracknote_tools
+    lua
+)
+
+# PluginImporterTests also loads what it installs, so it needs the runtime
+foreach(test PluginSandboxTests PluginRuntimeTests PluginImporterTests)
+    add_executable(${test} tests/${test}.cpp)
+    target_link_libraries(${test} PRIVATE tracknote_plugin_runtime)
+    add_test(NAME ${test} COMMAND ${test})
+    # These run plugins that never end on purpose. If the time limit
+    # breaks, fail instead of hanging
+    set_tests_properties(${test} PROPERTIES TIMEOUT 60)
+endforeach()
+
+# The example plugins in plugins/examples, against a real canvas through
+# the app's host. Canvas needs the camera and math code, which aren't in
+# a library
+add_executable(ExamplePluginsTests
+    tests/ExamplePluginsTests.cpp
+    src/plugins/CanvasPluginHost.cpp
+    src/Camera.cpp
+    src/math/Matrix2.cpp
+    src/math/Matrix3.cpp
+    src/math/Vector2.cpp
+    src/math/Vector3.cpp
+)
+target_link_libraries(ExamplePluginsTests PRIVATE tracknote_plugin_runtime)
+target_compile_definitions(ExamplePluginsTests PRIVATE
+    TRACKNOTE_EXAMPLE_PLUGINS="${CMAKE_CURRENT_SOURCE_DIR}/plugins/examples"
+)
+add_test(NAME ExamplePluginsTests COMMAND ExamplePluginsTests)
+set_tests_properties(ExamplePluginsTests PROPERTIES TIMEOUT 60)
 # 
 # add_executable(LibraryTests tests/LibraryTests.cpp)
 # target_link_libraries(LibraryTests PRIVATE tracknote_library)
@@ -396,6 +482,9 @@ if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         )
         target_compile_definitions(TrackNote PRIVATE TRACK_LINUX)
         add_subdirectory(src/LinuxDrawing/poll)
+        # OpenFolder waits for xdg-open on a thread
+        find_package(Threads REQUIRED)
+        target_link_libraries(TrackNote PRIVATE Threads::Threads)
 
         install(TARGETS TrackNote linux_poll DESTINATION bin)
         install(CODE "execute_process (
@@ -419,6 +508,7 @@ elseif (CMAKE_SYSTEM_NAME STREQUAL Windows)
         target_link_libraries(TrackNote PRIVATE
                 hid
                 comctl32
+                shell32 # ShellExecuteW, for Open folder
         )
 elseif (CMAKE_SYSTEM_NAME STREQUAL Darwin)
     target_sources(TrackNote PRIVATE

@@ -18,16 +18,51 @@ static const char* kCategories[] = {"Trending", "Productivity",
                                     "Math & Science", "Drawing & Art",
                                     "Automation"};
 
+/*
+ * Gets a plugin from the server and installs it. A download that fails,
+ * is corrupted or isn't valid is dropped and the reason shown, with
+ * nothing installed. Without a download step yet (fetchPlugin is empty)
+ * it only marks the listing installed until exit
+ */
+static void InstallPlugin(App& app, const std::string& id) {
+    MarketplaceUi& ui = app.marketplaceUi;
+    ui.installError.clear();
+    ui.installWarning.clear();
+    if (!ui.fetchPlugin) {
+        ui.installed[id] = true;
+        return;
+    }
+    DownloadedPlugin download;
+    std::string error;
+    if (!ui.fetchPlugin(id, download, error)) {
+        ui.installError = error.empty() ? "The download failed" : error;
+        return;
+    }
+    app.ImportPlugin(download);
+}
+
+// A message as one line, since the plugin checks can give several
+static std::string OneLine(std::string text) {
+    for (size_t at = 0; (at = text.find('\n', at)) != std::string::npos;) {
+        text.replace(at, 1, "  \xC2\xB7  "); // a dot between the reasons
+    }
+    return text;
+}
+
+// Installed for real, or marked installed until exit
+static bool IsInstalled(App& app, const PluginListing& listing) {
+    return app.marketplaceUi.installed[listing.id] || app.HasPlugin(listing.id);
+}
+
 // A plugin that's installed can't be downloaded again
 static void DrawGetButton(App& app, const PluginListing& listing,
                           const char* label, float height) {
-    bool& installed = app.marketplaceUi.installed[listing.id];
+    bool installed = IsInstalled(app, listing);
     ImGui::PushID(listing.id.c_str());
     ImGui::BeginDisabled(installed);
     if (ui::Button("##get", app.fonts, installed ? Icon::Check : Icon::Download,
                    installed ? "Installed" : label, !installed, height)) {
-        // TODO: download it from the server and import it
-        installed = true;
+        InstallPlugin(app, listing.id);
     }
     ImGui::EndDisabled();
     ImGui::PopID();
@@ -131,8 +166,7 @@ static void DrawPluginCard(App& app, ImVec2 pos, ImVec2 size,
                      Palette::TextFaint, downloads.c_str());
     }
 
-    const char* label =
-        app.marketplaceUi.installed[listing.id] ? "Installed" : "Get";
+    const char* label = IsInstalled(app, listing) ? "Installed" : "Get";
     float buttonWidth = ui::Measure(app.fonts.medium, label).x + 60;
     ImGui::SetCursorScreenPos(ImVec2(end.x - 16 - buttonWidth, footerY + 7));
     DrawGetButton(app, listing, "Get", 32);
@@ -211,7 +245,29 @@ void DrawMarketplaceScreen(App& app) {
         DrawHero(app, ImVec2(start.x + kPad, start.y + 24), inner, *all[0]);
     }
 
-    ImGui::SetCursorScreenPos(ImVec2(start.x + kPad, start.y + 298));
+    // Why an install failed, or didn't run. Pushes the rest of the page
+    // down while it's there
+    const bool failed = !ui.installError.empty();
+    const std::string& notice = failed ? ui.installError : ui.installWarning;
+    float noticeHeight = 0;
+    if (!notice.empty()) {
+        noticeHeight = 30;
+        ImVec2 at(start.x + kPad, start.y + 24 + 250 + 12);
+        ImVec2 noticeEnd(start.x + kPad + inner, at.y + 24);
+        std::string text = OneLine(notice);
+        ImGui::SetCursorScreenPos(at);
+        ImGui::InvisibleButton("##install-notice",
+                               ImVec2(inner, noticeEnd.y - at.y));
+        ui::DrawText(ImGui::GetWindowDrawList(), app.fonts.body, at,
+                     failed ? Palette::Error : Palette::Warning,
+                     ui::Ellipsize(app.fonts.body, text, inner).c_str());
+        if (ImGui::IsItemHovered()) {
+            ui::Tooltip(text.c_str()); // the whole message
+        }
+    }
+
+    ImGui::SetCursorScreenPos(
+        ImVec2(start.x + kPad, start.y + 298 + noticeHeight));
     for (int i = 0; i < IM_ARRAYSIZE(kCategories); i++) {
         ImGui::PushID(i);
         if (ui::Chip("##category", app.fonts.body, kCategories[i],
@@ -229,7 +285,7 @@ void DrawMarketplaceScreen(App& app) {
     constexpr float kCardHeight = 220.0f;
     int columns = std::max(1, static_cast<int>((inner + kGap) / (300 + kGap)));
     float cardWidth = (inner - kGap * (columns - 1)) / columns;
-    float gridY = start.y + 346;
+    float gridY = start.y + 346 + noticeHeight;
     for (size_t i = 0; i < shown.size(); i++) {
         int column = static_cast<int>(i) % columns;
         int row = static_cast<int>(i) / columns;

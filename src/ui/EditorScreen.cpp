@@ -2,6 +2,7 @@
 #include "./CanvasCue.hpp"
 #include "./CommentsUi.hpp"
 #include "./Icons.hpp"
+#include "./PluginCommandsWindow.hpp"
 #include "./MarkdownView.hpp"
 #include "./UndoHistory.hpp"
 #include "./Widgets.hpp"
@@ -2187,6 +2188,11 @@ void DrawEditorScreen(App& app) {
     }
     ImGui::SetItemTooltip("The draw key, and the keys for the drawing mode, "
                           "cue, pen, eraser and trackpad area");
+    ImGui::SameLine();
+    if (ImGui::Button("Plugins")) {
+        ui.showPluginCommands = !ui.showPluginCommands;
+    }
+    ImGui::SetItemTooltip("Commands from installed plugins");
     ImGui::EndGroup();
     ui.headerWidth = ImGui::GetItemRectSize().x;
 
@@ -2246,6 +2252,8 @@ void DrawEditorScreen(App& app) {
         if (!viewOnly) {
             DrawUndoHistory(canvas, ui.showHistory,
                             [&ui] { LeaveTextBoxes(ui); });
+            // Plugin commands change the canvas, so a viewer can't run them
+            DrawPluginCommandsWindow(app, canvas);
         }
         Person user = app.source ? app.source->GetCurrentUser()
                                  : Person{"local:me", "Me"};

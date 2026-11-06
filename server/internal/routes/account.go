@@ -319,3 +319,190 @@ func DeleteAccount(storage *storage.S3FileStore) http.HandlerFunc {
 		}
 	}
 }
+
+type emailUpdateRequest struct {
+	NewEmail string `json:"new_email"`
+}
+
+func RequestEmailUpdate(c *email.EmailClient) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		logger := middleware.GetLogger(r.Context())
+		userId := middleware.GetUserID(r.Context())
+		globalSel := middleware.GetGlobalSelector(r.Context())
+
+		data, err := io.ReadAll(r.Body)
+
+		if err != nil {
+			logger.Error("Failed to read update request", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		req := emailUpdateRequest{}
+
+		err = json.Unmarshal(data, &req)
+
+		if err != nil {
+			logger.Error("Failed to unmarshal update request", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		q, tx := middleware.GetQueries(r.Context())
+
+		hasBasic, err := q.UserHasBasicInfo(r.Context(), userId)
+
+		if err != nil {
+			logger.Error("Failed to check if user has basic login info", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		if !hasBasic {
+			logger.Error("Changing email is only supported on basic authentication")
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		email, emailHash := globalSel.EncryptData([]byte(req.NewEmail))
+
+		has, err := q.HasEmail(r.Context(), emailHash)
+
+		if err != nil {
+			logger.Error("Failed to check if email exists in database", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		if has {
+			logger.Error("Email already exists in database", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		token := [256]byte{}
+
+		rand.Read(token[:])
+
+		err = q.CreateEmailUpdateToken(r.Context(), queries.CreateEmailUpdateTokenParams{
+			UserID:       userId,
+			UpdateToken:  token[:],
+			NewEmail:     email,
+			NewEmailHash: emailHash,
+			Expiry:       time.Now().Add(10 * time.Minute),
+		})
+
+		if err != nil {
+			logger.Error("Failed to create email update token", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		err = c.SendEmail(fmt.Sprintf(`You are recieving this email because someone wanted to switch their registered email to this one.
+If you did not ask for this, please disregard the email, otherwise, paste the following token into the app.
+%s`, base64.RawURLEncoding.EncodeToString(token[:])), req.NewEmail)
+
+		if err != nil {
+			logger.Error("Failed to send update token", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		err = tx.Commit(r.Context())
+
+		if err != nil {
+			logger.Error("Failed to commit update token", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		pool := middleware.GetPool(r.Context())
+
+		time.AfterFunc(15*time.Minute, func() {
+			q := queries.New(pool)
+
+			_, err := q.RemoveUpdateToken(context.Background(), token[:])
+
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				logger.Error("Failed to delete update token", "error", err)
+			}
+		})
+
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
+type updateInfo struct {
+	Token string `json:"token"`
+}
+
+func UpdateEmail(w http.ResponseWriter, r *http.Request) {
+	logger := middleware.GetLogger(r.Context())
+	userId := middleware.GetUserID(r.Context())
+
+	data, err := io.ReadAll(r.Body)
+
+	if err != nil {
+		logger.Error("Failed to read update request", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	info := updateInfo{}
+
+	err = json.Unmarshal(data, &info)
+
+	if err != nil {
+		logger.Error("Failed to unmarshal update request", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	token, err := base64.RawURLEncoding.DecodeString(info.Token)
+
+	if err != nil {
+		logger.Error("Failed to decode update token", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	q, tx := middleware.GetQueries(r.Context())
+
+	emailInfo, err := q.RemoveUpdateToken(r.Context(), token)
+
+	if err != nil {
+		logger.Error("Failed to remove email update token", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	if emailInfo.UserID != userId {
+		logger.Error("Incorrect user id", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	if emailInfo.Expiry.Before(time.Now()) {
+		logger.Error("Update token expired", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	err = q.UpdateUserEmail(r.Context(), emailInfo.NewEmail, emailInfo.NewEmailHash, userId)
+
+	if err != nil {
+		logger.Error("Failed to update user email", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	err = tx.Commit(r.Context())
+
+	if err != nil {
+		logger.Error("Failed to commit update", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+}

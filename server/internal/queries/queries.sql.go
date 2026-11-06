@@ -85,6 +85,32 @@ func (q *Queries) CreateBasicInfo(ctx context.Context, arg CreateBasicInfoParams
 	return err
 }
 
+const CreateEmailUpdateToken = `-- name: CreateEmailUpdateToken :exec
+insert into email_update_tokens(
+    user_id, update_token, new_email,
+    new_email_hash, expiry
+) values ($1, $2, $3, $4, $5)
+`
+
+type CreateEmailUpdateTokenParams struct {
+	UserID       int64
+	UpdateToken  []byte
+	NewEmail     []byte
+	NewEmailHash []byte
+	Expiry       time.Time
+}
+
+func (q *Queries) CreateEmailUpdateToken(ctx context.Context, arg CreateEmailUpdateTokenParams) error {
+	_, err := q.db.Exec(ctx, CreateEmailUpdateToken,
+		arg.UserID,
+		arg.UpdateToken,
+		arg.NewEmail,
+		arg.NewEmailHash,
+		arg.Expiry,
+	)
+	return err
+}
+
 const CreateNoteInfo = `-- name: CreateNoteInfo :exec
 insert into notes (key, iv, owner, name_hash, name, object_id, last_update) values ($1, $2, $3, $4, $5, $6, now())
 `
@@ -729,6 +755,17 @@ func (q *Queries) HasBasicInfo(ctx context.Context, usernameHash []byte) (bool, 
 	return exists, err
 }
 
+const HasEmail = `-- name: HasEmail :one
+select exists (select 1 from users where email_hash=$1)
+`
+
+func (q *Queries) HasEmail(ctx context.Context, emailHash []byte) (bool, error) {
+	row := q.db.QueryRow(ctx, HasEmail, emailHash)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const HasKey = `-- name: HasKey :one
 select exists (select 1 from keys where name=$1)
 `
@@ -772,6 +809,29 @@ delete from note_shared_with where note_id=$1 and user_id=$2
 func (q *Queries) RemoveNoteSharedWith(ctx context.Context, noteID int64, userID int64) error {
 	_, err := q.db.Exec(ctx, RemoveNoteSharedWith, noteID, userID)
 	return err
+}
+
+const RemoveUpdateToken = `-- name: RemoveUpdateToken :one
+delete from email_update_tokens where update_token=$1 returning user_id, new_email, new_email_hash, expiry
+`
+
+type RemoveUpdateTokenRow struct {
+	UserID       int64
+	NewEmail     []byte
+	NewEmailHash []byte
+	Expiry       time.Time
+}
+
+func (q *Queries) RemoveUpdateToken(ctx context.Context, updateToken []byte) (RemoveUpdateTokenRow, error) {
+	row := q.db.QueryRow(ctx, RemoveUpdateToken, updateToken)
+	var i RemoveUpdateTokenRow
+	err := row.Scan(
+		&i.UserID,
+		&i.NewEmail,
+		&i.NewEmailHash,
+		&i.Expiry,
+	)
+	return i, err
 }
 
 const ResetSessionExpiry = `-- name: ResetSessionExpiry :exec
@@ -853,6 +913,26 @@ func (q *Queries) UpdateSharePermission(ctx context.Context, permission Permissi
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const UpdateUserEmail = `-- name: UpdateUserEmail :exec
+update users set email=$1, email_hash=$2 where id=$3
+`
+
+func (q *Queries) UpdateUserEmail(ctx context.Context, email []byte, emailHash []byte, iD int64) error {
+	_, err := q.db.Exec(ctx, UpdateUserEmail, email, emailHash, iD)
+	return err
+}
+
+const UserHasBasicInfo = `-- name: UserHasBasicInfo :one
+select exists (select 1 from user_basic_auth where user_id=$1)
+`
+
+func (q *Queries) UserHasBasicInfo(ctx context.Context, userID int64) (bool, error) {
+	row := q.db.QueryRow(ctx, UserHasBasicInfo, userID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const ValidateUserSession = `-- name: ValidateUserSession :one

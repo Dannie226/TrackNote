@@ -17,8 +17,17 @@ select id from users where email_hash=$1;
 select email, email_hash, exists (select 1 from user_basic_auth where user_id=$1) as has_password
 from users where id=$1;
 
+-- name: UserHasBasicInfo :one
+select exists (select 1 from user_basic_auth where user_id=$1);
+
 -- name: HasBasicInfo :one
 select exists (select 1 from user_basic_auth where username_hash=$1);
+
+-- name: HasEmail :one
+select exists (select 1 from users where email_hash=$1);
+
+-- name: UpdateUserEmail :exec
+update users set email=$1, email_hash=$2 where id=$3;
 
 -- name: CreateBasicInfo :exec
 insert into user_basic_auth (
@@ -197,3 +206,12 @@ delete from notes where owner=$1 returning object_id;
 
 -- name: DeleteUserPlugins :many
 delete from plugins where owner=$1 returning object_id;
+
+-- name: CreateEmailUpdateToken :exec
+insert into email_update_tokens(
+    user_id, update_token, new_email,
+    new_email_hash, expiry
+) values ($1, $2, $3, $4, $5);
+
+-- name: RemoveUpdateToken :one
+delete from email_update_tokens where update_token=$1 returning user_id, new_email, new_email_hash, expiry;

@@ -60,6 +60,14 @@ type DeleteToken struct {
 	Expiry time.Time
 }
 
+type EmailUpdateToken struct {
+	UserID       int64
+	UpdateToken  []byte
+	NewEmail     []byte
+	NewEmailHash []byte
+	Expiry       time.Time
+}
+
 type Key struct {
 	ID        int64
 	Name      string

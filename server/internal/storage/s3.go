@@ -16,6 +16,7 @@ import (
 	"github.com/Dannie226/TrackNote/server/internal/queries"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -194,6 +195,8 @@ func (s *S3FileStore) writeToBucket(
 		return nil
 	}
 
+	parts := types.CompletedMultipartUpload{}
+
 	for {
 		buf.Reset()
 		n, err := io.CopyN(w, file, 8*MB)
@@ -227,7 +230,7 @@ func (s *S3FileStore) writeToBucket(
 
 		cl := int64(buf.Len())
 
-		_, err = s.client.UploadPart(ctx, &s3.UploadPartInput{
+		info, err := s.client.UploadPart(ctx, &s3.UploadPartInput{
 			Bucket:        s.bucket,
 			Key:           &objectID,
 			UploadId:      uploadIdInfo.UploadId,
@@ -253,6 +256,14 @@ func (s *S3FileStore) writeToBucket(
 			)
 		}
 
+		p := new(int32)
+		*p = partNum
+
+		parts.Parts = append(parts.Parts, types.CompletedPart{
+			ETag:       info.ETag,
+			PartNumber: p,
+		})
+
 		if n != 8*MB {
 			break
 		}
@@ -261,9 +272,10 @@ func (s *S3FileStore) writeToBucket(
 	}
 
 	_, err = s.client.CompleteMultipartUpload(ctx, &s3.CompleteMultipartUploadInput{
-		Bucket:   s.bucket,
-		Key:      &objectID,
-		UploadId: uploadIdInfo.UploadId,
+		Bucket:          s.bucket,
+		Key:             &objectID,
+		UploadId:        uploadIdInfo.UploadId,
+		MultipartUpload: &parts,
 	})
 
 	if err != nil {

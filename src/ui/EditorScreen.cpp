@@ -16,7 +16,6 @@
 #include <functional>
 #include <cmath>
 #include <optional>
-#include <limits.h>
 
 #include "ml/GlyphImage.hpp"
 #include "ml/StrokeExport.h"
@@ -31,6 +30,7 @@
 
 #include "../../packaging/AppPaths.hpp"
 #include "ml/NoteIndex.h"
+#include "ml/TextIndex.h"
 
 // Draws the lassoed strokes into a 28 by 28 picture. False if nothing is lassoed
 static bool BuildGlyph(Canvas& canvas, std::vector<unsigned char>& img) {
@@ -207,11 +207,9 @@ static std::string IndexPage(Canvas& canvas, int page, const std::string& noteId
 static void ConvertPage(Canvas& canvas, const std::string& noteId, std::string& text) {
     text.clear();
     int page = canvas.curPageIndex();
-    std::string error = IndexPage(canvas, page, noteId);
-    gFind.loadedNote.clear();          // the Find window reloads the index next time it draws
+    std::string error = textindex::IndexPage(canvas, page, noteId);
     if (!error.empty()) { text = error; return; }
-    std::ifstream in(IndexDir(noteId) / ("page" + std::to_string(page) + ".txt"));
-    text.assign((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    text = textindex::ReadFile(textindex::DirFor(noteId) / ("page" + std::to_string(page) + ".txt"));
 }
 
 static void DrawRecognitionTest(Canvas& canvas, const std::string& noteId) {
@@ -1792,6 +1790,91 @@ static void DrawPagesWindow(EditorUi& ui, Canvas& canvas,
     ImGui::End();
 }
 
+static bool gTextWindowOpen = true;
+
+static void DrawTextWindow(App& app, Canvas& canvas, const NoteSummary& note) {
+    if (!gTextWindowOpen) return;
+    ImGui::SetNextWindowSize(ImVec2(340, 0), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Search and related notes", &gTextWindowOpen)) { ImGui::End(); return; }
+
+    static char query[96] = "";
+    static std::string message;
+    std::string openId;
+    int openPage = 0;
+
+    if (ImGui::Button("Index this page"))
+        message = textindex::IndexPage(canvas, canvas.curPageIndex(), note.id);
+    ImGui::SameLine();
+    if (ImGui::Button("Index all pages")) {
+        message.clear();
+        for (int i = 0; i < canvas.pageCount() && message.empty(); i++)
+            message = textindex::IndexPage(canvas, i, note.id);
+        if (message.empty()) textindex::ForgetPagesFrom(note.id, canvas.pageCount());
+    }
+    if (!message.empty()) ImGui::TextWrapped("%s", message.c_str());
+
+    ImGui::Separator();
+    ImGui::SetNextItemWidth(-1);
+    ImGui::InputTextWithHint("##notesearch", "Search the handwriting in all notes", query, sizeof(query));
+    if (query[0]) {
+        static std::string lastQuery;
+        static int lastGeneration = -1;
+        static std::vector<textindex::Hit> hits;
+        if (lastQuery != query || lastGeneration != textindex::Generation()) {
+            hits = textindex::Search(query);
+            lastQuery = query;
+            lastGeneration = textindex::Generation();
+        }
+        if (hits.empty()) ImGui::TextDisabled("No note has that text.");
+        for (int i = 0; i < static_cast<int>(hits.size()); i++) {
+            const NoteSummary* n = app.library.FindNote(hits[i].noteId);
+            if (!n) continue;
+            ImGui::PushID(i);
+            std::string label = n->title + "  (page " + std::to_string(hits[i].page + 1) + ")";
+            if (ImGui::Selectable(label.c_str())) { openId = hits[i].noteId; openPage = hits[i].page; }
+            ImGui::TextDisabled("read as \"%s\"   %d%%   %d match%s", hits[i].read.c_str(),
+                                static_cast<int>(hits[i].confidence * 100 + 0.5f), hits[i].count,
+                                hits[i].count == 1 ? "" : "es");
+            ImGui::PopID();
+        }
+    }
+
+    ImGui::Separator();
+    ImGui::TextUnformatted("Related notes");
+    static std::string relatedFor;
+    static int relatedGeneration = -1;
+    static size_t relatedTags = 0;
+    static std::vector<textindex::Related> related;
+    if (relatedFor != note.id || relatedGeneration != textindex::Generation() || relatedTags != note.tags.size()) {
+        related = textindex::RelatedTo(note.id, [&](const std::string& id) {
+            std::set<std::string> out;
+            if (const NoteSummary* n = app.library.FindNote(id)) textindex::TagWords(n->tags, out);
+            return out;
+        });
+        relatedFor = note.id;
+        relatedGeneration = textindex::Generation();
+        relatedTags = note.tags.size();
+    }
+    if (related.empty()) ImGui::TextDisabled("None yet. Index this note and another one that shares a topic.");
+    for (int i = 0; i < static_cast<int>(related.size()); i++) {
+        const NoteSummary* n = app.library.FindNote(related[i].noteId);
+        if (!n) continue;
+        ImGui::PushID(1000 + i);
+        if (ImGui::Selectable(n->title.c_str())) { openId = related[i].noteId; openPage = 0; }
+        std::string shared;
+        for (const std::string& w : related[i].shared) shared += (shared.empty() ? "" : ", ") + w;
+        ImGui::TextDisabled("shares: %s", shared.c_str());
+        ImGui::PopID();
+    }
+    ImGui::End();
+
+    if (!openId.empty()) {
+        app.OpenNote(openId);
+        Canvas& other = app.editorUi.canvases[openId];
+        if (openPage < other.pageCount()) other.goToPage(openPage);
+    }
+}
+
 void DrawEditorScreen(App& app) {
     EditorUi& ui = app.editorUi;
     const NoteSummary* note = app.library.FindNote(app.openNoteId);
@@ -1852,6 +1935,9 @@ void DrawEditorScreen(App& app) {
         gFind.open = !gFind.open;
         gFind.focusBox = gFind.open;
     }
+    ImGui::SameLine();
+    if (ImGui::Button("Text")) gTextWindowOpen = !gTextWindowOpen;
+    ImGui::SetItemTooltip("Search the handwriting in every note, and see related notes");
     ImGui::EndGroup();
     ui.headerWidth = ImGui::GetItemRectSize().x;
 
@@ -1888,6 +1974,7 @@ void DrawEditorScreen(App& app) {
         DrawPagesWindow(ui, canvas, note->id);
         DrawFindWindow(ui, canvas, note->id);
         DrawRecognitionTest(canvas, note->id);
+        DrawTextWindow(app, canvas, *note);
         DrawTrackpadAreaWindow(ui, app.input);
         DrawShortcutsWindow(ui.shortcuts, ui.drawKey, ui.showShortcuts);
         DrawUndoHistory(canvas, ui.showHistory);

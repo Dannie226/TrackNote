@@ -31,10 +31,21 @@ struct Layer {
     std::vector<Stroke> strokes;
 };
 
+// Typed text on a page, in world coordinates. Text wraps at width
+struct TextBox {
+    float x;
+    float y;
+    float width;
+    float size; // font size
+    std::string text;
+    bool fixedWidth = false; // resized, until then it fits its text
+};
+
 struct Page {
 
     std::vector<Layer> layers;
     int activeLayer = 0;
+    std::vector<TextBox> textBoxes;
 
 };
 
@@ -147,6 +158,9 @@ public:
     std::vector<Layer>& layers() { return pages[curPage].layers; }
     const std::vector<Layer>& layers() const { return pages[curPage].layers; }
 
+
+    // Not in the undo tree or the note file yet
+    std::vector<TextBox>& TextBoxes(int page) { return pages[page].textBoxes; }
 
     const std::vector<Stroke>& GetStrokes() const { return pages[curPage].layers[pages[curPage].activeLayer].strokes; }
     /*

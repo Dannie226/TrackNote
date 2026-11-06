@@ -120,11 +120,18 @@ void DrawSidebar(App& app, float width) {
     ImGui::PopStyleVar();
     ImGui::EndGroup();
 
-    // Account footer
+    // Account footer, which opens the account settings
     float footerY = origin.y + height - 72;
+    ImGui::SetCursorScreenPos(ImVec2(origin.x, footerY));
+    if (ImGui::InvisibleButton("##account", ImVec2(width, 72))) {
+        app.screen = Screen::Settings;
+    }
+    bool settings = app.screen == Screen::Settings;
+    bool hovered = ImGui::IsItemHovered();
     draw->AddRectFilled(ImVec2(origin.x, footerY),
                         ImVec2(origin.x + width, origin.y + height),
-                        Palette::SidebarBg);
+                        settings || hovered ? Palette::SidebarActive
+                                            : Palette::SidebarBg);
     draw->AddLine(ImVec2(origin.x + 20, footerY),
                   ImVec2(origin.x + width - 20, footerY),
                   Palette::SidebarActive);
@@ -135,4 +142,8 @@ void DrawSidebar(App& app, float width) {
     std::string count = std::to_string(app.library.CountNotes("")) + " Notes";
     ui::DrawText(draw, app.fonts.small, ImVec2(origin.x + 66, footerY + 38),
                  Palette::SidebarText, count.c_str());
+    ui::DrawText(draw, app.fonts.medium,
+                 ImVec2(origin.x + width - 34, footerY + 27),
+                 settings ? Palette::Rgb(0xA78BFA) : Palette::SidebarText,
+                 Icon::Settings);
 }

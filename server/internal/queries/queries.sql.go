@@ -678,14 +678,19 @@ func (q *Queries) GetSharedWith(ctx context.Context, noteID int64) ([]GetSharedW
 }
 
 const GetSubjectUserID = `-- name: GetSubjectUserID :one
-select user_id from user_oidc_auth where unique_id=$1 and issuer=$2
+select user_id, exists (select 1 from user_basic_auth where user_id=user_id) from user_oidc_auth where unique_id=$1 and issuer=$2
 `
 
-func (q *Queries) GetSubjectUserID(ctx context.Context, uniqueID string, issuer string) (int64, error) {
+type GetSubjectUserIDRow struct {
+	UserID int64
+	Exists bool
+}
+
+func (q *Queries) GetSubjectUserID(ctx context.Context, uniqueID string, issuer string) (GetSubjectUserIDRow, error) {
 	row := q.db.QueryRow(ctx, GetSubjectUserID, uniqueID, issuer)
-	var user_id int64
-	err := row.Scan(&user_id)
-	return user_id, err
+	var i GetSubjectUserIDRow
+	err := row.Scan(&i.UserID, &i.Exists)
+	return i, err
 }
 
 const GetUploadTokenId = `-- name: GetUploadTokenId :one

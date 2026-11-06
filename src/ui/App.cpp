@@ -1,5 +1,6 @@
 #include "./App.hpp"
 
+#include "auth/Wipe.hpp"
 #include "model/DiskNoteSource.hpp"
 
 #include "imgui.h"
@@ -82,6 +83,11 @@ bool App::LogIn() {
 
 void App::LogOut() {
     EndSession(session);
+    // Don't leave typed passwords or the last user's details behind
+    Wipe(accountUi.currentPassword, sizeof(accountUi.currentPassword));
+    Wipe(accountUi.newPassword, sizeof(accountUi.newPassword));
+    Wipe(accountUi.confirmPassword, sizeof(accountUi.confirmPassword));
+    accountUi = AccountUi{};
     loginUi.error.clear();
     loginUi.notice.clear();
     loginUi.registering = false;

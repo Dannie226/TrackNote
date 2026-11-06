@@ -16,7 +16,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const source = fs.readFileSync(path.join(here, "..", "script.ts"), "utf8");
 
 const start = source.indexOf("class Vector2");
-const end = source.indexOf("class ExpandableBuffer");
+const end = source.indexOf("// ---- Note file parsing");
 assert.ok(start >= 0 && end > start, "could not locate Vector2/Camera in script.ts");
 
 const js = stripTypeScriptTypes(source.slice(start, end));

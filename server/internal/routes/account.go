@@ -173,7 +173,7 @@ func RequestDelete(c *email.EmailClient) http.HandlerFunc {
 			return
 		}
 
-		err = c.SendEmail(fmt.Sprintf(`You are recieving this email because someone requested an account deletion.
+		err = c.SendEmail("Verify account deletion", fmt.Sprintf(`You are recieving this email because someone requested an account deletion.
 If that was not you, please disregard the email.
 If it was you, please click the following link to delete your account.
 <a href="%s">%s</a>`, redirectURL, redirectURL), string(email))
@@ -398,7 +398,7 @@ func RequestEmailUpdate(c *email.EmailClient) http.HandlerFunc {
 			return
 		}
 
-		err = c.SendEmail(fmt.Sprintf(`You are recieving this email because someone wanted to switch their registered email to this one.
+		err = c.SendEmail("Verify email change", fmt.Sprintf(`You are recieving this email because someone wanted to switch their registered email to this one.
 If you did not ask for this, please disregard the email, otherwise, paste the following token into the app.
 %s`, base64.RawURLEncoding.EncodeToString(token[:])), req.NewEmail)
 

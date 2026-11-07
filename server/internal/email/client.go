@@ -34,7 +34,7 @@ func NewClient(cfg EmailConfig) *EmailClient {
 	}
 }
 
-func (c *EmailClient) SendEmail(message string, to string) error {
+func (c *EmailClient) SendEmail(subject, message string, to string) error {
 	if c == nil {
 		return nil
 	}
@@ -96,12 +96,12 @@ func (c *EmailClient) SendEmail(message string, to string) error {
 		return fmt.Errorf("Failed to add email recipient: %w", err)
 	}
 
-	fmt.Fprintf(buf, "From: %s\n", c.cfg.Emailer)
-	fmt.Fprintf(buf, "To: %s\n", to)
+	fmt.Fprintf(buf, `From: %s\n
+To: %s
+Subject: %s
+Content-Type: text/html; charset=utf-8
 
-	fmt.Fprintf(buf, "Subject: Verify Your Email!\n\n")
-
-	buf.WriteString(message)
+%s`, c.cfg.Emailer, to, subject, message)
 
 	w, err := conn.Data()
 

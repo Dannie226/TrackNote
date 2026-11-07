@@ -166,16 +166,14 @@ func (a *BasicAuthenticator) CreateUser(ctx context.Context, q *queries.Queries,
 		return session.SessionInfo{}, fmt.Errorf("Failed to insert basic auth info into database: %w", err)
 	}
 
-	b := strings.Builder{}
+	redirURL := fmt.Sprintf("https://tracknoteapp.com/account/basic/create/page?verification_id=%s", verString)
 
-	fmt.Fprintf(&b, `You are recieving this email because an account with TrackNote was registered using this email.
+	err = a.c.SendEmail("Verify your email", fmt.Sprintf(`You are recieving this email because an account with TrackNote was registered using this email.
 If you did not register with us, please disregard the email.
 If you did register with us, please click the following link.
-<a href="https://tracknoteapp.com/account/basic/create/page?verification_id=%s">https://tracknoteapp.com/account/basic/create/page?verification_id=%s</a>`,
-		verString, verString,
-	)
-
-	err = a.c.SendEmail(b.String(), basicInfo.Email)
+<a href="%s">%s</a>`,
+		redirURL, redirURL,
+	), basicInfo.Email)
 
 	if err != nil {
 		return session.SessionInfo{}, fmt.Errorf("Failed to send verification email: %w", err)

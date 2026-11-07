@@ -9,7 +9,6 @@ import (
 
 	"github.com/Dannie226/TrackNote/server/internal/keys"
 	"github.com/Dannie226/TrackNote/server/internal/queries"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // Authenticates all routes not set in the whitelist.
@@ -63,10 +62,7 @@ func AuthMiddleware(whitelist []string, userSelector *keys.SelectingEncrypter, m
 			}
 
 			poolQueries := queries.New(GetPool(r.Context()))
-			err = poolQueries.ResetSessionExpiry(r.Context(), pgtype.Timestamptz{
-				Time:  time.Now().Add(2 * time.Hour),
-				Valid: true,
-			}, id)
+			err = poolQueries.ResetSessionExpiry(r.Context(), time.Now().Add(2*time.Hour), id)
 
 			if err != nil {
 				logger.Error("Failed to reset session expiry", "error", err)

@@ -180,7 +180,7 @@ If you did not register with us, please disregard the email.
 If you did register with us, please copy the following link into your browser.
 %s`, redirectURL)
 
-	_, err = a.c.SendEmail(ctx, email.CreateMessage("Verify your email", htmlContent, textContent, string(userEmail)))
+	_, err = a.c.SendEmail(ctx, email.CreateMessage("Verify your email", htmlContent, textContent, basicInfo.Email))
 
 	if err != nil {
 		return session.SessionInfo{}, fmt.Errorf("Failed to send verification email: %w", err)

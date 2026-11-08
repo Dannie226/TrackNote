@@ -31,3 +31,6 @@ imgui.ini
 
 # WebViewer build
 /web-viewer/script.js
+
+# Server build
+/server/tracknote_server

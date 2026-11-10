@@ -98,16 +98,16 @@ func deleteItems(c chan string, bucket *string, client *s3.Client) {
 	for {
 		if q.len() == 0 {
 			q.insert(<-c)
-		} else {
-		outer:
-			for {
-				select {
-				case id := <-c:
-					q.insert(id)
+		}
 
-				default:
-					break outer
-				}
+	outer:
+		for {
+			select {
+			case id := <-c:
+				q.insert(id)
+
+			default:
+				break outer
 			}
 		}
 

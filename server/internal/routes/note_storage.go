@@ -345,6 +345,63 @@ func GetPublicNote(storage *storage.S3FileStore, manager *keys.KeyManager) http.
 	}
 }
 
+type ownCopyInfo struct {
+	FileName string `json:"file_name"`
+	CopyName string `json:"copy_name"`
+}
+
+func CopyOwnedNote(storage *storage.S3FileStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		logger := middleware.GetLogger(r.Context())
+		userId := middleware.GetUserID(r.Context())
+		userSel := middleware.GetUserSelector(r.Context())
+
+		buf, err := io.ReadAll(r.Body)
+
+		if err != nil {
+			logger.Error("Failed to read request body", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		info := ownCopyInfo{}
+
+		err = json.Unmarshal(buf, &info)
+
+		if err != nil {
+			logger.Error("Failed to unmarshal copy request", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		q, tx := middleware.GetQueries(r.Context())
+
+		err = storage.CopyNote(
+			r.Context(),
+			info.FileName, info.CopyName,
+			userId, userSel,
+			userId, userSel,
+			q,
+		)
+
+		if err != nil {
+			logger.Error("Failed to copy note", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		err = tx.Commit(r.Context())
+
+		if err != nil {
+			logger.Error("Failed to commit note copy", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
 type deleteInfo struct {
 	FileName string `json:"file_name"`
 }

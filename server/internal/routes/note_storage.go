@@ -245,14 +245,11 @@ func GetSharedNoteFile(storage *storage.FileStore) http.HandlerFunc {
 			return
 		}
 
-		written, err := storage.GetNote(r.Context(), w, fileName, ownerId, ownerSel, q)
+		err = storage.GetNote(r.Context(), w, fileName, ownerId, ownerSel, q)
 
 		if err != nil {
 			logger.Error("Failed to read note", "error", err)
-
-			if !written {
-				http.Error(w, "Failed to get shared note", http.StatusInternalServerError)
-			}
+			w.WriteHeader(http.StatusInternalServerError)
 
 			return
 		}
@@ -326,17 +323,15 @@ func GetPublicNote(storage *storage.FileStore, manager *keys.KeyManager) http.Ha
 
 		if err != nil {
 			logger.Error("Failed to decrypt file name", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
 		}
 
-		written, err := storage.GetNote(r.Context(), w, string(fileName), pubInfo.Owner, userEnc, q)
+		err = storage.GetNote(r.Context(), w, string(fileName), pubInfo.Owner, userEnc, q)
 
 		if err != nil {
 			logger.Error("Failed to read note", "error", err)
-
-			if !written {
-				w.WriteHeader(http.StatusInternalServerError)
-			}
-
+			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 	}

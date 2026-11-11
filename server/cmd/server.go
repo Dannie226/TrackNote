@@ -40,7 +40,7 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 		return nil, fmt.Errorf("Failed to create google OIDC authenticator: %w", err)
 	}
 
-	strg := storage.NewFileStore(awsCfg, "tracknote-bucket")
+	strg := storage.NewFileStore(storage.NewS3Backend(awsCfg, "tracknote-bucket"))
 
 	mux.Handle("/account/basic/", http.StripPrefix("/account/basic", basicAuthenticator.GetHandler()))
 

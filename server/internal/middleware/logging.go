@@ -25,7 +25,7 @@ func (w *statusResponseWriter) Header() http.Header {
 
 func (w *statusResponseWriter) WriteHeader(code int) {
 	if w.writtenHeader {
-		slog.Error("Response writer has already written the header")
+		slog.Warn("WriteHeader has already been called")
 		return
 	}
 
@@ -52,7 +52,7 @@ func LoggingMiddleware(h http.Handler) http.Handler {
 		w2 := statusResponseWriter{
 			w:             w,
 			writtenHeader: false,
-			statusCode:    0,
+			statusCode:    200,
 		}
 
 		start := time.Now()

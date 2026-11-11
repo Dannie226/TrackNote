@@ -15,7 +15,7 @@ import (
 	"golang.org/x/time/rate"
 )
 
-func UploadNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
+func UploadNoteFile(storage *storage.FileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
 		userId := middleware.GetUserID(r.Context())
@@ -59,7 +59,7 @@ func UploadNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 	}
 }
 
-func UploadSharedNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
+func UploadSharedNoteFile(storage *storage.FileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
 		userId := middleware.GetUserID(r.Context())
@@ -162,7 +162,7 @@ func UploadSharedNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 	}
 }
 
-func GetNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
+func GetNoteFile(storage *storage.FileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
 		userId := middleware.GetUserID(r.Context())
@@ -178,21 +178,18 @@ func GetNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 			return
 		}
 
-		written, err := storage.GetNote(r.Context(), w, fileName, userId, userSel, q)
+		err := storage.GetNote(r.Context(), w, fileName, userId, userSel, q)
 
 		if err != nil {
 			logger.Error("Failed to read note", "error", err)
-
-			if !written {
-				w.WriteHeader(http.StatusInternalServerError)
-			}
+			w.WriteHeader(http.StatusInternalServerError)
 
 			return
 		}
 	}
 }
 
-func GetSharedNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
+func GetSharedNoteFile(storage *storage.FileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
 		userId := middleware.GetUserID(r.Context())
@@ -262,7 +259,7 @@ func GetSharedNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 	}
 }
 
-func GetPublicNote(storage *storage.S3FileStore, manager *keys.KeyManager) http.HandlerFunc {
+func GetPublicNote(storage *storage.FileStore, manager *keys.KeyManager) http.HandlerFunc {
 	limiter := rate.NewLimiter(rate.Every(500*time.Millisecond), 5)
 
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -350,7 +347,7 @@ type ownCopyInfo struct {
 	CopyName string `json:"copy_name"`
 }
 
-func CopyOwnedNote(storage *storage.S3FileStore) http.HandlerFunc {
+func CopyOwnedNote(storage *storage.FileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
 		userId := middleware.GetUserID(r.Context())
@@ -408,7 +405,7 @@ type shareCopyInfo struct {
 	CopyName string `json:"copy_name"`
 }
 
-func CopySharedNote(storage *storage.S3FileStore) http.HandlerFunc {
+func CopySharedNote(storage *storage.FileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
 		copierId := middleware.GetUserID(r.Context())
@@ -486,7 +483,7 @@ type publicCopyInfo struct {
 	CopyName string `json:"copy_name"`
 }
 
-func CopyPublicNote(storage *storage.S3FileStore) http.HandlerFunc {
+func CopyPublicNote(storage *storage.FileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
 		copierId := middleware.GetUserID(r.Context())
@@ -567,7 +564,7 @@ type deleteInfo struct {
 	FileName string `json:"file_name"`
 }
 
-func DeleteNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
+func DeleteNoteFile(storage *storage.FileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
 		userId := middleware.GetUserID(r.Context())

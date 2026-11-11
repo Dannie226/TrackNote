@@ -481,6 +481,88 @@ func CopySharedNote(storage *storage.S3FileStore) http.HandlerFunc {
 	}
 }
 
+type publicCopyInfo struct {
+	PublicID string `json:"public_id"`
+	CopyName string `json:"copy_name"`
+}
+
+func CopyPublicNote(storage *storage.S3FileStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		logger := middleware.GetLogger(r.Context())
+		copierId := middleware.GetUserID(r.Context())
+		copierSel := middleware.GetUserSelector(r.Context())
+		m := middleware.GetKeyManager(r.Context())
+
+		buf, err := io.ReadAll(r.Body)
+
+		if err != nil {
+			logger.Error("Failed to read request body", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		info := publicCopyInfo{}
+
+		err = json.Unmarshal(buf, &info)
+
+		if err != nil {
+			logger.Error("Failed to unmarshal public share request", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		q, tx := middleware.GetQueries(r.Context())
+
+		copyInfo, err := q.GetPublishedCopyInfo(r.Context(), info.PublicID)
+
+		if err != nil {
+			logger.Error("Failed to get published note info", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		ownerEnc, err := m.GetUserEncrypter(r.Context(), copyInfo.Owner)
+
+		if err != nil {
+			logger.Error("Failed to get owner encrypter", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		decName, err := ownerEnc.DecryptData(copyInfo.Name, copyInfo.NameHash)
+
+		if err != nil {
+			logger.Error("Failed to decrypt note name", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		err = storage.CopyNote(
+			r.Context(),
+			string(decName), info.CopyName,
+			copyInfo.Owner, ownerEnc,
+			copierId, copierSel,
+			q,
+		)
+
+		if err != nil {
+			logger.Error("Failed to copy note", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		err = tx.Commit(r.Context())
+
+		if err != nil {
+			logger.Error("Failed to commit copy", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
 type deleteInfo struct {
 	FileName string `json:"file_name"`
 }

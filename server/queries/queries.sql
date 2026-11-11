@@ -154,6 +154,11 @@ notes.name, notes.name_hash from public_notes
 inner join notes on notes.id=public_notes.note_id
 where public_id=$1;
 
+-- name: GetPublishedCopyInfo :one
+select n.object_id, n.name, n.name_hash, n.owner
+from public_notes as pn inner join notes as n on n.id=pn.note_id
+where public_id=$1;
+
 -- name: GetOwnedNotes :many
 select notes.name, notes.name_hash,
 exists (select 1 from public_notes where note_id=notes.id)

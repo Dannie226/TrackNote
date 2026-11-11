@@ -560,6 +560,31 @@ func (q *Queries) GetPublishID(ctx context.Context, owner int64, nameHash []byte
 	return public_id, err
 }
 
+const GetPublishedCopyInfo = `-- name: GetPublishedCopyInfo :one
+select n.object_id, n.name, n.name_hash, n.owner
+from public_notes as pn inner join notes as n on n.id=pn.note_id
+where public_id=$1
+`
+
+type GetPublishedCopyInfoRow struct {
+	ObjectID []byte
+	Name     []byte
+	NameHash []byte
+	Owner    int64
+}
+
+func (q *Queries) GetPublishedCopyInfo(ctx context.Context, publicID string) (GetPublishedCopyInfoRow, error) {
+	row := q.db.QueryRow(ctx, GetPublishedCopyInfo, publicID)
+	var i GetPublishedCopyInfoRow
+	err := row.Scan(
+		&i.ObjectID,
+		&i.Name,
+		&i.NameHash,
+		&i.Owner,
+	)
+	return i, err
+}
+
 const GetPublishedNote = `-- name: GetPublishedNote :one
 select notes.id, notes.last_update, notes.owner,
 notes.name, notes.name_hash from public_notes
@@ -678,19 +703,14 @@ func (q *Queries) GetSharedWith(ctx context.Context, noteID int64) ([]GetSharedW
 }
 
 const GetSubjectUserID = `-- name: GetSubjectUserID :one
-select user_id, exists (select 1 from user_basic_auth where user_id=user_id) from user_oidc_auth where unique_id=$1 and issuer=$2
+select user_id from user_oidc_auth where unique_id=$1 and issuer=$2
 `
 
-type GetSubjectUserIDRow struct {
-	UserID int64
-	Exists bool
-}
-
-func (q *Queries) GetSubjectUserID(ctx context.Context, uniqueID string, issuer string) (GetSubjectUserIDRow, error) {
+func (q *Queries) GetSubjectUserID(ctx context.Context, uniqueID string, issuer string) (int64, error) {
 	row := q.db.QueryRow(ctx, GetSubjectUserID, uniqueID, issuer)
-	var i GetSubjectUserIDRow
-	err := row.Scan(&i.UserID, &i.Exists)
-	return i, err
+	var user_id int64
+	err := row.Scan(&user_id)
+	return user_id, err
 }
 
 const GetUploadTokenId = `-- name: GetUploadTokenId :one

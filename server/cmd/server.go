@@ -65,6 +65,7 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 
 	mux.HandleFunc("POST /notes/copy_owned", routes.CopyOwnedNote(strg))
 	mux.HandleFunc("POST /notes/copy_shared", routes.CopySharedNote(strg))
+	mux.HandleFunc("POST /notes/copy_public", routes.CopyPublicNote(strg))
 
 	mux.HandleFunc("POST /notes/upload", routes.UploadNoteFile(strg))
 	mux.HandleFunc("POST /notes/upload_shared", routes.UploadSharedNoteFile(strg))

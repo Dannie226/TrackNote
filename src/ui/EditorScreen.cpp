@@ -1771,18 +1771,6 @@ static void DrawSaveButton(App& app, const NoteSummary& note,
     }
 }
 
-static void DrawTrackingAppButton(TrackingAppLauncher& trackingApp) {
-    if (ImGui::Button("Absolute tracking")) {
-        trackingApp.Open();
-    }
-    ImGui::SetItemTooltip("Opens the absolute tracking app, which maps the "
-                          "trackpad onto the screen for every app");
-    if (!trackingApp.Message().empty()) {
-        ImGui::SameLine();
-        ImGui::TextDisabled("%s", trackingApp.Message().c_str());
-    }
-}
-
 
 
 // Pages like sheets in a notebook, and layers stacked on the current page.
@@ -2259,8 +2247,6 @@ void DrawEditorScreen(App& app) {
     DrawExportMenu(ui.exporter, note->title, app.libraryUi.notesFolder,
                    canvas.GetStrokes(), ui.canvasRect, ui.exportPath,
                    sizeof(ui.exportPath));
-    ImGui::SameLine();
-    DrawTrackingAppButton(app.trackingApp);
     ImGui::SameLine();
     if (ImGui::Button("Shortcuts")) {
         ToggleSettingsWindow(ui, SettingsTab::Shortcuts);

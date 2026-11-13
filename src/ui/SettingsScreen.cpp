@@ -61,8 +61,25 @@ void DrawShortcutSettings(App& app) {
     DrawShortcutTable(app.editorUi.shortcuts);
 }
 
+// The absolute tracking app maps the trackpad onto the screen for every
+// app, so it's started from here rather than built into the editor
+static void DrawTrackingAppButton(TrackingAppLauncher& trackingApp) {
+    if (ImGui::Button("Open absolute tracking app")) {
+        trackingApp.Open();
+    }
+    ImGui::SetItemTooltip("Maps the trackpad onto an area of the screen, "
+                          "for every app");
+    if (!trackingApp.Message().empty()) {
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("%s", trackingApp.Message().c_str());
+    }
+}
+
 void DrawTrackpadSettings(App& app) {
     DrawKeyOptions(app.editorUi.drawKey);
+    ImGui::Dummy(ImVec2(0, 4));
+    DrawTrackingAppButton(app.trackingApp);
 }
 
 // The Trackpad tab's extra part: the trackpad area in the editor, where

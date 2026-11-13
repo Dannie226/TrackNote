@@ -13,6 +13,7 @@
 #include "plugins/PluginRuntime.hpp"
 #include "market/PluginListing.hpp"
 #include "server/Server.hpp"
+#include "settings/AppSettings.hpp"
 #include "tools/ColorOptions.hpp"
 #include "ui/CommentsUi.hpp"
 #include "ui/ShareDialog.hpp"
@@ -304,6 +305,7 @@ struct App {
     MarketplaceUi marketplaceUi;
     PluginsUi pluginsUi;
     AccountUi accountUi;
+    AppSettings settings;
 
     // Requests to the server, empty until the app signs in
     ServerClient server;

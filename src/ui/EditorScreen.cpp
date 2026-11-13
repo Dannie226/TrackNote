@@ -569,6 +569,30 @@ static void OnPageSwipe(EditorUi& ui, Canvas& note, int direction) {
     ui.pageToastUntil = ImGui::GetTime() + 1.2;
 }
 
+/* 
+ * Dragging with middle mouse button pans view.
+ */
+static void HandleMousePan(EditorUi& ui, Vector2 canvas, bool overCanvas) {
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Middle) && overCanvas) {
+        ui.mousePanning = true;
+    }
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Middle)) {
+        ui.mousePanning = false;
+        return;
+    }
+    if (!ui.mousePanning || canvas.x <= 0 || canvas.y <= 0) {
+        return;
+    }
+    ImVec2 delta = ImGui::GetIO().MouseDelta;
+    if (delta.x == 0 && delta.y == 0) {
+        return;
+    }
+
+    Vector2 half = canvas / 2;
+    ui.camera.PanLocal(Vector2(delta.x / half.x, delta.y / half.y));
+    ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+}
+
 /*
  * Where a gesture reaches the editor. The delta is what the gesture changed
  * this frame, in canvas pixels, and is neutral when there is no gesture.
@@ -953,6 +977,10 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
 
     Vector2 dSize(size.x, size.y);
     FitCamera(ui, noteId, dSize);
+
+    Vector2 dSize(size.x, size.y);
+    FitCamera(ui, noteId, dSize);
+    HandleMousePan(ui, dSize, overCanvas);
 
     // A point in the canvas, in pixels from its top-left, and the same
     // point in the note. Imported images are placed in world coordinates

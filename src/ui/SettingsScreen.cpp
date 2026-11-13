@@ -1,13 +1,15 @@
 #include "./App.hpp"
 #include "./Icons.hpp"
+#include "./TrackpadAreaWindow.hpp"
 #include "./Widgets.hpp"
 
 #include <algorithm>
+#include <cfloat>
 #include <string>
 
-// The app's settings, one tab per kind. Each tab's contents are their
-// own function, so the editor can later show a tab in a floating window.
-// The account's settings are on the Account screen (AccountScreen.cpp)
+// The app's settings, one tab per kind, on the Settings screen and in the
+// editor's floating Settings window. The account's settings are on the
+// Account screen (AccountScreen.cpp)
 
 static constexpr float kSidebarWidth = 210.0f;
 static constexpr float kHeaderHeight = 88.0f;
@@ -59,14 +61,23 @@ void DrawShortcutSettings(App& app) {
     DrawShortcutTable(app.editorUi.shortcuts);
 }
 
-// The trackpad area stays in the editor, since it takes the canvas's shape
 void DrawTrackpadSettings(App& app) {
     DrawKeyOptions(app.editorUi.drawKey);
+}
+
+// The Trackpad tab's extra part: the trackpad area in the editor, where
+// the canvas gives its shape, and a pointer to it on the screen
+static void DrawTrackpadArea(App& app, bool inEditor) {
+    if (inEditor) {
+        ImGui::Separator();
+        DrawTrackpadAreaEditor(app.editorUi, app.input);
+        return;
+    }
     ImGui::Dummy(ImVec2(0, 4));
     ImGui::PushStyleColor(ImGuiCol_Text, Palette::TextMuted);
     ImGui::TextWrapped("The part of the trackpad that maps onto the canvas "
-                       "is set in the editor, with the trackpad area button "
-                       "next to Drawing mode.");
+                       "is set in a note: open Settings there with the "
+                       "trackpad area button next to Drawing mode.");
     ImGui::PopStyleColor();
 }
 
@@ -98,10 +109,13 @@ static const TabInfo kTabs[] = {
      DrawTrackpadSettings},
 };
 
-// One tab item per setting kind, its contents in a card. A jump from
-// OpenSettings selects its tab once, then clicks pick tabs as usual
-static void DrawTabs(App& app, float cardWidth) {
-    SettingsUi& ui = app.settingsUi;
+/*
+ * One tab item per setting kind. On the screen each tab's contents are
+ * in a card; in the editor's window they're plain, under the subtitle.
+ * A jump selects ui.tab once, then clicks pick tabs as usual
+ */
+static void DrawTabs(App& app, SettingsUi& ui, bool inEditor,
+                     float cardWidth) {
     if (!ImGui::BeginTabBar("##settings-tabs")) {
         return;
     }
@@ -115,22 +129,77 @@ static void DrawTabs(App& app, float cardWidth) {
             continue;
         }
         ui.tab = info.tab;
-        ImGui::Dummy(ImVec2(0, 12));
-        std::string id = std::string("##card-") + info.name;
-        ui::BeginCard(app.fonts, id.c_str(), info.name, info.subtitle,
-                      cardWidth);
+        if (inEditor) {
+            ImGui::TextDisabled("%s", info.subtitle);
+            ImGui::Separator();
+        } else {
+            ImGui::Dummy(ImVec2(0, 12));
+            std::string id = std::string("##card-") + info.name;
+            ui::BeginCard(app.fonts, id.c_str(), info.name, info.subtitle,
+                          cardWidth);
+        }
         info.draw(app);
-        ui::EndCard();
+        if (info.tab == SettingsTab::Trackpad) {
+            DrawTrackpadArea(app, inEditor);
+        }
+        if (!inEditor) {
+            ui::EndCard();
+        }
         ImGui::EndTabItem();
     }
     ui.jump = false;
     ImGui::EndTabBar();
+}
 
-    // A key change waits for the next key press, which shouldn't land
-    // once its table is out of sight
-    if (ui.tab != SettingsTab::Shortcuts) {
+// A key change waits for the next key press, which shouldn't land once
+// its table is out of sight
+static void StopRebindingUnlessShown(App& app, bool shown) {
+    if (!shown) {
         app.editorUi.shortcuts.rebinding = -1;
     }
+}
+
+bool SettingsWindowShows(const EditorUi& ui, SettingsTab tab) {
+    return ui.showSettings && !ui.settingsCollapsed &&
+           ui.settingsWindow.tab == tab;
+}
+
+void ToggleSettingsWindow(EditorUi& ui, SettingsTab tab) {
+    if (SettingsWindowShows(ui, tab)) {
+        ui.showSettings = false;
+        return;
+    }
+    ui.showSettings = true;
+    ui.focusSettings = true;
+    ui.settingsWindow.tab = tab;
+    ui.settingsWindow.jump = true;
+}
+
+void DrawSettingsWindow(App& app) {
+    EditorUi& ui = app.editorUi;
+    if (!ui.showSettings) {
+        StopRebindingUnlessShown(app, false);
+        return;
+    }
+    // One width for every tab so it doesn't jump sideways when switching,
+    // wide enough for the trackpad area. The height fits the tab
+    ImGui::SetNextWindowSizeConstraints(ImVec2(640, 0), ImVec2(640, FLT_MAX));
+    if (ui.focusSettings) {
+        ImGui::SetNextWindowCollapsed(false);
+        ImGui::SetNextWindowFocus();
+        ui.focusSettings = false;
+    }
+    bool visible = ImGui::Begin("Settings###editor-settings",
+                                &ui.showSettings,
+                                ImGuiWindowFlags_AlwaysAutoResize);
+    ui.settingsCollapsed = ImGui::IsWindowCollapsed();
+    if (visible) {
+        DrawTabs(app, ui.settingsWindow, true, 0);
+    }
+    ImGui::End();
+    StopRebindingUnlessShown(app, visible && ui.showSettings &&
+                                      ui.settingsWindow.tab ==
+                                          SettingsTab::Shortcuts);
 }
 
 void DrawSettingsScreen(App& app) {
@@ -157,7 +226,9 @@ void DrawSettingsScreen(App& app) {
     float cardWidth = std::min(kCardWidth, width - kPad * 2);
     ImGui::SetCursorPos(ImVec2(kPad, 24));
     ImGui::BeginGroup();
-    DrawTabs(app, cardWidth);
+    DrawTabs(app, app.settingsUi, false, cardWidth);
     ImGui::EndGroup();
     ImGui::EndChild();
+    StopRebindingUnlessShown(app,
+                             app.settingsUi.tab == SettingsTab::Shortcuts);
 }

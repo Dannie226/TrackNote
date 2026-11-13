@@ -2263,10 +2263,10 @@ void DrawEditorScreen(App& app) {
     DrawTrackingAppButton(app.trackingApp);
     ImGui::SameLine();
     if (ImGui::Button("Shortcuts")) {
-        ui.showShortcuts = !ui.showShortcuts;
+        ToggleSettingsWindow(ui, SettingsTab::Shortcuts);
     }
-    ImGui::SetItemTooltip("The draw key, and the keys for the drawing mode, "
-                          "cue, pen, eraser and trackpad area");
+    ImGui::SetItemTooltip("The keys for the drawing mode, cue, pen, eraser "
+                          "and trackpad area, in the Settings window");
     ImGui::SameLine();
     if (ImGui::Button("Plugins")) {
         ui.showPluginCommands = !ui.showPluginCommands;
@@ -2326,8 +2326,7 @@ void DrawEditorScreen(App& app) {
         }
         DrawPagesWindow(ui, canvas, note->id, viewOnly);
         DrawQuickView(ui, app.fonts, canvas, note->id);
-        DrawTrackpadAreaWindow(ui, app.input);
-        DrawShortcutsWindow(ui.shortcuts, ui.drawKey, ui.showShortcuts);
+        DrawSettingsWindow(app);
         if (!viewOnly) {
             DrawUndoHistory(canvas, ui.showHistory,
                             [&ui] { LeaveTextBoxes(ui); });

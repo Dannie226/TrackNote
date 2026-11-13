@@ -40,12 +40,6 @@ std::string ShortcutName(const abstrack::HotkeyEditor& shortcuts, int id);
 // Off, hold or toggle for the draw key, with a line on what it's for
 void DrawKeyOptions(DrawKeyMode& drawKey);
 
-// The table from the absolute tracking app's settings for the editor's keys
+// The table from the absolute tracking app's settings for the editor's
+// keys. Shown in the Shortcuts tab of the Settings screen and window
 void DrawShortcutTable(abstrack::HotkeyEditor& shortcuts);
-
-/*
- * How the draw key works, then the table of the editor's keys. Opened
- * with the editor's Shortcuts button
- */
-void DrawShortcutsWindow(abstrack::HotkeyEditor& shortcuts,
-                         DrawKeyMode& drawKey, bool& open);

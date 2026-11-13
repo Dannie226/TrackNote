@@ -115,15 +115,16 @@ struct EditorUi {
     bool showCue = false;  // cue mode: practice in red, nothing is kept
     bool trackpad = false; // absolute drawing mode: the pad maps to the canvas
     // Part of the pad that maps onto the canvas in absolute mode, as
-    // fractions of the pad. Set in the trackpad area window
+    // fractions of the pad. Set in the Settings window's Trackpad tab
     Area trackpadArea = {0.5f, 0.5f, 1.0f, 1.0f};
     float trackpadRotation = 0.0f;
     bool trackpadAreaLocked = false; // keeps the canvas's aspect ratio
-    bool showTrackpadArea = false;
-    bool trackpadAreaCollapsed = false; // as of the last frame it was drawn
-    bool expandTrackpadArea = false;    // uncollapse and focus it next frame
     abstrack::HotkeyEditor shortcuts = MakeShortcuts();
-    bool showShortcuts = false;
+    // The floating Settings window, with the Settings screen's tabs
+    bool showSettings = false;
+    bool settingsCollapsed = false; // as of the last frame it was drawn
+    bool focusSettings = false;     // uncollapse and focus it next frame
+    SettingsUi settingsWindow;      // its tab, apart from the screen's
     float headerWidth = 0.0f; // right-aligned header buttons, last frame
     bool showHistory = false; // the undo tree window
     ShareUi sharing;
@@ -492,14 +493,29 @@ void DrawSidebar(App& app, float width);
 void DrawAccountScreen(App& app);
 
 /*
- * The Settings screen: one tab per kind of setting. Each tab's contents
- * are drawn by its own function below, so they can also be shown in a
- * floating window opened from the editor
+ * The Settings screen: one tab per kind of setting. The editor shows the
+ * same tabs in a floating window, so only one is open for all of them
  */
 void DrawSettingsScreen(App& app);
 
 // Shows the Settings screen with tab selected
 void OpenSettings(App& app, SettingsTab tab);
+
+/*
+ * The editor's floating Settings window. Its Trackpad tab also has the
+ * trackpad area, since that takes the open canvas's shape
+ */
+void DrawSettingsWindow(App& app);
+
+/*
+ * Opens the editor's Settings window on tab, expanded and in front. Closes
+ * it instead when it's already open, expanded and showing tab, so a
+ * button or key that opens a tab also closes it
+ */
+void ToggleSettingsWindow(EditorUi& ui, SettingsTab tab);
+
+// True while the editor's Settings window is open on tab
+bool SettingsWindowShows(const EditorUi& ui, SettingsTab tab);
 
 // Autosave, and when to ask about unsaved changes
 void DrawSavingSettings(App& app);

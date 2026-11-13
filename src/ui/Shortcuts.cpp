@@ -2,8 +2,6 @@
 
 #include "imgui.h"
 
-#include <cfloat>
-
 abstrack::HotkeyEditor MakeShortcuts() {
     abstrack::HotkeyEditor shortcuts;
     // Same order as ShortcutId
@@ -38,24 +36,6 @@ void DrawKeyOptions(DrawKeyMode& drawKey) {
     drawKey = static_cast<DrawKeyMode>(mode);
     ImGui::TextDisabled("For the absolute tracking app: the key draws where "
                         "the cursor is, so the trackpad doesn't need a click");
-}
-
-void DrawShortcutsWindow(abstrack::HotkeyEditor& shortcuts,
-                         DrawKeyMode& drawKey, bool& open) {
-    if (!open) {
-        shortcuts.rebinding = -1;
-        return;
-    }
-    // Fixed width so the table has room, height fits the contents
-    ImGui::SetNextWindowSizeConstraints(ImVec2(480, 0), ImVec2(480, FLT_MAX));
-    if (!ImGui::Begin("Shortcuts", &open, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::End();
-        return;
-    }
-    DrawKeyOptions(drawKey);
-    ImGui::Separator();
-    DrawShortcutTable(shortcuts);
-    ImGui::End();
 }
 
 void DrawShortcutTable(abstrack::HotkeyEditor& shortcuts) {

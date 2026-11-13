@@ -72,15 +72,11 @@ void DrawCueToggle(EditorUi& ui, Canvas& note) {
     if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutCue)) {
         ui.showCue = !ui.showCue;
     }
-    // Opens the trackpad area window expanded and in front. Closes it
-    // only when it's already open and expanded, like the button
+    // Opens the Settings window on its Trackpad tab, expanded and in
+    // front. Closes it only when it's already showing that tab, like the
+    // button
     if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutTrackpadArea)) {
-        if (ui.showTrackpadArea && !ui.trackpadAreaCollapsed) {
-            ui.showTrackpadArea = false;
-        } else {
-            ui.showTrackpadArea = true;
-            ui.expandTrackpadArea = true;
-        }
+        ToggleSettingsWindow(ui, SettingsTab::Trackpad);
     }
     // The draw key toggle only lasts while it's the chosen kind and the
     // mode is relative
@@ -147,9 +143,10 @@ void DrawCueToggle(EditorUi& ui, Canvas& note) {
                           ShortcutName(ui.shortcuts, kShortcutTrackpadArea) +
                           ")";
     if (ui::IconButton("##trackpadArea", ImGui::GetFont(), Icon::Settings,
-                       ImVec2(iconSize, iconSize), ui.showTrackpadArea,
+                       ImVec2(iconSize, iconSize),
+                       SettingsWindowShows(ui, SettingsTab::Trackpad),
                        areaTip.c_str())) {
-        ui.showTrackpadArea = !ui.showTrackpadArea;
+        ToggleSettingsWindow(ui, SettingsTab::Trackpad);
     }
     ImGui::SameLine();
     // Only the label uses the text color, the check mark keeps its own

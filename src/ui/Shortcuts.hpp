@@ -17,6 +17,8 @@ enum ShortcutId {
     kShortcutText,
     kShortcutPreviousPage,
     kShortcutNextPage,
+    kShortcutZoomIn,
+    kShortcutZoomOut,
 };
 
 // How the draw key works in relative mode, where the absolute tracking
@@ -29,8 +31,9 @@ enum class DrawKeyMode : uint8_t {
 
 /*
  * Space switches between relative and absolute mode, C shows the cue,
- * D is the draw key, P picks the pen, E the eraser and T text boxes, and
- * A opens the trackpad area window
+ * D is the draw key, P picks the pen, E the eraser and T text boxes, A
+ * opens the trackpad settings, the arrows turn the page, and = and -
+ * zoom in and out
  */
 abstrack::HotkeyEditor MakeShortcuts();
 

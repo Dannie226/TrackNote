@@ -14,6 +14,9 @@ abstrack::HotkeyEditor MakeShortcuts() {
     shortcuts.map.Add("Text", ImGuiKey_T);
     shortcuts.map.Add("Previous Page", ImGuiKey_LeftArrow);
     shortcuts.map.Add("Next Page", ImGuiKey_RightArrow);
+    // = is the + key without Shift
+    shortcuts.map.Add("Zoom in", ImGuiKey_Equal);
+    shortcuts.map.Add("Zoom out", ImGuiKey_Minus);
     return shortcuts;
 }
 

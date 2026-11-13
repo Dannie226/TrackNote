@@ -977,9 +977,6 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
 
     Vector2 dSize(size.x, size.y);
     FitCamera(ui, noteId, dSize);
-
-    Vector2 dSize(size.x, size.y);
-    FitCamera(ui, noteId, dSize);
     HandleMousePan(ui, dSize, overCanvas);
 
     // A point in the canvas, in pixels from its top-left, and the same
@@ -1272,7 +1269,7 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
     // The tool's cursor goes where the next ink would: the last touch in
     // absolute mode, otherwise the mouse while it's over the canvas
     std::optional<ImVec2> at;
-    if (!ui.selectTool && !ui.placingShape && !comments.tool && !overPin &&
+    if (!ui.mousePanning && !ui.selectTool && !ui.placingShape && !comments.tool && !overPin &&
         !TextToolOn(ui) && !capturing && !viewOnly) {
         if (ui.trackpad && ui.lastTouch) {
             at = ImVec2(min.x + ui.lastTouch->x, min.y + ui.lastTouch->y);

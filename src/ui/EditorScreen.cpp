@@ -604,6 +604,35 @@ static void OnViewDelta(EditorUi& ui, Canvas& note, const ViewDelta& delta, Vect
     }
 }
 
+// How much one press of a zoom key zooms in, or out when divided by
+constexpr double kZoomStep = 1.25;
+
+/*
+ * Zooms in (direction +1) or out (-1) by one step about the center of
+ * the canvas, kept within kMaxZoom like the pinch. The zoom keys and the
+ * zoom buttons use it
+ */
+static void ZoomStep(EditorUi& ui, Vector2 canvas, int direction) {
+    if (canvas.x <= 0 || direction == 0) {
+        return;
+    }
+    double zoom = canvas.x / ui.camera.GetSize().x;
+    double step = direction > 0 ? kZoomStep : 1.0 / kZoomStep;
+    double factor =
+        std::clamp(step, 1.0 / (kMaxZoom * zoom), kMaxZoom / zoom);
+    ui.camera.ZoomAbout(Vector2(0, 0), factor);
+}
+
+// The zoom keys from the Shortcuts tab
+static void HandleZoomKeys(EditorUi& ui, Vector2 canvas) {
+    if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutZoomIn)) {
+        ZoomStep(ui, canvas, +1);
+    }
+    if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutZoomOut)) {
+        ZoomStep(ui, canvas, -1);
+    }
+}
+
 // The camera starts showing the canvas as it is. It keeps its position,
 // zoom and turn until another note is opened, and when the canvas is
 // resized it keeps the zoom
@@ -1000,6 +1029,7 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
     }
 
     OnViewDelta(ui, canvas, input.viewDelta(), dSize);
+    HandleZoomKeys(ui, dSize);
     CommentUi& comments = ui.comments;
     bool exporting = ui.exporter.IsCapturing();
     for (const BrushEvent& event : input.events()) {
@@ -2251,8 +2281,8 @@ void DrawEditorScreen(App& app) {
     if (ImGui::Button("Shortcuts")) {
         ToggleSettingsWindow(ui, SettingsTab::Shortcuts);
     }
-    ImGui::SetItemTooltip("The keys for the drawing mode, cue, pen, eraser "
-                          "and trackpad area, in the Settings window");
+    ImGui::SetItemTooltip("The keys for the drawing mode, cue, tools, pages, "
+                          "zoom and trackpad area, in the Settings window");
     ImGui::SameLine();
     if (ImGui::Button("Plugins")) {
         ui.showPluginCommands = !ui.showPluginCommands;

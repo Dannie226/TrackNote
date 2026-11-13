@@ -29,7 +29,23 @@
 #include <set>
 #include <string>
 
-enum class Screen : uint8_t { Login, Library, Editor, Marketplace, Plugins, Settings };
+enum class Screen : uint8_t {
+    Login,
+    Library,
+    Editor,
+    Marketplace,
+    Plugins,
+    Settings, // the app's settings, in tabs
+    Account,  // profile, password and account deletion
+};
+
+// The tabs on the Settings screen, in the order they're shown
+enum class SettingsTab : uint8_t { Saving, Shortcuts, Trackpad };
+
+struct SettingsUi {
+    SettingsTab tab = SettingsTab::Saving; // the tab that's showing
+    bool jump = false; // select tab next frame, set by OpenSettings
+};
 
 struct LoginUi {
     char username[64] = "";
@@ -306,6 +322,7 @@ struct App {
     PluginsUi pluginsUi;
     AccountUi accountUi;
     AppSettings settings;
+    SettingsUi settingsUi;
 
     // Requests to the server, empty until the app signs in
     ServerClient server;
@@ -472,7 +489,24 @@ void DrawPluginsScreen(App& app);
  */
 int PluginsNeedingAttention(const App& app);
 void DrawSidebar(App& app, float width);
+void DrawAccountScreen(App& app);
+
+/*
+ * The Settings screen: one tab per kind of setting. Each tab's contents
+ * are drawn by its own function below, so they can also be shown in a
+ * floating window opened from the editor
+ */
 void DrawSettingsScreen(App& app);
+
+// Shows the Settings screen with tab selected
+void OpenSettings(App& app, SettingsTab tab);
+
+// Autosave, and when to ask about unsaved changes
+void DrawSavingSettings(App& app);
+// The editor's keys, with a Change and Clear button for each
+void DrawShortcutSettings(App& app);
+// The draw key in relative mode, for the absolute tracking app
+void DrawTrackpadSettings(App& app);
 
 /*
  * Asks the server for the account once signed in, and fills accountUi

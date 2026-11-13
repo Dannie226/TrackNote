@@ -556,6 +556,9 @@ void App::Frame() {
     case Screen::Settings:
         DrawSettingsScreen(*this);
         break;
+    case Screen::Account:
+        DrawAccountScreen(*this);
+        break;
     }
 
     ImGui::End();

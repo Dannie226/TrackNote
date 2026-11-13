@@ -39,6 +39,7 @@ add_executable(TrackNote
     src/ui/PluginsScreen.cpp
     src/ui/PluginCommandsWindow.cpp
     src/ui/OpenFolder.cpp
+    src/ui/AccountScreen.cpp
     src/ui/SettingsScreen.cpp
     src/ui/ShareDialog.cpp
     src/ui/MarkdownView.cpp

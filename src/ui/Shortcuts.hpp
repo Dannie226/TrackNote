@@ -37,10 +37,15 @@ abstrack::HotkeyEditor MakeShortcuts();
 // The key's name for tooltips, like "Space", or "no key" when unbound
 std::string ShortcutName(const abstrack::HotkeyEditor& shortcuts, int id);
 
+// Off, hold or toggle for the draw key, with a line on what it's for
+void DrawKeyOptions(DrawKeyMode& drawKey);
+
+// The table from the absolute tracking app's settings for the editor's keys
+void DrawShortcutTable(abstrack::HotkeyEditor& shortcuts);
+
 /*
- * How the draw key works, then the table from the absolute tracking
- * app's settings for the editor's keys. Opened with the editor's
- * Shortcuts button
+ * How the draw key works, then the table of the editor's keys. Opened
+ * with the editor's Shortcuts button
  */
 void DrawShortcutsWindow(abstrack::HotkeyEditor& shortcuts,
                          DrawKeyMode& drawKey, bool& open);

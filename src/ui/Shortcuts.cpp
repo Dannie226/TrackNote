@@ -24,7 +24,7 @@ std::string ShortcutName(const abstrack::HotkeyEditor& shortcuts, int id) {
     return chord != 0 ? abstrack::ChordName(chord) : "no key";
 }
 
-static void DrawKeyOptions(DrawKeyMode& drawKey) {
+void DrawKeyOptions(DrawKeyMode& drawKey) {
     static const char* const kNames[] = {"Off", "Draw while key pressed",
                                          "Draw key toggle"};
     ImGui::TextUnformatted("Draw key in relative mode");
@@ -54,8 +54,12 @@ void DrawShortcutsWindow(abstrack::HotkeyEditor& shortcuts,
     }
     DrawKeyOptions(drawKey);
     ImGui::Separator();
+    DrawShortcutTable(shortcuts);
+    ImGui::End();
+}
+
+void DrawShortcutTable(abstrack::HotkeyEditor& shortcuts) {
     ImGui::TextDisabled("Keys work in the editor while no text box is "
                         "being typed in");
     abstrack::DrawHotkeyEditor(shortcuts);
-    ImGui::End();
 }

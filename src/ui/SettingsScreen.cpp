@@ -55,6 +55,11 @@ void DrawSavingSettings(App& app) {
     Option("Ask to save when closing TrackNote", &alwaysOn,
            "Always on, so closing the app never loses unsaved changes.");
     ImGui::EndDisabled();
+
+    Option("Crash recovery", &settings.crashRecovery,
+           "Keeps a copy of your unsaved changes while you edit. If "
+           "TrackNote or your computer crashes, you can restore them the "
+           "next time you open TrackNote.");
 }
 
 void DrawShortcutSettings(App& app) {
@@ -133,6 +138,13 @@ static const TabInfo kTabs[] = {
  */
 static void DrawTabs(App& app, SettingsUi& ui, bool inEditor,
                      float cardWidth) {
+    // Settings save on their own, so a file that can't be read or written
+    // is the one thing to say here
+    if (!app.settingsError.empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, Palette::Error);
+        ImGui::TextWrapped("%s", app.settingsError.c_str());
+        ImGui::PopStyleColor();
+    }
     if (!ImGui::BeginTabBar("##settings-tabs")) {
         return;
     }
@@ -235,7 +247,8 @@ void DrawSettingsScreen(App& app) {
                  "Settings");
     ui::DrawText(draw, app.fonts.body, ImVec2(origin.x + kPad, origin.y + 52),
                  Palette::TextMuted,
-                 "Saving, shortcuts and the trackpad.");
+                 "Saving, shortcuts and the trackpad. Changes are kept "
+                 "for next time.");
 
     ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + kHeaderHeight));
     ImGui::BeginChild("##settings-content",

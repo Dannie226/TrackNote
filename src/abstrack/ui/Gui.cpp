@@ -84,6 +84,87 @@ void ApplySettings(AppState& state)
     state.statusMessage   = "Applied";
 }
 
+// The areas and hotkeys as they'd be written now
+SavedTracking CurrentTracking(const AppState& state)
+{
+    SavedTracking current;
+    current.screenArea      = state.settings.screenArea;
+    current.trackpadArea    = state.settings.trackpadArea;
+    current.rotation        = state.settings.rotation;
+    current.lockAspectRatio = state.lockAspectRatio;
+    current.hotkeys         = ChordsByName(state.hotkeys.map);
+    return current;
+}
+
+// The areas differ from the file's, so Save has something to do
+bool HasUnsavedAreas(const AppState& state)
+{
+    const SavedTracking current = CurrentTracking(state);
+    return !(current.screenArea == state.saved.screenArea && current.trackpadArea == state.saved.trackpadArea &&
+             current.rotation == state.saved.rotation && current.lockAspectRatio == state.saved.lockAspectRatio);
+}
+
+bool WriteSaved(AppState& state, const SavedTracking& tracking)
+{
+    if (state.settingsPath.empty() || !WriteTextFile(state.settingsPath, TrackingToJson(tracking)))
+        return false;
+    state.saved = tracking;
+    return true;
+}
+
+// Reads the areas and hotkeys from the file, if there is one. The desktop may have changed since they
+// were saved, so the screen area is kept on it
+void LoadSaved(AppState& state)
+{
+    state.settingsPath = SettingsFilePath("abstrack.json");
+    std::string text;
+    SavedTracking loaded = CurrentTracking(state);
+    if (!state.settingsPath.empty() && ReadTextFile(state.settingsPath, text))
+    {
+        if (TrackingFromJson(text, loaded))
+        {
+            state.settings.screenArea   = loaded.screenArea;
+            state.settings.trackpadArea = loaded.trackpadArea;
+            state.settings.rotation     = loaded.rotation;
+            state.lockAspectRatio       = loaded.lockAspectRatio;
+            ApplyChords(loaded.hotkeys, state.hotkeys.map);
+            state.statusMessage = "Loaded saved settings";
+        }
+        else
+        {
+            state.statusMessage = "Saved settings couldn't be read, so the defaults are used";
+        }
+    }
+    FixInvalidValues(state, false);
+    state.saved = CurrentTracking(state);
+}
+
+// Save applies the areas too, so what's saved is what's tracking
+void SaveToDisk(AppState& state)
+{
+    ApplySettings(state);
+    state.statusMessage = WriteSaved(state, CurrentTracking(state))
+                              ? "Saved"
+                              : "Couldn't save to " + (state.settingsPath.empty() ? std::string("a settings folder")
+                                                                                   : state.settingsPath);
+}
+
+// Hotkeys have no Save button, so a changed one is written straight away, with the areas as last saved
+void SaveChangedHotkeys(AppState& state)
+{
+    SavedChords hotkeys = ChordsByName(state.hotkeys.map);
+    if (hotkeys == state.saved.hotkeys)
+        return;
+    SavedTracking tracking = state.saved;
+    tracking.hotkeys = hotkeys;
+    if (!WriteSaved(state, tracking))
+    {
+        // Not tried again until the next change
+        state.saved.hotkeys = hotkeys;
+        state.statusMessage = "Couldn't save the hotkeys";
+    }
+}
+
 // Tracking on/off takes effect straight away, without also applying other pending edits
 void SetTracking(AppState& state, bool enabled)
 {
@@ -152,7 +233,8 @@ void DrawMenuBar(AppState& state)
 
     if (ImGui::BeginMenu("File"))
     {
-        ImGui::MenuItem("Save", nullptr, false, false); // not implemented yet, waiting to see how we save settings across the whole of the app.
+        if (ImGui::MenuItem("Save", nullptr, false, HasUnsavedAreas(state)))
+            SaveToDisk(state);
         if (ImGui::MenuItem("Reset to defaults"))
             ResetToDefaults(state);
         ImGui::Separator();
@@ -303,9 +385,12 @@ void DrawFooter(AppState& state)
     DrawToggles(state);
 
     const bool hasUnappliedChanges = !(state.settings == state.appliedSettings);
+    const bool hasUnsavedChanges   = HasUnsavedAreas(state);
     ImGui::SameLine();
     if (hasUnappliedChanges)
         ImGui::TextColored(warningColor, "Unapplied changes");
+    else if (hasUnsavedChanges)
+        ImGui::TextColored(warningColor, "Unsaved changes");
     else
         ImGui::TextDisabled("%s", state.statusMessage.c_str());
 
@@ -313,11 +398,12 @@ void DrawFooter(AppState& state)
     ImGui::SameLine();
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, ImGui::GetContentRegionAvail().x - buttonsWidth));
 
-    ImGui::BeginDisabled();
-    ImGui::Button("Save", ImVec2(buttonWidth, 0));
+    ImGui::BeginDisabled(!hasUnsavedChanges);
+    if (ImGui::Button("Save", ImVec2(buttonWidth, 0)))
+        SaveToDisk(state);
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("Saving to a file is not implemented yet");
+        ImGui::SetTooltip("Applies the areas and keeps them for next time");
 
     ImGui::SameLine();
     ImGui::BeginDisabled(!hasUnappliedChanges);
@@ -351,7 +437,7 @@ void DrawSettingsWindow(AppState& state)
     BeginSection("Tracking");
     DrawToggles(state);
     ImGui::TextWrapped("Touching the trackpad moves the cursor. Click to draw, or set a draw key in TrackNote's "
-                       "Shortcuts window and use relative mode.");
+                       "Settings, on the Trackpad tab, and use relative mode.");
     EndSection();
 
     BeginSection("Hotkeys");
@@ -394,14 +480,16 @@ void InitState(AppState& state, TrackingBackend* backend, std::vector<Monitor> m
     state.desktopLeft   = left;
     state.desktopTop    = top;
 
-    ResetToDefaults(state);
-    state.backend->ApplySettings(SettingsForBackend(state, state.settings));
-    state.appliedSettings = state.settings;
-
     // Same order as HotkeyId
     state.hotkeys.map.Add("Toggle absolute tracking", ImGuiMod_Ctrl | ImGuiKey_T);
     state.hotkeys.map.Add("Toggle screen outline", ImGuiMod_Ctrl | ImGuiKey_O);
     state.hotkeys.map.Add("Open settings", ImGuiMod_Ctrl | ImGuiKey_Comma);
+
+    // The saved areas and hotkeys over the defaults. Tracking still starts off
+    ResetToDefaults(state);
+    LoadSaved(state);
+    state.backend->ApplySettings(SettingsForBackend(state, state.settings));
+    state.appliedSettings = state.settings;
 }
 
 void ApplyStyle()
@@ -442,4 +530,5 @@ void DrawUI(AppState& state)
     ImGui::End();
 
     DrawSettingsWindow(state);
+    SaveChangedHotkeys(state);
 }

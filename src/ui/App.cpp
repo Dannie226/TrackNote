@@ -38,6 +38,72 @@ App::App(const std::string& notesFolder)
         UseSampleNotes();
     }
     LoadPlugins();
+    LoadSettings();
+}
+
+App::~App() { SaveSettings(true); }
+
+SavedSettings App::CurrentSettings() const {
+    SavedSettings current;
+    current.app = settings;
+    current.drawKey = static_cast<int>(editorUi.drawKey);
+    current.trackpadArea = editorUi.trackpadArea;
+    current.trackpadRotation = editorUi.trackpadRotation;
+    current.trackpadAreaLocked = editorUi.trackpadAreaLocked;
+    current.shortcuts = ChordsByName(editorUi.shortcuts.map);
+    return current;
+}
+
+void App::LoadSettings() {
+    settingsPath = SettingsFilePath("settings.json");
+    std::string text;
+    if (!settingsPath.empty() && ReadTextFile(settingsPath, text)) {
+        SavedSettings loaded = CurrentSettings();
+        if (SettingsFromJson(text, loaded)) {
+            settings = loaded.app;
+            if (loaded.drawKey >= 0 &&
+                loaded.drawKey <= static_cast<int>(DrawKeyMode::Toggle)) {
+                editorUi.drawKey = static_cast<DrawKeyMode>(loaded.drawKey);
+            }
+            editorUi.trackpadArea = loaded.trackpadArea;
+            editorUi.trackpadRotation = loaded.trackpadRotation;
+            editorUi.trackpadAreaLocked = loaded.trackpadAreaLocked;
+            ApplyChords(loaded.shortcuts, editorUi.shortcuts.map);
+        } else {
+            settingsError = "Your settings file couldn't be read, so the "
+                            "defaults are used. Changing a setting replaces "
+                            "it";
+        }
+    }
+    // Only a change made after this gets written
+    writtenSettings = CurrentSettings();
+}
+
+static double SteadySeconds() {
+    using namespace std::chrono;
+    return duration<double>(steady_clock::now().time_since_epoch()).count();
+}
+
+void App::SaveSettings(bool now) {
+    if (settingsPath.empty()) {
+        return;
+    }
+    SavedSettings current = CurrentSettings();
+    if (current == writtenSettings) {
+        return;
+    }
+    double time = SteadySeconds();
+    if (!now && time - settingsWrittenAt < 0.5) {
+        return;
+    }
+    settingsWrittenAt = time;
+    if (WriteTextFile(settingsPath, SettingsToJson(current))) {
+        writtenSettings = current;
+        settingsError.clear();
+    } else {
+        // Tried again with the next change, or in half a second
+        settingsError = "Settings couldn't be saved to " + settingsPath;
+    }
 }
 
 void App::LoadPlugins() {
@@ -435,6 +501,7 @@ bool App::SaveOpenNoteToCloud() {
         return false;
     }
     ui.cloudChange = canvas->second.GetTree().GetCurrent();
+    ui.cloudSending = VersionOf(canvas->second);
     std::string name = shared ? SharedNoteFile(*note) : note->id;
     std::string owner = shared ? note->owner.id : "";
     ui.cloudSaving = std::async(
@@ -467,7 +534,64 @@ void App::FinishCloudSave() {
         canvas->second.GetTree().GetCurrent() == ui.cloudChange) {
         canvas->second.MarkSaved();
     }
+    // Cloud autosave compares the note with what this upload sent
+    if (ui.cloudSaved && ui.cloudNoteId == ui.autosaveNoteId) {
+        ui.cloudVersion = ui.cloudSending;
+    }
     ui.cloudChange = SharedRef<UndoTree::Node>();
+    ui.cloudSending = NoteVersion();
+}
+
+void App::UpdateAutosave() {
+    EditorUi& ui = editorUi;
+    auto canvas = ui.canvases.find(openNoteId);
+    if (canvas == ui.canvases.end()) {
+        ui.autosaveNoteId.clear();
+        return;
+    }
+    double time = SteadySeconds();
+    NoteVersion version = VersionOf(canvas->second);
+    // A note that was just opened is as it is on disk and in the cloud,
+    // so only changes made after this get saved
+    if (ui.autosaveNoteId != openNoteId) {
+        ui.autosaveNoteId = openNoteId;
+        ui.localAutosave.Reset(time, version);
+        ui.cloudAutosave.Reset(time, version);
+        ui.cloudVersion = version;
+        return;
+    }
+    // In the middle of a stroke, a shape, a drag or a text box. Typed text
+    // only reaches the note once the box closes
+    bool busy = canvas->second.IsDrawing() || canvas->second.IsShaping() ||
+                ui.textEdit.index >= 0 ||
+                ImGui::IsMouseDown(ImGuiMouseButton_Left);
+    ui.localAutosave.Update(time, version, busy);
+    ui.cloudAutosave.Update(time, version, busy);
+}
+
+bool App::LocalAutosaveDue() const {
+    const EditorUi& ui = editorUi;
+    auto canvas = ui.canvases.find(openNoteId);
+    // A shared note has no copy on disk, and sample notes have no folder
+    if (!settings.autosaveLocal || ui.autosaveNoteId != openNoteId ||
+        canvas == ui.canvases.end() || library.IsOnServer(openNoteId) ||
+        libraryUi.notesFolder[0] == '\0') {
+        return false;
+    }
+    return ui.localAutosave.Due(SteadySeconds(), !canvas->second.IsSaved());
+}
+
+bool App::CloudAutosaveDue() {
+    const EditorUi& ui = editorUi;
+    auto canvas = ui.canvases.find(openNoteId);
+    const NoteSummary* note = library.FindNote(openNoteId);
+    if (!settings.autosaveCloud || !server.Ready() ||
+        ui.autosaveNoteId != openNoteId || canvas == ui.canvases.end() ||
+        !note || note->viewOnly || ui.cloudSaving.valid()) {
+        return false;
+    }
+    return ui.cloudAutosave.Due(SteadySeconds(),
+                                VersionOf(canvas->second) != ui.cloudVersion);
 }
 
 bool App::RenameOpenNote(const std::string& title) {
@@ -562,4 +686,11 @@ void App::Frame() {
     }
 
     ImGui::End();
+
+    // After drawing, so this frame's changes count
+    UpdateAutosave();
+
+    // Settings and shortcuts can change on any screen, or in the editor's
+    // Settings window
+    SaveSettings();
 }

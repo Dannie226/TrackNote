@@ -3,6 +3,7 @@
 #include "abstrack/Launcher.hpp"
 #include "auth/Auth.hpp"
 #include "auth/ProviderLogin.hpp"
+#include "editor/Autosave.hpp"
 #include "editor/Canvas.hpp"
 #include "files/export/ExportController.hpp"
 #include "files/import/ImportController.hpp"
@@ -14,6 +15,7 @@
 #include "market/PluginListing.hpp"
 #include "server/Server.hpp"
 #include "settings/AppSettings.hpp"
+#include "settings/SettingsFile.hpp"
 #include "tools/ColorOptions.hpp"
 #include "ui/CommentsUi.hpp"
 #include "ui/ShareDialog.hpp"
@@ -139,8 +141,15 @@ struct EditorUi {
     std::future<std::string> cloudSaving;
     std::string cloudNoteId;
     SharedRef<UndoTree::Node> cloudChange; // the change that was sent
+    NoteVersion cloudSending; // the whole version that was sent
     std::string cloudError;
     bool cloudSaved = false;
+    // Autosave follows the open note: when it should be saved to this
+    // device and to the cloud (see AutosaveTimer and App::UpdateAutosave)
+    std::string autosaveNoteId;
+    AutosaveTimer localAutosave;
+    AutosaveTimer cloudAutosave;
+    NoteVersion cloudVersion; // autosaveNoteId as of its last upload
     DrawKeyMode drawKey = DrawKeyMode::Off;
     bool drawKeyOn = false; // toggle mode: drawing until the next press
     bool shapeTool = false;
@@ -308,6 +317,10 @@ struct App {
      * An empty folder shows the sample notes
      */
     explicit App(const std::string& notesFolder);
+    // Writes settings changed since the last write
+    ~App();
+    App(const App&) = delete;
+    App& operator=(const App&) = delete;
 
     Fonts fonts;
     std::unique_ptr<NoteSource> source;
@@ -325,6 +338,24 @@ struct App {
     AccountUi accountUi;
     AppSettings settings;
     SettingsUi settingsUi;
+
+    // The settings file (settings.json in the user's TrackNote folder),
+    // empty when there's no folder to put it in
+    std::string settingsPath;
+    SavedSettings writtenSettings;   // as of the last read or write
+    double settingsWrittenAt = 0.0;  // steady clock seconds, last write
+    std::string settingsError;       // why the file couldn't be read or written
+
+    // What the Settings screen shows, ready to compare or write
+    SavedSettings CurrentSettings() const;
+    // Fills the settings and shortcuts in from the file, if there is one
+    void LoadSettings();
+    /*
+     * Writes the settings when they've changed since the last write, at
+     * most every half second while they keep changing (like dragging the
+     * trackpad area), or straight away when now is set
+     */
+    void SaveSettings(bool now = false);
 
     // Requests to the server, empty until the app signs in
     ServerClient server;
@@ -393,6 +424,22 @@ struct App {
      * couldn't start
      */
     bool SaveOpenNoteToCloud();
+
+    /*
+     * Called every frame. Points the autosave timers at the open note,
+     * starting them over when another note opens, and tells them about
+     * its changes and whether the user is in the middle of something
+     */
+    void UpdateAutosave();
+
+    /*
+     * Whether the open note should be autosaved now, with the setting on.
+     * This device: the user's own notes, once there's a notes folder to
+     * save in. The cloud: once signed in, for notes they can change, when
+     * the note differs from its last upload
+     */
+    bool LocalAutosaveDue() const;
+    bool CloudAutosaveDue(); // Library has no const FindNote
 
     /*
      * Called every frame in the editor. Shows how the upload went once

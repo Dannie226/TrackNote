@@ -12,8 +12,8 @@
 #include <set>
 #include <string>
 
-// Each id's name, in ShortcutId's order. Saving shortcuts to disk relies
-// on this order, so a shortcut added in the middle shows up here
+// Each id's name, in ShortcutId's order. The editor looks keys up by id,
+// and the settings file stores them by name, so both have to match here
 static void TestIdsKeepTheirOrder() {
     abstrack::HotkeyEditor shortcuts = MakeShortcuts();
     const char* const kNames[] = {
@@ -73,12 +73,14 @@ static void TestRebindAndReset() {
     CHECK(shortcuts.map.Get(kShortcutPen).chord == ImGuiKey_P);
 }
 
-// Everything is off until the user turns it on in Settings
+// Everything is off until the user turns it on in Settings, except crash
+// recovery, which only protects unsaved work
 static void TestSettingsStartOff() {
     AppSettings settings;
     CHECK(!settings.autosaveLocal);
     CHECK(!settings.autosaveCloud);
     CHECK(!settings.promptOnExitToLibrary);
+    CHECK(settings.crashRecovery);
 }
 
 static bool Near(double a, double b) { return std::fabs(a - b) < 1e-9; }

@@ -439,6 +439,18 @@ target_include_directories(ReadModeTests PRIVATE src)
 target_link_libraries(ReadModeTests PRIVATE tracknote_tools glfw)
 add_test(NAME ReadModeTests COMMAND ReadModeTests)
 
+# The editor's shortcuts, the app settings' defaults and zooming about the
+# canvas center. ImGui only for key names, so no window is needed
+add_executable(ShortcutsTests
+    tests/ShortcutsTests.cpp
+    src/ui/Shortcuts.cpp
+    src/abstrack/ui/HotkeyEditor.cpp
+    src/abstrack/ui/Hotkeys.cpp
+)
+target_include_directories(ShortcutsTests PRIVATE src)
+target_link_libraries(ShortcutsTests PRIVATE tracknote_tools imgui)
+add_test(NAME ShortcutsTests COMMAND ShortcutsTests)
+
 # Markdown for text boxes. No UI code
 add_library(tracknote_markdown STATIC
     src/markdown/Markdown.cpp

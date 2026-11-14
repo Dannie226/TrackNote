@@ -206,7 +206,7 @@ func (s *FileStore) StoreNote(
 	if err != nil {
 		rand.Read(noteKey[:])
 		rand.Read(iv[:])
-		objectId = make([]byte, 256)
+		objectId = make([]byte, 8)
 
 		rand.Read(objectId)
 
@@ -356,6 +356,15 @@ func (s *FileStore) readFromBucket(
 ) error {
 	rd, wr := io.Pipe()
 
+	eg, ectx := errgroup.WithContext(ctx)
+
+	eg.Go(func() error {
+		err := s.backend.ReadFile(ectx, wr, objectID)
+		wr.CloseWithError(err)
+
+		return err
+	})
+
 	dec, err := NewDecrypter(rd, key, iv)
 
 	if err != nil {
@@ -368,20 +377,10 @@ func (s *FileStore) readFromBucket(
 		return fmt.Errorf("Failed to create new GZIP reader: %w", err)
 	}
 
-	eg, ectx := errgroup.WithContext(ctx)
-
 	eg.Go(func() (e error) {
-		defer (func() {
-			rd.CloseWithError(e)
-		})()
-
 		_, err = io.Copy(output, r)
 
 		return err
-	})
-
-	eg.Go(func() error {
-		return s.backend.ReadFile(ectx, wr, objectID)
 	})
 
 	return eg.Wait()
@@ -471,6 +470,19 @@ func (s *FileStore) copyObject(
 	rdRd, rdWr := io.Pipe()
 	wrRd, wrWr := io.Pipe()
 
+	eg, ectx := errgroup.WithContext(ctx)
+
+	eg.Go(func() error {
+		err := s.backend.ReadFile(ectx, wrWr, srcObject)
+		wrWr.CloseWithError(err)
+
+		return err
+	})
+
+	eg.Go(func() error {
+		return s.backend.WriteFile(ectx, rdRd, dstObject)
+	})
+
 	enc, err := NewEncrypter(rdWr, dstKey, dstIV)
 
 	if err != nil {
@@ -493,25 +505,25 @@ func (s *FileStore) copyObject(
 		return fmt.Errorf("Failed to create new GZIP reader: %w", err)
 	}
 
-	eg, ectx := errgroup.WithContext(ctx)
-
 	eg.Go(func() (e error) {
-		defer (func() {
-			rdRd.CloseWithError(e)
-			wrWr.CloseWithError(e)
-		})()
-
 		_, err = io.Copy(w, r)
 
+		if err != nil {
+			rdWr.CloseWithError(err)
+			return err
+		}
+
+		err = w.Close()
+
+		if err != nil {
+			rdWr.CloseWithError(err)
+			return err
+		}
+
+		err = enc.Close()
+
+		rdWr.CloseWithError(err)
 		return err
-	})
-
-	eg.Go(func() error {
-		return s.backend.ReadFile(ectx, wrWr, srcObject)
-	})
-
-	eg.Go(func() error {
-		return s.backend.WriteFile(ectx, rdRd, dstObject)
 	})
 
 	return eg.Wait()
@@ -554,19 +566,20 @@ func (s *FileStore) CopyNote(
 
 	var dstKey [32]byte
 	var dstIv [12]byte
-	var objectId [256]byte
+	var objectId [8]byte
 
 	rand.Read(dstKey[:])
 	rand.Read(dstIv[:])
 	rand.Read(objectId[:])
 
 	newEncName, newNameHash := recvEnc.EncryptData([]byte(copyName))
+	encKey := recvEnc.EncryptRawData(dstKey[:])
 
 	dstId := s.getNoteObjectId(objectId[:])
 	srcId := s.getNoteObjectId(info.ObjectID)
 
 	err = q.CreateNoteInfo(ctx, queries.CreateNoteInfoParams{
-		Key:      dstKey[:],
+		Key:      encKey,
 		Iv:       dstIv[:],
 		Owner:    recvId,
 		Name:     newEncName,

@@ -313,13 +313,13 @@ func (m *KeyManager) GetSelectingEncrypter(ctx context.Context, name string) (*S
 	encKey, _, err := m.GetKey(ctx, name+"_enc_key", Encryption)
 
 	if err != nil {
-		return nil, fmt.Errorf("Failed to get encryption key")
+		return nil, fmt.Errorf("Failed to get encryption key: %w", err)
 	}
 
 	hashKey, _, err := m.GetKey(ctx, name+"_hash_key", HMAC)
 
 	if err != nil {
-		return nil, fmt.Errorf("Failed to get HMAC key")
+		return nil, fmt.Errorf("Failed to get HMAC key: %w", err)
 	}
 
 	s, err := NewSelectingEncrypter(encKey, hashKey)

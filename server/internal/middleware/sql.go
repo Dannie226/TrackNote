@@ -14,17 +14,17 @@ func SqlMiddleware(pool *pgxpool.Pool) Middleware {
 
 	return func(h http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			i := new(sqlInfo)
-			i.pool = pool
+			i := new(SqlInfo)
+			i.Pool = pool
 
 			var mode pgx.TxAccessMode
 
 			if r.Method == "GET" || r.Method == "QUERY" {
 				mode = pgx.ReadOnly
-				i.readonly = true
+				i.Readonly = true
 			} else {
 				mode = pgx.ReadWrite
-				i.readonly = false
+				i.Readonly = false
 			}
 
 			tx, err := pool.BeginTx(r.Context(), pgx.TxOptions{
@@ -39,7 +39,7 @@ func SqlMiddleware(pool *pgxpool.Pool) Middleware {
 				return
 			}
 
-			i.tx = tx
+			i.Tx = tx
 
 			// Rollback the transaction if something goes wrong
 			// Helpful so that way I don't have to remember to do it
@@ -47,7 +47,7 @@ func SqlMiddleware(pool *pgxpool.Pool) Middleware {
 			// not to roll it back
 			defer tx.Rollback(context.Background())
 
-			r2 := r.WithContext(addSqlInfo(r.Context(), i))
+			r2 := r.WithContext(AddSQLInfo(r.Context(), i))
 
 			h.ServeHTTP(w, r2)
 		})

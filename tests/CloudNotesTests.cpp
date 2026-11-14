@@ -2,6 +2,7 @@
 
 #include "Check.hpp"
 
+#include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 
@@ -165,7 +166,40 @@ static void TestDeleteCloudNote() {
           "Sign in to delete notes from the cloud");
 }
 
+static void TestCopyNotes() {
+    FakeServer fake;
+    CHECK(CopyOwnedNote(fake.Client(), "Classes/Lab.trkn", "Classes/Copy of Lab.trkn").empty());
+    CHECK(fake.method == "POST" && fake.path == "/notes/copy_owned");
+    CHECK(nlohmann::json::parse(fake.body) == (nlohmann::json{
+        {"file_name", "Classes/Lab.trkn"}, {"copy_name", "Classes/Copy of Lab.trkn"}}));
+    CHECK(CopySharedNote(fake.Client(), "Lab \"1\".trkn", "alex+tn@example.com", "Custom.trkn").empty());
+    CHECK(fake.path == "/notes/copy_shared");
+    CHECK(nlohmann::json::parse(fake.body) == (nlohmann::json{
+        {"file_name", "Lab \"1\".trkn"}, {"owner", "alex+tn@example.com"}, {"copy_name", "Custom.trkn"}}));
+    CHECK(CopyPublicNote(fake.Client(), "abc-_123", "Copy of Public note.trkn").empty());
+    CHECK(fake.path == "/notes/copy_public");
+    CHECK(nlohmann::json::parse(fake.body) == (nlohmann::json{
+        {"public_id", "abc-_123"}, {"copy_name", "Copy of Public note.trkn"}}));
+    fake.status = 500;
+    CHECK(!CopyOwnedNote(fake.Client(), "A.trkn", "B.trkn").empty());
+    CHECK(!CopySharedNote(fake.Client(), "A.trkn", "a@b.com", "B.trkn").empty());
+    CHECK(!CopyPublicNote(fake.Client(), "abc", "B.trkn").empty());
+    CHECK(!CopyOwnedNote({}, "A.trkn", "B.trkn").empty());
+    CHECK(!CopySharedNote({}, "A.trkn", "a@b.com", "B.trkn").empty());
+    CHECK(!CopyPublicNote({}, "abc", "B.trkn").empty());
+    auto offline = fake.Client();
+    offline.post = [](const std::string&, const std::string&, ServerResponse&) { return false; };
+    CHECK(CopyOwnedNote(offline, "A.trkn", "B.trkn") == "Couldn't reach the server");
+    CHECK(CopySharedNote(offline, "A.trkn", "a@b.com", "B.trkn") == "Couldn't reach the server");
+    CHECK(CopyPublicNote(offline, "abc", "B.trkn") == "Couldn't reach the server");
+    CHECK(ParsePublicNoteId(" abc-_123 ") == "abc-_123");
+    CHECK(ParsePublicNoteId("https://tracknoteapp.com/public/abc-_123") == "abc-_123");
+    for (const char* bad : {"", "  ", "https://elsewhere.com/public/abc", "../abc", "abc?x=1", "https://tracknoteapp.com/public/"})
+        CHECK(ParsePublicNoteId(bad).empty());
+}
+
 int main() {
+    TestCopyNotes();
     TestUpload();
     TestUploadShared();
     TestFailures();

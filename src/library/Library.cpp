@@ -394,3 +394,15 @@ bool Library::SaveContent(const std::string& id, const UndoTree& tree,
     note->editedAt = now;
     return true;
 }
+
+std::string Library::CopyLocalNote(const std::string& id,
+                                   const std::string& destination, int64_t now) {
+    const NoteSummary* note = FindNote(id);
+    if (!source || !note || IsOnServer(id) || FindNote(destination) ||
+        IsInCloud(destination)) return "";
+    NoteSummary copied = source->CopyNote(*note, destination, now);
+    if (copied.id.empty()) return "";
+    std::string result = copied.id;
+    notes.push_back(std::move(copied));
+    return result;
+}

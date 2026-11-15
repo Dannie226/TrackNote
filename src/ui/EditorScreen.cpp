@@ -1791,10 +1791,19 @@ static void DrawSaveButton(App& app, const NoteSummary& note,
         ImGui::SetItemTooltip("%s", ui.saveError.c_str());
     } else if (canvas.IsSaved()) {
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
-                           "%s  Saved", Icon::Check);
+                           ui.autosaved ? "%s  Autosaved" : "%s  Saved",
+                           Icon::Check);
+        if (ui.autosaved) {
+            ImGui::SetItemTooltip("Saved on this device when you stopped "
+                                  "editing");
+        }
     } else {
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Warning),
                            "Unsaved changes");
+        if (app.settings.autosaveLocal) {
+            ImGui::SetItemTooltip("Autosaves when you stop editing for a "
+                                  "few seconds");
+        }
     }
 
     ImGui::SameLine();
@@ -1802,7 +1811,9 @@ static void DrawSaveButton(App& app, const NoteSummary& note,
     if (SavePressed(label.c_str(), kSaveTip)) {
         // The box being typed in is only in the tree once it's finished
         StopEditingText(app.editorUi);
-        app.SaveOpenNote();
+        if (app.SaveOpenNote()) {
+            app.editorUi.autosaved = false;
+        }
     }
 
     // Signed in, the note can also go to the account, which sharing needs

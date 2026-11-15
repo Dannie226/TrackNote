@@ -136,6 +136,7 @@ struct EditorUi {
     char titleEdit[128] = "";
     std::string renameError;
     std::string saveError; // why the last save failed, if it did
+    bool autosaved = false; // the last save to disk was an autosave
     // A save to the cloud the server hasn't answered yet, and how the
     // last one for cloudNoteId went
     std::future<std::string> cloudSaving;
@@ -440,6 +441,14 @@ struct App {
      */
     bool LocalAutosaveDue() const;
     bool CloudAutosaveDue(); // Library has no const FindNote
+
+    /*
+     * Called every frame after UpdateAutosave. Saves the open note to
+     * this device when LocalAutosaveDue, the same way the Save button
+     * does. A failed save shows in the editor like one from the button
+     * and is tried again after AutosaveTimer::kRetryDelay
+     */
+    void RunAutosave();
 
     /*
      * Called every frame in the editor. Shows how the upload went once

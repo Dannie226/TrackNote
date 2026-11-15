@@ -558,6 +558,7 @@ void App::UpdateAutosave() {
         ui.localAutosave.Reset(time, version);
         ui.cloudAutosave.Reset(time, version);
         ui.cloudVersion = version;
+        ui.autosaved = false; // that was another note
         return;
     }
     // In the middle of a stroke, a shape, a drag or a text box. Typed text
@@ -567,6 +568,16 @@ void App::UpdateAutosave() {
                 ImGui::IsMouseDown(ImGuiMouseButton_Left);
     ui.localAutosave.Update(time, version, busy);
     ui.cloudAutosave.Update(time, version, busy);
+}
+
+void App::RunAutosave() {
+    EditorUi& ui = editorUi;
+    if (LocalAutosaveDue()) {
+        ui.localAutosave.Started();
+        bool saved = SaveOpenNote();
+        ui.localAutosave.Finished(SteadySeconds(), saved);
+        ui.autosaved = saved;
+    }
 }
 
 bool App::LocalAutosaveDue() const {
@@ -689,6 +700,7 @@ void App::Frame() {
 
     // After drawing, so this frame's changes count
     UpdateAutosave();
+    RunAutosave();
 
     // Settings and shortcuts can change on any screen, or in the editor's
     // Settings window

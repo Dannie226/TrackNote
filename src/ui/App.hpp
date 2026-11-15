@@ -224,6 +224,11 @@ struct PluginsUi {
     bool shareFailed = false;
 };
 
+// The see-through layer over the screen (ScreenOverlay)
+struct OverlayUi {
+    bool show = false;
+};
+
 // What the server said about the account
 struct AccountFetch {
     std::string email;
@@ -317,6 +322,7 @@ struct App {
 
     // The absolute tracking app, opened from the editor
     TrackingAppLauncher trackingApp;
+    OverlayUi overlayUi;
 
     int64_t now = 0; // unix seconds, refreshed every frame
 

@@ -108,6 +108,11 @@ void DrawSidebar(App& app, float width) {
     if (!hasNote) {
         ui::Tooltip("Open a note from the library first");
     }
+    if (NavItem(app, itemWidth, "##nav-overlay", Icon::ScreenShare,
+                "Draw on Screen", app.overlayUi.show, true)) {
+        app.overlayUi.show = !app.overlayUi.show;
+    }
+    ui::Tooltip("Draw over anything on your screen");
     if (NavItem(app, itemWidth, "##nav-library", Icon::Library, "My Library",
                 app.screen == Screen::Library, true)) {
         app.screen = Screen::Library;

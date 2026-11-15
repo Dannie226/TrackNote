@@ -50,6 +50,7 @@ add_executable(TrackNote
     src/ui/ImageTexture.cpp
     src/ui/TrackpadAreaWindow.cpp
     src/ui/Shortcuts.cpp
+    src/ui/ScreenOverlay.cpp
 
     src/abstrack/Launcher.cpp
     src/abstrack/ui/AreaEditor.cpp

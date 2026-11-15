@@ -14,6 +14,7 @@
 #include "input/GlfwMouseBackend.h"
 #include "ui/App.hpp"
 #include "ui/ScreenCapture.hpp"
+#include "ui/ScreenOverlay.hpp"
 
 // Files dropped on the window are placed in the open note on the next frame
 static void OnDrop(GLFWwindow* window, int count, const char** paths) {
@@ -117,6 +118,9 @@ int main(int argc, char** argv) {
     glfwSetWindowUserPointer(window, &app);
     glfwSetDropCallback(window, OnDrop);
 
+    ScreenOverlay overlay;
+    overlay.Create(window, glslVersion);
+
     while (!glfwWindowShouldClose(window)) {
 
         glfwPollEvents();
@@ -146,8 +150,10 @@ int main(int argc, char** argv) {
             });
 
         glfwSwapBuffers(window);
+        overlay.Frame(app);
     }
 
+    overlay.Destroy();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();

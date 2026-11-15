@@ -196,7 +196,7 @@ static void DrawFilterBar(App& app, ImVec2 origin, float width) {
     float sortWidth = ui::Measure(app.fonts.medium, sortText.c_str()).x;
     float sortX = right - 84 - sortWidth;
     ui::DrawText(draw, app.fonts.body, ImVec2(sortX - 56, origin.y + 17),
-                 Palette::Rgb(0x5E574B), "Sort by:");
+                 Palette::TextMuted, "Sort by:");
     ImGui::SetCursorScreenPos(ImVec2(sortX, origin.y + 11));
     if (ImGui::InvisibleButton("##sort", ImVec2(sortWidth, 28))) {
         ImGui::OpenPopup("##sort-menu");

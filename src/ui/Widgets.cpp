@@ -53,7 +53,7 @@ bool IconButton(const char* id, ImFont* font, const char* icon, ImVec2 size,
     if (selected) {
         draw->AddRectFilled(ImVec2(pos.x, pos.y + 1), ImVec2(end.x, end.y + 1),
                             Palette::Shadow, 6);
-        draw->AddRectFilled(pos, end, Palette::White, 6);
+        draw->AddRectFilled(pos, end, Palette::CardBg, 6);
     } else if (hovered) {
         draw->AddRectFilled(pos, end, Palette::Rgb(0xFFFFFF, 70), 6);
     }
@@ -81,7 +81,7 @@ bool Chip(const char* id, ImFont* font, const char* label, bool selected,
     ImVec2 end(pos.x + size.x, pos.y + size.y);
 
     ImU32 background = selected  ? Palette::AccentSoft
-                       : hovered ? Palette::White
+                       : hovered ? Palette::CardBg
                                  : Palette::ChipBg;
     draw->AddRectFilled(pos, end, background, 6);
     draw->AddRect(pos, end, selected ? Palette::Accent : Palette::ChipBorder, 6,
@@ -113,7 +113,7 @@ bool Button(const char* id, const Fonts& fonts, const char* icon,
             pos, end, hovered ? Palette::AccentHover : Palette::Accent, 8);
     } else {
         draw->AddRectFilled(pos, end,
-                            hovered ? Palette::ContentBg : Palette::White, 8);
+                            hovered ? Palette::ContentBg : Palette::CardBg, 8);
         draw->AddRect(pos, end, Palette::CardBorder, 8);
     }
     DrawText(draw, font, ImVec2(pos.x + 18, pos.y + (size.y - textSize.y) / 2),
@@ -127,7 +127,7 @@ bool SearchBox(const char* id, const Fonts& fonts, char* buffer,
     ImVec2 pos = ImGui::GetCursorScreenPos();
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + kHeight),
-                        Palette::Rgb(0xF4F2EE), 6);
+                        Palette::PreviewBg, 6);
     DrawText(draw, fonts.body, ImVec2(pos.x + 12, pos.y + 9),
              Palette::TextMuted, Icon::Search);
 

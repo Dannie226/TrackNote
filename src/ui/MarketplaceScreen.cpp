@@ -169,7 +169,7 @@ static void DrawPluginCard(App& app, ImVec2 pos, ImVec2 size,
     draw->AddRectFilled(head, ImVec2(end.x - 16, head.y + 58),
                         Palette::PreviewBg, 8);
     draw->AddRectFilled(ImVec2(head.x + 10, head.y + 11),
-                        ImVec2(head.x + 46, head.y + 47), Palette::White, 6);
+                        ImVec2(head.x + 46, head.y + 47), Palette::CardBg, 6);
     ui::DrawText(draw, app.fonts.icon, ImVec2(head.x + 19, head.y + 20),
                  Palette::Accent, Icon::Package);
     ui::DrawText(draw, app.fonts.medium, ImVec2(head.x + 58, head.y + 12),
@@ -182,8 +182,7 @@ static void DrawPluginCard(App& app, ImVec2 pos, ImVec2 size,
                  Palette::TextMuted, by.c_str());
 
     ui::DrawText(draw, app.fonts.body, ImVec2(pos.x + 16, pos.y + 92),
-                 Palette::Rgb(0x4B4852), listing.description.c_str(),
-                 size.x - 32);
+                 Palette::TextBody, listing.description.c_str(), size.x - 32);
     if (!listing.dependencies.empty()) {
         std::string needs = "Needs";
         for (const std::string& id : listing.dependencies) {

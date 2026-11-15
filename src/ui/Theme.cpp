@@ -45,6 +45,37 @@ static ImVec4 Float4(ImU32 color) {
     return ImGui::ColorConvertU32ToFloat4(color);
 }
 
+// The Figma mockups' colors
+static void UseLight() {
+    using namespace Palette;
+    SidebarBg = Rgb(0x1F1E24);
+    SidebarText = Rgb(0xB9B6C1);
+    SidebarActive = Rgb(0x2E2C36);
+    HeaderBg = Rgb(0xE4E0D7);
+    BarBg = Rgb(0xB6AE9E);
+    ContentBg = Rgb(0xFAF8F4);
+    CardBg = Rgb(0xFFFFFF);
+    CardBorder = Rgb(0xE3DFD7);
+    PreviewBg = Rgb(0xF7F5F0);
+    ChipBg = Rgb(0xEFECE6);
+    ChipBorder = Rgb(0xD3CEC4);
+    Text = Rgb(0x1E1D22);
+    TextBody = Rgb(0x4B4852);
+    TextMuted = Rgb(0x6F6B76);
+    TextFaint = Rgb(0x9C98A3);
+    White = Rgb(0xFFFFFF);
+    Accent = Rgb(0x7C3AED);
+    AccentHover = Rgb(0x6D28D9);
+    AccentSoft = Rgb(0xEFE7FD);
+    Star = Rgb(0xF59E0B);
+    CloudBadge = Rgb(0x7E907F);
+    LocalBadge = Rgb(0xF6E7C9);
+    LocalBadgeText = Rgb(0x5B4A2A);
+    Error = Rgb(0xDC2626);
+    Warning = Rgb(0xB45309); // readable on the bars
+    Shadow = Rgb(0x000000, 18);
+}
+
 static void ApplyStyle() {
     ImGuiStyle& style = ImGui::GetStyle();
     style.FontSizeBase = 14.0f;
@@ -60,23 +91,26 @@ static void ApplyStyle() {
     style.ScrollbarRounding = 5;
     style.ItemSpacing = {8, 10};
     style.FramePadding = {10, 6};
+}
 
-    ImVec4* c = style.Colors;
+// ImGui's own widgets take their colors from the palette
+static void ApplyColors() {
+    ImVec4* c = ImGui::GetStyle().Colors;
     c[ImGuiCol_Text] = Float4(Palette::Text);
     c[ImGuiCol_TextDisabled] = Float4(Palette::TextFaint);
     c[ImGuiCol_WindowBg] = Float4(Palette::ContentBg);
     c[ImGuiCol_ChildBg] = {0, 0, 0, 0};
     c[ImGuiCol_PopupBg] = Float4(Palette::CardBg);
     c[ImGuiCol_Border] = Float4(Palette::CardBorder);
-    c[ImGuiCol_FrameBg] = Float4(Palette::White);
+    c[ImGuiCol_FrameBg] = Float4(Palette::CardBg);
     c[ImGuiCol_FrameBgHovered] = Float4(Palette::ChipBg);
     c[ImGuiCol_FrameBgActive] = Float4(Palette::ChipBg);
     c[ImGuiCol_Header] = Float4(Palette::AccentSoft);
     c[ImGuiCol_HeaderHovered] = Float4(Palette::ChipBg);
     c[ImGuiCol_HeaderActive] = Float4(Palette::AccentSoft);
-    // Plain buttons are white with a border. Primary actions use the
-    // accent through ui::Button
-    c[ImGuiCol_Button] = Float4(Palette::White);
+    // Plain buttons are the card color with a border. Primary actions use
+    // the accent through ui::Button
+    c[ImGuiCol_Button] = Float4(Palette::CardBg);
     c[ImGuiCol_ButtonHovered] = Float4(Palette::ChipBg);
     c[ImGuiCol_ButtonActive] = Float4(Palette::AccentSoft);
     c[ImGuiCol_CheckMark] = Float4(Palette::Accent);
@@ -94,6 +128,8 @@ static void ApplyStyle() {
 
 Fonts LoadTheme() {
     ApplyStyle();
+    UseLight();
+    ApplyColors();
 
     Fonts fonts;
     std::error_code error;

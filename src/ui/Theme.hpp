@@ -7,37 +7,40 @@
 #undef small
 #endif
 
-// Colors from the Figma mockups
+// The colors every screen draws with, set by the theme when the app starts.
+// They can change while it runs, so read them when drawing, never copy them
+// into statics
 namespace Palette {
 constexpr ImU32 Rgb(unsigned hex, unsigned alpha = 255) {
     return IM_COL32((hex >> 16) & 0xFF, (hex >> 8) & 0xFF, hex & 0xFF, alpha);
 }
 
-constexpr ImU32 SidebarBg = Rgb(0x1F1E24);
-constexpr ImU32 SidebarText = Rgb(0xB9B6C1);
-constexpr ImU32 SidebarActive = Rgb(0x2E2C36);
-constexpr ImU32 HeaderBg = Rgb(0xE4E0D7);
-constexpr ImU32 BarBg = Rgb(0xB6AE9E);
-constexpr ImU32 ContentBg = Rgb(0xFAF8F4);
-constexpr ImU32 CardBg = Rgb(0xFFFFFF);
-constexpr ImU32 CardBorder = Rgb(0xE3DFD7);
-constexpr ImU32 PreviewBg = Rgb(0xF7F5F0);
-constexpr ImU32 ChipBg = Rgb(0xEFECE6);
-constexpr ImU32 ChipBorder = Rgb(0xD3CEC4);
-constexpr ImU32 Text = Rgb(0x1E1D22);
-constexpr ImU32 TextMuted = Rgb(0x6F6B76);
-constexpr ImU32 TextFaint = Rgb(0x9C98A3);
-constexpr ImU32 White = Rgb(0xFFFFFF);
-constexpr ImU32 Accent = Rgb(0x7C3AED);
-constexpr ImU32 AccentHover = Rgb(0x6D28D9);
-constexpr ImU32 AccentSoft = Rgb(0xEFE7FD);
-constexpr ImU32 Star = Rgb(0xF59E0B);
-constexpr ImU32 CloudBadge = Rgb(0x7E907F);
-constexpr ImU32 LocalBadge = Rgb(0xF6E7C9);
-constexpr ImU32 LocalBadgeText = Rgb(0x5B4A2A);
-constexpr ImU32 Error = Rgb(0xDC2626);
-constexpr ImU32 Warning = Rgb(0xB45309); // readable on the bars
-constexpr ImU32 Shadow = Rgb(0x000000, 18);
+inline ImU32 SidebarBg;
+inline ImU32 SidebarText;
+inline ImU32 SidebarActive;
+inline ImU32 HeaderBg;
+inline ImU32 BarBg;
+inline ImU32 ContentBg;
+inline ImU32 CardBg; // also buttons and fields
+inline ImU32 CardBorder;
+inline ImU32 PreviewBg;
+inline ImU32 ChipBg;
+inline ImU32 ChipBorder;
+inline ImU32 Text;
+inline ImU32 TextBody; // descriptions on cards
+inline ImU32 TextMuted;
+inline ImU32 TextFaint;
+inline ImU32 White; // text on the accent and the sidebar, in every theme
+inline ImU32 Accent;
+inline ImU32 AccentHover;
+inline ImU32 AccentSoft;
+inline ImU32 Star;
+inline ImU32 CloudBadge;
+inline ImU32 LocalBadge;
+inline ImU32 LocalBadgeText;
+inline ImU32 Error;
+inline ImU32 Warning;
+inline ImU32 Shadow;
 } // namespace Palette
 
 struct Fonts {
@@ -51,7 +54,7 @@ struct Fonts {
 };
 
 /*
- * Loads the fonts and applies the colors and spacing. Falls back to
+ * Loads the fonts and applies the light theme and spacing. Falls back to
  * ImGui's own font if the font files can't be found
  */
 Fonts LoadTheme();

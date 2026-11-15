@@ -167,8 +167,7 @@ static void DrawRow(const App& app, ImVec2 pos, float width,
     float y = pos.y + 58;
     if (!manifest.description.empty()) {
         ui::DrawText(
-            draw, app.fonts.body, ImVec2(pos.x + kRowPad, y),
-            Palette::Rgb(0x4B4852),
+            draw, app.fonts.body, ImVec2(pos.x + kRowPad, y), Palette::TextBody,
             ui::Ellipsize(app.fonts.body, manifest.description, textWidth)
                 .c_str());
         y += 20;

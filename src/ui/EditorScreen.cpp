@@ -1728,14 +1728,29 @@ static bool DrawCloudStatus(App& app, const NoteSummary& note,
         ui.cloudSaved = false;
     }
     if (ui.cloudSaving.valid()) {
-        MutedText("Saving to the cloud...");
+        MutedText(ui.cloudAutosaving ? "Autosaving to the cloud..."
+                                     : "Saving to the cloud...");
     } else if (!ui.cloudError.empty()) {
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
-                           "Not saved to the cloud");
-        ImGui::SetItemTooltip("%s", ui.cloudError.c_str());
+                           ui.cloudAutosaving ? "Cloud autosave failed"
+                                              : "Not saved to the cloud");
+        if (ui.cloudAutosaving) {
+            ImGui::SetItemTooltip("%s\nAutosave tries again in %d seconds, "
+                                  "or after your next change",
+                                  ui.cloudError.c_str(),
+                                  static_cast<int>(AutosaveTimer::kRetryDelay));
+        } else {
+            ImGui::SetItemTooltip("%s", ui.cloudError.c_str());
+        }
     } else if (ui.cloudSaved) {
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
-                           "%s  In the cloud", Icon::Cloud);
+                           ui.cloudAutosaving ? "%s  Autosaved to the cloud"
+                                              : "%s  In the cloud",
+                           Icon::Cloud);
+        if (ui.cloudAutosaving) {
+            ImGui::SetItemTooltip("Sent to your account when you stopped "
+                                  "editing");
+        }
     } else {
         return false;
     }
@@ -1759,8 +1774,14 @@ static void DrawSharedSaveButton(App& app, const NoteSummary& note,
             ImGui::TextColored(
                 ImGui::ColorConvertU32ToFloat4(Palette::Warning),
                 "Unsaved changes");
-            ImGui::SetItemTooltip("They're saved to the owner's note when "
-                                  "you press Save");
+            if (app.settings.autosaveCloud) {
+                ImGui::SetItemTooltip("They're saved to the owner's note "
+                                      "when you stop editing for a few "
+                                      "seconds, or press Save");
+            } else {
+                ImGui::SetItemTooltip("They're saved to the owner's note "
+                                      "when you press Save");
+            }
         }
     }
     ImGui::SameLine();
@@ -1800,7 +1821,8 @@ static void DrawSaveButton(App& app, const NoteSummary& note,
     } else {
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Warning),
                            "Unsaved changes");
-        if (app.settings.autosaveLocal) {
+        if (app.settings.autosaveLocal ||
+            (app.settings.autosaveCloud && app.server.Ready())) {
             ImGui::SetItemTooltip("Autosaves when you stop editing for a "
                                   "few seconds");
         }

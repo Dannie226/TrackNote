@@ -145,6 +145,8 @@ struct EditorUi {
     NoteVersion cloudSending; // the whole version that was sent
     std::string cloudError;
     bool cloudSaved = false;
+    // The upload in flight, or the last one, was started by cloud autosave
+    bool cloudAutosaving = false;
     // Autosave follows the open note: when it should be saved to this
     // device and to the cloud (see AutosaveTimer and App::UpdateAutosave)
     std::string autosaveNoteId;

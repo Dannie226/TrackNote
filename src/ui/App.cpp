@@ -474,6 +474,7 @@ bool App::SaveOpenNoteToCloud() {
     }
     ui.cloudError.clear();
     ui.cloudSaved = false;
+    ui.cloudAutosaving = false; // RunAutosave sets it after this
     ui.cloudNoteId = openNoteId;
     auto canvas = ui.canvases.find(openNoteId);
     const NoteSummary* note = library.FindNote(openNoteId);
@@ -538,6 +539,10 @@ void App::FinishCloudSave() {
     if (ui.cloudSaved && ui.cloudNoteId == ui.autosaveNoteId) {
         ui.cloudVersion = ui.cloudSending;
     }
+    // Not if another note was opened since, which reset the timer
+    if (ui.cloudAutosaving && ui.cloudNoteId == ui.autosaveNoteId) {
+        ui.cloudAutosave.Finished(SteadySeconds(), ui.cloudSaved);
+    }
     ui.cloudChange = SharedRef<UndoTree::Node>();
     ui.cloudSending = NoteVersion();
 }
@@ -578,6 +583,19 @@ void App::RunAutosave() {
         ui.localAutosave.Finished(SteadySeconds(), saved);
         ui.autosaved = saved;
     }
+    // The upload runs in the background, so FinishCloudSave tells the
+    // timer how it went. A note of your own is saved to disk first, like
+    // Save to cloud does
+    if (CloudAutosaveDue()) {
+        ui.cloudAutosave.Started();
+        bool sent = SaveOpenNoteToCloud();
+        ui.cloudAutosaving = true; // so the status says it was autosave
+        if (!sent) {
+            ui.cloudAutosave.Finished(SteadySeconds(), false);
+        } else if (!library.IsOnServer(openNoteId)) {
+            ui.autosaved = true; // it went to disk on the way
+        }
+    }
 }
 
 bool App::LocalAutosaveDue() const {
@@ -599,6 +617,11 @@ bool App::CloudAutosaveDue() {
     if (!settings.autosaveCloud || !server.Ready() ||
         ui.autosaveNoteId != openNoteId || canvas == ui.canvases.end() ||
         !note || note->viewOnly || ui.cloudSaving.valid()) {
+        return false;
+    }
+    // A note of your own is saved to disk before it's sent, and sample
+    // notes have no folder to save to
+    if (!library.IsOnServer(openNoteId) && libraryUi.notesFolder[0] == '\0') {
         return false;
     }
     return ui.cloudAutosave.Due(SteadySeconds(),

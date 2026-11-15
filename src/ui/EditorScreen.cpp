@@ -266,16 +266,16 @@ static void DrawColorButtons(EditorUi& ui, Canvas& canvas) {
     DrawCueToggle(ui, canvas);
 }
 
-static void DrawStroke(ImDrawList* draw, ImVec2 origin, EditorUi& ui,
+static void DrawStroke(ImDrawList* draw, ImVec2 origin, const Camera& camera,
                        Vector2 canvasSize, const Stroke& stroke) {
     const std::vector<InkPoint>& ink = stroke.ink;
     ToolStyle style = GetToolStyle(stroke.tool);
 
     // Widths are in world units, so they grow and shrink with the zoom
-    float k = canvasSize.x / static_cast<float>(ui.camera.GetSize().x);
+    float k = canvasSize.x / static_cast<float>(camera.GetSize().x);
 
     auto at = [&](const InkPoint& p) {
-        Vector2 local_point = ui.camera.WorldSpaceToLocal(Vector2(p.x, p.y));
+        Vector2 local_point = camera.WorldSpaceToLocal(Vector2(p.x, p.y));
         local_point += Vector2(1, 1);
         local_point.x *= canvasSize.x / 2;
         local_point.y *= canvasSize.y / 2;
@@ -468,8 +468,8 @@ static void HandleBrush(EditorUi& ui, Canvas& note, BrushPhase phase,
     }
 }
 
-static void DrawStrokes(ImDrawList* draw, ImVec2 min, EditorUi& ui,
-                        Vector2 canvasSize, const Canvas& canvas) {
+void DrawStrokes(ImDrawList* draw, ImVec2 min, const Camera& camera,
+                 Vector2 canvasSize, const Canvas& canvas) {
     // Bottom layer first. Highlighter goes first within a layer so it sits under the ink
     for (const Layer& layer : canvas.layers()) {
         if (!layer.visible) {
@@ -478,7 +478,7 @@ static void DrawStrokes(ImDrawList* draw, ImVec2 min, EditorUi& ui,
         for (bool under : {true, false}) {
             for (const Stroke& stroke : layer.strokes) {
                 if (GetToolStyle(stroke.tool).underInk == under) {
-                    DrawStroke(draw, min, ui, canvasSize, stroke);
+                    DrawStroke(draw, min, camera, canvasSize, stroke);
                 }
             }
         }
@@ -1294,13 +1294,13 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
         draw->AddRectFilled(
             min, max, IM_COL32(kCueColor.r, kCueColor.g, kCueColor.b, 16));
     }
-    DrawStrokes(draw, min, ui, dSize, canvas);
+    DrawStrokes(draw, min, ui.camera, dSize, canvas);
     DrawTextBoxes(draw, fonts, toScreen, zoom,
                   canvas.TextBoxes(canvas.curPageIndex()), edit.index,
                   capturing ? -1 : edit.selected,
                   TextToolOn(ui) && !capturing && !viewOnly);
     if (!capturing) {
-        DrawStrokes(draw, min, ui, dSize, ui.cueCanvas);
+        DrawStrokes(draw, min, ui.camera, dSize, ui.cueCanvas);
         // Comments are notes about the note, so they're not exported
         DrawCommentMarkers(draw, ui.camera, ui.canvasRect, canvas, comments,
                            now);
@@ -1317,7 +1317,7 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
             WithOpacity(placed.borderColor, GetOpacity(placed.borderColor) / 2);
         placed.fillColor =
             WithOpacity(placed.fillColor, GetOpacity(placed.fillColor) / 2);
-        DrawStroke(draw, min, ui, dSize, MakeShapeStroke(placed));
+        DrawStroke(draw, min, ui.camera, dSize, MakeShapeStroke(placed));
     } else if (!ui.shapeTool && ui.tool == Tool::Eraser && at) {
         ImU32 ring = ui.showCue
                          ? IM_COL32(kCueColor.r, kCueColor.g, kCueColor.b, 255)

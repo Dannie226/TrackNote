@@ -120,9 +120,83 @@ void ScreenOverlay::Show() {
     glfwFocusWindow(window);
 }
 
-// A small bar at the top of the screen, movable, with the overlay's
-// controls
-static void DrawToolbar(App& app) {
+// The pen and highlighter draw, the eraser removes whole strokes it
+// touches, like in the editor
+static void HandleDrawing(OverlayUi& ui, InputPoint point, Vector2 size) {
+    Canvas& canvas = ui.canvas;
+    if (ImGui::IsItemDeactivated()) {
+        canvas.EndStroke();
+        canvas.EndErase();
+    } else if (ui.tool == Tool::Eraser) {
+        if (ImGui::IsItemActive()) {
+            canvas.EraseAt(point, ui.width * 2);
+        }
+    } else if (ImGui::IsItemActivated()) {
+        canvas.BeginStroke(ui.tool, ui.color, ui.width, point, ui.camera, size);
+    } else if (ImGui::IsItemActive()) {
+        canvas.AddPoint(point, ui.camera, size);
+    }
+}
+
+// The whole overlay is the canvas, one screen pixel to one unit
+static void DrawCanvas(OverlayUi& ui) {
+    ImGuiViewport* viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(viewport->Pos);
+    ImGui::SetNextWindowSize(viewport->Size);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    ImGui::Begin("##overlay-canvas", nullptr,
+                 ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground |
+                     ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoSavedSettings |
+                     ImGuiWindowFlags_NoBringToFrontOnFocus);
+    ImGui::PopStyleVar();
+
+    Vector2 size(viewport->Size.x, viewport->Size.y);
+    ui.camera.SetSize(size);
+    ui.camera.SetPosition(size / 2);
+    ImVec2 min = ImGui::GetCursorScreenPos();
+    ImGui::InvisibleButton("##draw", viewport->Size);
+    ImVec2 mouse = ImGui::GetMousePos();
+    HandleDrawing(ui, {mouse.x - min.x, mouse.y - min.y}, size);
+    DrawStrokes(ImGui::GetWindowDrawList(), min, ui.camera, size, ui.canvas);
+    ImGui::End();
+}
+
+static void ToolButton(OverlayUi& ui, Tool tool, const char* icon) {
+    float size = ImGui::GetFrameHeight();
+    if (ui::IconButton(ToolName(tool), ImGui::GetFont(), icon,
+                       ImVec2(size, size), ui.tool == tool, ToolName(tool))) {
+        ui.tool = tool;
+    }
+    ImGui::SameLine();
+}
+
+// The editor's ink colors
+static void ColorButtons(OverlayUi& ui) {
+    static const Color kColors[] = {Color(0x1F2937), Color(0x2563EB),
+                                    Color(0xDC2626), Color(0x16A34A),
+                                    Color(0xFACC15), Color(0x9333EA)};
+    float size = ImGui::GetFrameHeight();
+    for (const Color& color : kColors) {
+        ImGui::PushID(static_cast<int>(color.r << 16 | color.g << 8 | color.b));
+        ImVec4 rgb(color.r / 255.0f, color.g / 255.0f, color.b / 255.0f, 1);
+        if (ImGui::ColorButton("##color", rgb, ImGuiColorEditFlags_NoTooltip,
+                               ImVec2(size, size))) {
+            ui.color = color;
+        }
+        if (color.r == ui.color.r && color.g == ui.color.g &&
+            color.b == ui.color.b) {
+            ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(),
+                                                ImGui::GetItemRectMax(),
+                                                Palette::Text, 0, 0, 2.0f);
+        }
+        ImGui::PopID();
+        ImGui::SameLine();
+    }
+}
+
+// A small bar at the top of the screen, movable, with the overlay's tools
+static void DrawToolbar(OverlayUi& ui) {
     ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(
         ImVec2(viewport->Pos.x + viewport->Size.x / 2, viewport->Pos.y + 40),
@@ -130,13 +204,19 @@ static void DrawToolbar(App& app) {
     ImGui::Begin("##overlay-toolbar", nullptr,
                  ImGuiWindowFlags_NoDecoration |
                      ImGuiWindowFlags_AlwaysAutoResize);
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted("Drawing on screen");
+    ToolButton(ui, Tool::Pen, Icon::Pen);
+    ToolButton(ui, Tool::Highlighter, Icon::Highlighter);
+    ToolButton(ui, Tool::Eraser, Icon::Eraser);
+    ImGui::Spacing();
+    ImGui::SameLine();
+    ColorButtons(ui);
+    ImGui::SetNextItemWidth(120.0f);
+    ImGui::SliderFloat("##size", &ui.width, 1.0f, 30.0f, "%.0f px");
     ImGui::SameLine();
     if (ImGui::Button(Icon::Close)) {
-        app.overlayUi.show = false;
+        ui.show = false;
     }
-    ui::Tooltip("Close the overlay");
+    ui::Tooltip("Close the overlay. Your drawing stays for next time");
     ImGui::End();
 }
 
@@ -166,7 +246,8 @@ void ScreenOverlay::Frame(App& app) {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();
-    DrawToolbar(app);
+    DrawCanvas(app.overlayUi);
+    DrawToolbar(app.overlayUi);
     ImGui::Render();
 
     int width, height;

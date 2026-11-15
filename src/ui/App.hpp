@@ -224,9 +224,15 @@ struct PluginsUi {
     bool shareFailed = false;
 };
 
-// The see-through layer over the screen (ScreenOverlay)
+// The see-through layer over the screen (ScreenOverlay). Its drawing is
+// in screen pixels and stays until the app closes
 struct OverlayUi {
     bool show = false;
+    Tool tool = Tool::Pen;
+    Color color = Color(0xDC2626);
+    float width = 4.0f;
+    Canvas canvas;
+    Camera camera = Camera(Vector2(), Vector2(1.0, 1.0));
 };
 
 // What the server said about the account
@@ -468,6 +474,13 @@ struct App {
 void DrawLoginScreen(App& app);
 void DrawLibraryScreen(App& app);
 void DrawEditorScreen(App& app);
+
+/*
+ * The canvas's visible layers, bottom first, as camera sees them in a
+ * canvasSize area whose top-left is min. Used by the screen overlay too
+ */
+void DrawStrokes(ImDrawList* draw, ImVec2 min, const Camera& camera,
+                 Vector2 canvasSize, const Canvas& canvas);
 void DrawMarketplaceScreen(App& app);
 void DrawPluginsScreen(App& app);
 

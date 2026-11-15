@@ -153,7 +153,7 @@ void DrawCueToggle(EditorUi& ui, Canvas& note) {
     }
     ImGui::SameLine();
     // Only the label uses the text color, the check mark keeps its own
-    ImGui::PushStyleColor(ImGuiCol_Text, Palette::White);
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::BarText);
     ImGui::Checkbox("Cue", &ui.showCue);
     ImGui::PopStyleColor();
     ImGui::SetItemTooltip("Cue mode: try strokes in red without adding them "

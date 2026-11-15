@@ -1930,8 +1930,9 @@ static void DrawPageStrip(EditorUi& ui, Canvas& canvas) {
         bool clicked = ImGui::InvisibleButton("##page", thumb);
         bool hovered = ImGui::IsItemHovered();
 
-        draw->AddRectFilled(min, max, add ? Palette::PreviewBg
-                                          : Palette::CardBg, 3.0f);
+        // Pages are white paper in every theme, like the canvas
+        draw->AddRectFilled(min, max, add ? Palette::PreviewBg : IM_COL32_WHITE,
+                            3.0f);
         if (add) {
             ImVec2 center((min.x + max.x) / 2, (min.y + max.y) / 2);
             draw->AddLine(ImVec2(center.x - 8, center.y),

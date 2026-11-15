@@ -57,4 +57,10 @@ void Star(ImDrawList* draw, ImVec2 center, float radius, bool filled,
 // "Today", "Yesterday", or "Sep 24"
 std::string RelativeDate(int64_t time, int64_t now);
 
+/*
+ * A round swatch per accent in kAccents, then ImGui's color picker for any
+ * other. Returns true when accent changed
+ */
+bool AccentPicker(const char* id, ImU32& accent);
+
 } // namespace ui

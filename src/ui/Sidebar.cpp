@@ -26,7 +26,7 @@ static bool NavItem(App& app, float width, const char* id, const char* icon,
                   : active ? Palette::White
                            : Palette::SidebarText;
     ui::DrawText(draw, app.fonts.medium, ImVec2(pos.x + 14, pos.y + 10),
-                 active ? Palette::Rgb(0xA78BFA) : color, icon);
+                 active ? Palette::AccentLight : color, icon);
     ui::DrawText(draw, app.fonts.medium, ImVec2(pos.x + 42, pos.y + 10), color,
                  label);
     return clicked;
@@ -61,7 +61,7 @@ static void DrawFolderRows(App& app, const std::string& parentId, int depth,
         float x = pos.x + 14 + depth * 16;
         ImU32 color = active ? Palette::White : Palette::SidebarText;
         ui::DrawText(draw, app.fonts.small, ImVec2(x, pos.y + 8),
-                     active ? Palette::Rgb(0xA78BFA) : color, Icon::Folder);
+                     active ? Palette::AccentLight : color, Icon::Folder);
         std::string count = std::to_string(app.library.CountNotes(folder->id));
         float countWidth = ui::Measure(app.fonts.small, count.c_str()).x;
         std::string name = ui::Ellipsize(app.fonts.small, folder->name,

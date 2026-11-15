@@ -37,7 +37,7 @@ void Tooltip(const char* text) {
 }
 
 void ToolbarLabel(const char* text) {
-    ImGui::PushStyleColor(ImGuiCol_Text, Palette::White);
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::BarText);
     ImGui::TextUnformatted(text);
     ImGui::PopStyleColor();
 }
@@ -88,7 +88,7 @@ bool Chip(const char* id, ImFont* font, const char* label, bool selected,
                   0, selected ? 1.5f : 1.0f);
     if (star) {
         Star(draw, ImVec2(pos.x + 16, pos.y + size.y / 2), 5.5f, true,
-             Palette::BarBg);
+             Palette::TextFaint);
     }
     DrawText(draw, font,
              ImVec2(pos.x + 10 + iconWidth, pos.y + (size.y - text.y) / 2),
@@ -209,6 +209,42 @@ std::string RelativeDate(int64_t time, int64_t now) {
     char buffer[16];
     std::strftime(buffer, sizeof(buffer), "%b %d", &a);
     return buffer;
+}
+
+bool AccentPicker(const char* id, ImU32& accent) {
+    constexpr float kRadius = 13.0f;
+    bool changed = false;
+    ImGui::PushID(id);
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    for (ImU32 color : kAccents) {
+        ImVec2 pos = ImGui::GetCursorScreenPos();
+        ImGui::PushID(static_cast<int>(color));
+        if (ImGui::InvisibleButton("##accent",
+                                   ImVec2(kRadius * 2, kRadius * 2))) {
+            accent = color;
+            changed = true;
+        }
+        ImGui::PopID();
+        ImVec2 center(pos.x + kRadius, pos.y + kRadius);
+        draw->AddCircleFilled(center, kRadius - 4, color);
+        if (accent == color) {
+            draw->AddCircle(center, kRadius - 1, color, 0, 2.0f);
+        }
+        ImGui::SameLine();
+    }
+    ImVec4 custom = ImGui::ColorConvertU32ToFloat4(accent);
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() +
+                         (kRadius * 2 - ImGui::GetFrameHeight()) / 2);
+    if (ImGui::ColorEdit3("##custom", &custom.x,
+                          ImGuiColorEditFlags_NoInputs |
+                              ImGuiColorEditFlags_NoLabel |
+                              ImGuiColorEditFlags_NoTooltip)) {
+        accent = ImGui::ColorConvertFloat4ToU32(custom);
+        changed = true;
+    }
+    Tooltip("Any other color");
+    ImGui::PopID();
+    return changed;
 }
 
 } // namespace ui

@@ -53,6 +53,7 @@ static void UseLight() {
     SidebarActive = Rgb(0x2E2C36);
     HeaderBg = Rgb(0xE4E0D7);
     BarBg = Rgb(0xB6AE9E);
+    BarText = Rgb(0xFFFFFF);
     ContentBg = Rgb(0xFAF8F4);
     CardBg = Rgb(0xFFFFFF);
     CardBorder = Rgb(0xE3DFD7);
@@ -64,16 +65,89 @@ static void UseLight() {
     TextMuted = Rgb(0x6F6B76);
     TextFaint = Rgb(0x9C98A3);
     White = Rgb(0xFFFFFF);
-    Accent = Rgb(0x7C3AED);
-    AccentHover = Rgb(0x6D28D9);
-    AccentSoft = Rgb(0xEFE7FD);
     Star = Rgb(0xF59E0B);
     CloudBadge = Rgb(0x7E907F);
     LocalBadge = Rgb(0xF6E7C9);
     LocalBadgeText = Rgb(0x5B4A2A);
     Error = Rgb(0xDC2626);
-    Warning = Rgb(0xB45309); // readable on the bars
+    Warning = Rgb(0xB45309); // readable on the header
     Shadow = Rgb(0x000000, 18);
+}
+
+static void UseDark() {
+    using namespace Palette;
+    SidebarBg = Rgb(0x131217);
+    SidebarText = Rgb(0xB9B6C1);
+    SidebarActive = Rgb(0x2A2833);
+    HeaderBg = Rgb(0x232229);
+    BarBg = Rgb(0x2D2B34);
+    BarText = Rgb(0xECEAF1);
+    ContentBg = Rgb(0x18171C);
+    CardBg = Rgb(0x222128);
+    CardBorder = Rgb(0x34323C);
+    PreviewBg = Rgb(0x1C1B21);
+    ChipBg = Rgb(0x2D2B34);
+    ChipBorder = Rgb(0x44414C);
+    Text = Rgb(0xECEAF1);
+    TextBody = Rgb(0xC4C1CB);
+    TextMuted = Rgb(0x9E9AA6);
+    TextFaint = Rgb(0x6E6A76);
+    White = Rgb(0xFFFFFF);
+    Star = Rgb(0xFBBF24);
+    CloudBadge = Rgb(0x5E7360);
+    LocalBadge = Rgb(0x4A3F28);
+    LocalBadgeText = Rgb(0xF6E7C9);
+    Error = Rgb(0xF87171);
+    Warning = Rgb(0xFBBF24);
+    Shadow = Rgb(0x000000, 70);
+}
+
+// Black on white with black borders, and light gray bars so both their
+// labels and their icons stay black
+static void UseHighContrast() {
+    using namespace Palette;
+    SidebarBg = Rgb(0x000000);
+    SidebarText = Rgb(0xFFFFFF);
+    SidebarActive = Rgb(0x3A3A3A);
+    HeaderBg = Rgb(0xFFFFFF);
+    BarBg = Rgb(0xD9D9D9);
+    BarText = Rgb(0x000000);
+    ContentBg = Rgb(0xFFFFFF);
+    CardBg = Rgb(0xFFFFFF);
+    CardBorder = Rgb(0x000000);
+    PreviewBg = Rgb(0xF2F2F2);
+    ChipBg = Rgb(0xEEEEEE);
+    ChipBorder = Rgb(0x000000);
+    Text = Rgb(0x000000);
+    TextBody = Rgb(0x000000);
+    TextMuted = Rgb(0x2B2B2B);
+    TextFaint = Rgb(0x555555);
+    White = Rgb(0xFFFFFF);
+    Star = Rgb(0x9A5B00);
+    CloudBadge = Rgb(0x1F4D2B);
+    LocalBadge = Rgb(0xFFE9B0);
+    LocalBadgeText = Rgb(0x000000);
+    Error = Rgb(0xB00000);
+    Warning = Rgb(0x8A4B00);
+    Shadow = Rgb(0x000000, 60);
+}
+
+static ImU32 Mix(ImU32 a, ImU32 b, float t) {
+    ImVec4 x = Float4(a);
+    ImVec4 y = Float4(b);
+    return ImGui::ColorConvertFloat4ToU32(ImVec4(x.x + (y.x - x.x) * t,
+                                                 x.y + (y.y - x.y) * t,
+                                                 x.z + (y.z - x.z) * t, 1.0f));
+}
+
+// Hover leans toward the text color, so it darkens on light themes and
+// lightens on dark ones
+static void SetAccent(ImU32 accent) {
+    using namespace Palette;
+    Accent = accent;
+    AccentHover = Mix(accent, Text, 0.15f);
+    AccentSoft = Mix(accent, CardBg, 0.86f);
+    AccentLight = Mix(accent, White, 0.35f);
 }
 
 static void ApplyStyle() {
@@ -123,13 +197,54 @@ static void ApplyColors() {
     c[ImGuiCol_TitleBgActive] = Float4(Palette::HeaderBg);
     c[ImGuiCol_ScrollbarBg] = {0, 0, 0, 0};
     c[ImGuiCol_ScrollbarGrab] = Float4(Palette::ChipBorder);
+    c[ImGuiCol_ScrollbarGrabHovered] = Float4(Palette::TextFaint);
+    c[ImGuiCol_ScrollbarGrabActive] = Float4(Palette::TextMuted);
     c[ImGuiCol_ModalWindowDimBg] = {0.1f, 0.1f, 0.12f, 0.35f};
+    // The rest of ImGui's colors, so nothing stays light on a dark theme
+    c[ImGuiCol_TitleBgCollapsed] = Float4(Palette::HeaderBg);
+    c[ImGuiCol_MenuBarBg] = Float4(Palette::HeaderBg);
+    c[ImGuiCol_SeparatorHovered] = Float4(Palette::Accent);
+    c[ImGuiCol_SeparatorActive] = Float4(Palette::Accent);
+    c[ImGuiCol_ResizeGrip] = Float4(Palette::ChipBorder);
+    c[ImGuiCol_ResizeGripHovered] = Float4(Palette::Accent);
+    c[ImGuiCol_ResizeGripActive] = Float4(Palette::AccentHover);
+    c[ImGuiCol_Tab] = Float4(Palette::ChipBg);
+    c[ImGuiCol_TabHovered] = Float4(Palette::AccentSoft);
+    c[ImGuiCol_TabSelected] = Float4(Palette::CardBg);
+    c[ImGuiCol_TabSelectedOverline] = Float4(Palette::Accent);
+    c[ImGuiCol_TabDimmed] = Float4(Palette::ChipBg);
+    c[ImGuiCol_TabDimmedSelected] = Float4(Palette::CardBg);
+    c[ImGuiCol_TableBorderStrong] = Float4(Palette::CardBorder);
+    c[ImGuiCol_TableBorderLight] = Float4(Palette::CardBorder);
+    c[ImGuiCol_TextSelectedBg] = Float4(Palette::AccentSoft);
+    c[ImGuiCol_NavCursor] = Float4(Palette::Accent);
+    c[ImGuiCol_CheckboxSelectedBg] = Float4(Palette::AccentSoft);
+    c[ImGuiCol_InputTextCursor] = Float4(Palette::Text);
+    c[ImGuiCol_TextLink] = Float4(Palette::Accent);
+    c[ImGuiCol_TreeLines] = Float4(Palette::CardBorder);
+    c[ImGuiCol_DragDropTarget] = Float4(Palette::Accent);
+    c[ImGuiCol_UnsavedMarker] = Float4(Palette::Text);
+}
+
+void ApplyTheme(ThemeKind theme, ImU32 accent) {
+    switch (theme) {
+    case ThemeKind::Light:
+        UseLight();
+        break;
+    case ThemeKind::Dark:
+        UseDark();
+        break;
+    case ThemeKind::HighContrast:
+        UseHighContrast();
+        break;
+    }
+    SetAccent(accent);
+    ApplyColors();
 }
 
 Fonts LoadTheme() {
     ApplyStyle();
-    UseLight();
-    ApplyColors();
+    ApplyTheme(ThemeKind::Light, kAccents[0]);
 
     Fonts fonts;
     std::error_code error;

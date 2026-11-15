@@ -42,6 +42,7 @@ inline constexpr const char* Minimize = "\xee\x84\x9b";     // minimize-2
 inline constexpr const char* Eye = "\xee\x82\xba";          // eye
 inline constexpr const char* EyeOff = "\xee\x82\xbb";       // eye-off
 inline constexpr const char* ScreenShare = "\xee\x85\x8f";  // screen-share
+inline constexpr const char* Palette = "\xee\x87\x9d";      // palette
 inline constexpr const char* Folder = "\xee\x83\x97";       // folder
 inline constexpr const char* FolderPlus = "\xee\x83\x99";   // folder-plus
 inline constexpr const char* Home = "\xee\x83\xb5";         // house

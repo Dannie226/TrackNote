@@ -42,7 +42,7 @@ enum class Screen : uint8_t {
 };
 
 // The tabs on the Settings screen, in the order they're shown
-enum class SettingsTab : uint8_t { Saving, Shortcuts, Trackpad };
+enum class SettingsTab : uint8_t { Saving, Shortcuts, Trackpad, Appearance };
 
 struct SettingsUi {
     SettingsTab tab = SettingsTab::Saving; // the tab that's showing
@@ -601,6 +601,8 @@ void DrawSavingSettings(App& app);
 void DrawShortcutSettings(App& app);
 // The draw key in relative mode, for the absolute tracking app
 void DrawTrackpadSettings(App& app);
+// Theme, accent and UI scale, applied as they're picked
+void DrawAppearanceSettings(App& app);
 
 /*
  * Asks the server for the account once signed in, and fills accountUi

@@ -180,8 +180,7 @@ void DrawSidebar(App& app, float width) {
     std::string count = std::to_string(app.library.CountNotes("")) + " Notes";
     ui::DrawText(draw, app.fonts.small, ImVec2(origin.x + 66, footerY + 38),
                  Palette::SidebarText, count.c_str());
-    ui::DrawText(draw, app.fonts.medium,
-                 ImVec2(origin.x + width - 34, footerY + 27),
-                 settings ? Palette::Rgb(0xA78BFA) : Palette::SidebarText,
-                 Icon::User);
+    ui::DrawText(
+        draw, app.fonts.medium, ImVec2(origin.x + width - 34, footerY + 27),
+        settings ? Palette::AccentLight : Palette::SidebarText, Icon::User);
 }

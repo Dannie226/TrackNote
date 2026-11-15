@@ -226,7 +226,11 @@ static void ApplyColors() {
     c[ImGuiCol_UnsavedMarker] = Float4(Palette::Text);
 }
 
-void ApplyTheme(ThemeKind theme, ImU32 accent) {
+// What ApplyTheme last set, so SampleTheme can put it back
+static ThemeKind currentTheme = ThemeKind::Light;
+static ImU32 currentAccent = kAccents[0];
+
+static void UsePalette(ThemeKind theme) {
     switch (theme) {
     case ThemeKind::Light:
         UseLight();
@@ -238,8 +242,38 @@ void ApplyTheme(ThemeKind theme, ImU32 accent) {
         UseHighContrast();
         break;
     }
+}
+
+void ApplyTheme(ThemeKind theme, ImU32 accent) {
+    currentTheme = theme;
+    currentAccent = accent;
+    UsePalette(theme);
     SetAccent(accent);
     ApplyColors();
+}
+
+// Reads the theme's colors by setting it, then puts the current one back.
+// ImGui's colors aren't touched, so nothing on screen changes
+ThemeSample SampleTheme(ThemeKind theme) {
+    UsePalette(theme);
+    ThemeSample sample = {Palette::SidebarBg,  Palette::HeaderBg,
+                          Palette::ContentBg,  Palette::CardBg,
+                          Palette::CardBorder, Palette::Text};
+    UsePalette(currentTheme);
+    SetAccent(currentAccent);
+    return sample;
+}
+
+// Starts from ImGui's own sizes each time, since ScaleAllSizes multiplies
+// whatever is there
+void SetUiScale(float scale) {
+    ImGuiStyle& style = ImGui::GetStyle();
+    style = ImGuiStyle();
+    ImGui::StyleColorsLight(&style);
+    ApplyStyle();
+    ApplyColors();
+    style.ScaleAllSizes(scale);
+    style.FontScaleMain = scale;
 }
 
 Fonts LoadTheme() {

@@ -9,13 +9,18 @@
 
 namespace ui {
 
+// Sizes follow the UI scale, like ImGui's own text
+static float SizeOf(ImFont* font) {
+    return font->LegacySize * ImGui::GetStyle().FontScaleMain;
+}
+
 void DrawText(ImDrawList* draw, ImFont* font, ImVec2 pos, ImU32 color,
               const char* text, float wrapWidth) {
-    draw->AddText(font, font->LegacySize, pos, color, text, nullptr, wrapWidth);
+    draw->AddText(font, SizeOf(font), pos, color, text, nullptr, wrapWidth);
 }
 
 ImVec2 Measure(ImFont* font, const char* text) {
-    return font->CalcTextSizeA(font->LegacySize, FLT_MAX, 0, text);
+    return font->CalcTextSizeA(SizeOf(font), FLT_MAX, 0, text);
 }
 
 std::string Ellipsize(ImFont* font, const std::string& text, float maxWidth) {

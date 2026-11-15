@@ -129,6 +129,10 @@ static const TabInfo kTabs[] = {
     {SettingsTab::Trackpad, Icon::Touchpad, "Trackpad",
      "How the trackpad draws with the absolute tracking app.",
      DrawTrackpadSettings},
+    {SettingsTab::Appearance, Icon::Palette, "Appearance",
+     "The theme, accent color and size of everything. Changes show right "
+     "away.",
+     DrawAppearanceSettings},
 };
 
 /*
@@ -247,8 +251,8 @@ void DrawSettingsScreen(App& app) {
                  "Settings");
     ui::DrawText(draw, app.fonts.body, ImVec2(origin.x + kPad, origin.y + 52),
                  Palette::TextMuted,
-                 "Saving, shortcuts and the trackpad. Changes are kept "
-                 "for next time.");
+                 "Saving, shortcuts, the trackpad and appearance. Changes "
+                 "are kept for next time.");
 
     ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + kHeaderHeight));
     ImGui::BeginChild("##settings-content",

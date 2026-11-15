@@ -1,6 +1,7 @@
 #pragma once
 
 #include "imgui.h"
+#include "settings/AppSettings.hpp"
 
 #include <cstdint>
 
@@ -46,12 +47,11 @@ inline ImU32 Warning;
 inline ImU32 Shadow;
 } // namespace Palette
 
-enum class ThemeKind : uint8_t { Light, Dark, HighContrast };
-
 // The accents offered in Settings. The first is the default
 inline constexpr ImU32 kAccents[] = {
     Palette::Rgb(0x7C3AED), Palette::Rgb(0x2563EB), Palette::Rgb(0x0D9488),
     Palette::Rgb(0x16A34A), Palette::Rgb(0xEA580C), Palette::Rgb(0xDB2777)};
+static_assert(AppSettings{}.accent == kAccents[0]);
 
 /*
  * Switches every screen to the theme, with buttons, selections and
@@ -59,6 +59,23 @@ inline constexpr ImU32 kAccents[] = {
  * Takes effect from the next frame
  */
 void ApplyTheme(ThemeKind theme, ImU32 accent);
+
+// A theme's main colors, to show it before it's picked
+struct ThemeSample {
+    ImU32 sidebar;
+    ImU32 header;
+    ImU32 content;
+    ImU32 card;
+    ImU32 border;
+    ImU32 text;
+};
+ThemeSample SampleTheme(ThemeKind theme);
+
+/*
+ * Grows or shrinks text, spacing and the team's own widgets together. 1
+ * is the mockups' size
+ */
+void SetUiScale(float scale);
 
 struct Fonts {
     ImFont* body = nullptr;      // 14 regular, with icons

@@ -53,6 +53,9 @@ inline constexpr const char* FileInput = "\xee\x83\x85";    // file-input
 inline constexpr const char* FileOutput = "\xee\x83\x88";   // file-output
 inline constexpr const char* Package = "\xee\x84\xa9";      // package
 inline constexpr const char* Users = "\xee\x86\xa4";        // users
+inline constexpr const char* User = "\xee\x86\x9f";         // user
+inline constexpr const char* Keyboard = "\xee\x8a\x84";     // keyboard
+inline constexpr const char* Touchpad = "\xee\x91\x89";     // touchpad
 inline constexpr const char* SortAsc = "\xee\x81\x8c"; // arrow-up-narrow-wide
 inline constexpr const char* SortDesc =
     "\xee\x81\x87"; // arrow-down-wide-narrow

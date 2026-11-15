@@ -39,6 +39,7 @@ add_executable(TrackNote
     src/ui/PluginsScreen.cpp
     src/ui/PluginCommandsWindow.cpp
     src/ui/OpenFolder.cpp
+    src/ui/AccountScreen.cpp
     src/ui/SettingsScreen.cpp
     src/ui/ShareDialog.cpp
     src/ui/MarkdownView.cpp
@@ -171,6 +172,7 @@ target_link_libraries(TrackNote PRIVATE
         tracknote_tools
         tracknote_plugin_runtime
         tracknote_account
+        tracknote_settings
 )
 
 # Fonts are read from the source tree, so the app runs from any folder
@@ -193,7 +195,7 @@ add_executable(AbsTrackGui
     src/ui/Theme.cpp
 )
 target_include_directories(AbsTrackGui PRIVATE src)
-target_link_libraries(AbsTrackGui PRIVATE glfw imgui glad)
+target_link_libraries(AbsTrackGui PRIVATE glfw imgui glad tracknote_settings)
 target_compile_definitions(AbsTrackGui PRIVATE
     TRACKNOTE_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets"
 )
@@ -267,6 +269,7 @@ add_library(tracknote_tools STATIC
     src/editor/Canvas.cpp
     src/editor/CommentBoard.cpp
     src/editor/PageJump.cpp
+    src/editor/Autosave.cpp
     src/undo/Tree.cpp
 )
 
@@ -323,6 +326,26 @@ target_include_directories(tracknote_library PUBLIC src)
 # The note file holds the undo tree
 target_link_libraries(tracknote_library PUBLIC tracknote_tools)
 
+# Settings kept between runs, for TrackNote and the absolute tracking app,
+# and the user folder they and plugins go in. No UI code. The hotkey map
+# it reads and writes (src/abstrack/ui/Hotkeys.cpp) is built into each
+# program that uses it
+add_library(tracknote_settings STATIC
+    src/settings/AppPaths.cpp
+    src/settings/SettingsFile.cpp
+)
+target_include_directories(tracknote_settings PUBLIC src)
+target_include_directories(tracknote_settings PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/json/include
+)
+
+add_executable(SettingsFileTests
+    tests/SettingsFileTests.cpp
+    src/abstrack/ui/Hotkeys.cpp
+)
+target_link_libraries(SettingsFileTests PRIVATE tracknote_settings)
+add_test(NAME SettingsFileTests COMMAND SettingsFileTests)
+
 # Plugin manifests (see PluginFormat.md). No Lua or UI code, so tests
 # can link it without a window
 add_library(tracknote_plugins STATIC
@@ -337,6 +360,8 @@ add_library(tracknote_plugins STATIC
 )
 
 target_include_directories(tracknote_plugins PUBLIC src)
+# The plugins folder is in the user folder AppDataFolder finds
+target_link_libraries(tracknote_plugins PUBLIC tracknote_settings)
 # nlohmann/json reads plugin.json. Only the .cpp files include it
 target_include_directories(tracknote_plugins PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/libraries/json/include
@@ -422,6 +447,11 @@ add_executable(TextBoxSaveTests tests/TextBoxSaveTests.cpp)
 target_link_libraries(TextBoxSaveTests PRIVATE tracknote_library)
 add_test(NAME TextBoxSaveTests COMMAND TextBoxSaveTests)
 
+# When autosave decides the open note should be saved
+add_executable(AutosaveTests tests/AutosaveTests.cpp)
+target_link_libraries(AutosaveTests PRIVATE tracknote_tools)
+add_test(NAME AutosaveTests COMMAND AutosaveTests)
+
 # Typing a page number to jump to in quick view
 add_executable(PageJumpTests tests/PageJumpTests.cpp)
 target_link_libraries(PageJumpTests PRIVATE tracknote_tools)
@@ -438,6 +468,18 @@ add_executable(ReadModeTests
 target_include_directories(ReadModeTests PRIVATE src)
 target_link_libraries(ReadModeTests PRIVATE tracknote_tools glfw)
 add_test(NAME ReadModeTests COMMAND ReadModeTests)
+
+# The editor's shortcuts, the app settings' defaults and zooming about the
+# canvas center. ImGui only for key names, so no window is needed
+add_executable(ShortcutsTests
+    tests/ShortcutsTests.cpp
+    src/ui/Shortcuts.cpp
+    src/abstrack/ui/HotkeyEditor.cpp
+    src/abstrack/ui/Hotkeys.cpp
+)
+target_include_directories(ShortcutsTests PRIVATE src)
+target_link_libraries(ShortcutsTests PRIVATE tracknote_tools imgui)
+add_test(NAME ShortcutsTests COMMAND ShortcutsTests)
 
 # Markdown for text boxes. No UI code
 add_library(tracknote_markdown STATIC

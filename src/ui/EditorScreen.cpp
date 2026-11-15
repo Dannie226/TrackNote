@@ -628,6 +628,35 @@ static void OnViewDelta(EditorUi& ui, Canvas& note, const ViewDelta& delta, Vect
     }
 }
 
+// How much one press of a zoom key zooms in, or out when divided by
+constexpr double kZoomStep = 1.25;
+
+/*
+ * Zooms in (direction +1) or out (-1) by one step about the center of
+ * the canvas, kept within kMaxZoom like the pinch. The zoom keys and the
+ * zoom buttons use it
+ */
+static void ZoomStep(EditorUi& ui, Vector2 canvas, int direction) {
+    if (canvas.x <= 0 || direction == 0) {
+        return;
+    }
+    double zoom = canvas.x / ui.camera.GetSize().x;
+    double step = direction > 0 ? kZoomStep : 1.0 / kZoomStep;
+    double factor =
+        std::clamp(step, 1.0 / (kMaxZoom * zoom), kMaxZoom / zoom);
+    ui.camera.ZoomAbout(Vector2(0, 0), factor);
+}
+
+// The zoom keys from the Shortcuts tab
+static void HandleZoomKeys(EditorUi& ui, Vector2 canvas) {
+    if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutZoomIn)) {
+        ZoomStep(ui, canvas, +1);
+    }
+    if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutZoomOut)) {
+        ZoomStep(ui, canvas, -1);
+    }
+}
+
 // The camera starts showing the canvas as it is. It keeps its position,
 // zoom and turn until another note is opened, and when the canvas is
 // resized it keeps the zoom
@@ -1025,6 +1054,7 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
     }
 
     OnViewDelta(ui, canvas, input.viewDelta(), dSize);
+    HandleZoomKeys(ui, dSize);
     CommentUi& comments = ui.comments;
     bool exporting = ui.exporter.IsCapturing();
     for (const BrushEvent& event : input.events()) {
@@ -1698,14 +1728,29 @@ static bool DrawCloudStatus(App& app, const NoteSummary& note,
         ui.cloudSaved = false;
     }
     if (ui.cloudSaving.valid()) {
-        MutedText("Saving to the cloud...");
+        MutedText(ui.cloudAutosaving ? "Autosaving to the cloud..."
+                                     : "Saving to the cloud...");
     } else if (!ui.cloudError.empty()) {
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
-                           "Not saved to the cloud");
-        ImGui::SetItemTooltip("%s", ui.cloudError.c_str());
+                           ui.cloudAutosaving ? "Cloud autosave failed"
+                                              : "Not saved to the cloud");
+        if (ui.cloudAutosaving) {
+            ImGui::SetItemTooltip("%s\nAutosave tries again in %d seconds, "
+                                  "or after your next change",
+                                  ui.cloudError.c_str(),
+                                  static_cast<int>(AutosaveTimer::kRetryDelay));
+        } else {
+            ImGui::SetItemTooltip("%s", ui.cloudError.c_str());
+        }
     } else if (ui.cloudSaved) {
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
-                           "%s  In the cloud", Icon::Cloud);
+                           ui.cloudAutosaving ? "%s  Autosaved to the cloud"
+                                              : "%s  In the cloud",
+                           Icon::Cloud);
+        if (ui.cloudAutosaving) {
+            ImGui::SetItemTooltip("Sent to your account when you stopped "
+                                  "editing");
+        }
     } else {
         return false;
     }
@@ -1729,8 +1774,14 @@ static void DrawSharedSaveButton(App& app, const NoteSummary& note,
             ImGui::TextColored(
                 ImGui::ColorConvertU32ToFloat4(Palette::Warning),
                 "Unsaved changes");
-            ImGui::SetItemTooltip("They're saved to the owner's note when "
-                                  "you press Save");
+            if (app.settings.autosaveCloud) {
+                ImGui::SetItemTooltip("They're saved to the owner's note "
+                                      "when you stop editing for a few "
+                                      "seconds, or press Save");
+            } else {
+                ImGui::SetItemTooltip("They're saved to the owner's note "
+                                      "when you press Save");
+            }
         }
     }
     ImGui::SameLine();
@@ -1761,10 +1812,20 @@ static void DrawSaveButton(App& app, const NoteSummary& note,
         ImGui::SetItemTooltip("%s", ui.saveError.c_str());
     } else if (canvas.IsSaved()) {
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
-                           "%s  Saved", Icon::Check);
+                           ui.autosaved ? "%s  Autosaved" : "%s  Saved",
+                           Icon::Check);
+        if (ui.autosaved) {
+            ImGui::SetItemTooltip("Saved on this device when you stopped "
+                                  "editing");
+        }
     } else {
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Warning),
                            "Unsaved changes");
+        if (app.settings.autosaveLocal ||
+            (app.settings.autosaveCloud && app.server.Ready())) {
+            ImGui::SetItemTooltip("Autosaves when you stop editing for a "
+                                  "few seconds");
+        }
     }
 
     ImGui::SameLine();
@@ -1772,7 +1833,9 @@ static void DrawSaveButton(App& app, const NoteSummary& note,
     if (SavePressed(label.c_str(), kSaveTip)) {
         // The box being typed in is only in the tree once it's finished
         StopEditingText(app.editorUi);
-        app.SaveOpenNote();
+        if (app.SaveOpenNote()) {
+            app.editorUi.autosaved = false;
+        }
     }
 
     // Signed in, the note can also go to the account, which sharing needs
@@ -1793,18 +1856,6 @@ static void DrawSaveButton(App& app, const NoteSummary& note,
     if (upload) {
         StopEditingText(app.editorUi);
         app.SaveOpenNoteToCloud();
-    }
-}
-
-static void DrawTrackingAppButton(TrackingAppLauncher& trackingApp) {
-    if (ImGui::Button("Absolute tracking")) {
-        trackingApp.Open();
-    }
-    ImGui::SetItemTooltip("Opens the absolute tracking app, which maps the "
-                          "trackpad onto the screen for every app");
-    if (!trackingApp.Message().empty()) {
-        ImGui::SameLine();
-        ImGui::TextDisabled("%s", trackingApp.Message().c_str());
     }
 }
 
@@ -2286,13 +2337,11 @@ void DrawEditorScreen(App& app) {
                    canvas.GetStrokes(), ui.canvasRect, ui.exportPath,
                    sizeof(ui.exportPath));
     ImGui::SameLine();
-    DrawTrackingAppButton(app.trackingApp);
-    ImGui::SameLine();
     if (ImGui::Button("Shortcuts")) {
-        ui.showShortcuts = !ui.showShortcuts;
+        ToggleSettingsWindow(ui, SettingsTab::Shortcuts);
     }
-    ImGui::SetItemTooltip("The draw key, and the keys for the drawing mode, "
-                          "cue, pen, eraser and trackpad area");
+    ImGui::SetItemTooltip("The keys for the drawing mode, cue, tools, pages, "
+                          "zoom and trackpad area, in the Settings window");
     ImGui::SameLine();
     if (ImGui::Button("Plugins")) {
         ui.showPluginCommands = !ui.showPluginCommands;
@@ -2352,8 +2401,7 @@ void DrawEditorScreen(App& app) {
         }
         DrawPagesWindow(ui, canvas, note->id, viewOnly);
         DrawQuickView(ui, app.fonts, canvas, note->id);
-        DrawTrackpadAreaWindow(ui, app.input);
-        DrawShortcutsWindow(ui.shortcuts, ui.drawKey, ui.showShortcuts);
+        DrawSettingsWindow(app);
         if (!viewOnly) {
             DrawUndoHistory(canvas, ui.showHistory,
                             [&ui] { LeaveTextBoxes(ui); });

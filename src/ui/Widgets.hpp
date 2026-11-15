@@ -34,6 +34,15 @@ bool IconButton(const char* id, ImFont* font, const char* icon, ImVec2 size,
 bool Chip(const char* id, ImFont* font, const char* label, bool selected,
           bool star = false);
 
+/*
+ * A rounded card with a title and a muted line under it, as wide as
+ * width and as tall as what's drawn in it. Every BeginCard needs an
+ * EndCard, which also leaves a gap before the next card
+ */
+void BeginCard(const Fonts& fonts, const char* id, const char* title,
+               const char* subtitle, float width);
+void EndCard();
+
 // Icon and label button, filled with the accent when primary
 bool Button(const char* id, const Fonts& fonts, const char* icon,
             const char* label, bool primary, float height = 38);

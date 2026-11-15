@@ -102,6 +102,8 @@ public:
      */
     bool IsSaved() const { return revision == savedRevision; }
     void MarkSaved() { savedRevision = revision; }
+    // Goes up with every change, so it tells whether the comments changed
+    uint64_t Revision() const { return revision; }
 
 private:
     Comment* FindMutable(uint64_t commentId);

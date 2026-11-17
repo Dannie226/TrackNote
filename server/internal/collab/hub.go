@@ -34,8 +34,11 @@ func NewCollabHub() *CollabHub {
 
 var ErrCollabExists error = errors.New("Collaboration already exists")
 var ErrNoCollab error = errors.New("Collaboration doesn't exist")
+
 var ErrUserJoined error = errors.New("User is already in collaboration")
 var ErrNoUser error = errors.New("No user is in the collaboration")
+
+var ErrNotPaused error = errors.New("Updates are not paused")
 
 func (h *CollabHub) StartCollab(noteId int64) error {
 	h.m.Lock()
@@ -172,4 +175,54 @@ func (h *CollabHub) GetUpdates(noteId int64) (iter.Seq2[int, string], error) {
 	}
 
 	return g.updates.All(), nil
+}
+
+func (h *CollabHub) PauseUpdates(noteId int64) error {
+	h.m.RLock()
+	defer h.m.RUnlock()
+
+	g, ok := h.groups[noteId]
+
+	if !ok {
+		return ErrNoCollab
+	}
+
+	g.m.Lock()
+
+	return nil
+}
+
+func (h *CollabHub) ClearUpdates(noteId int64) error {
+	h.m.RLock()
+	defer h.m.RUnlock()
+
+	g, ok := h.groups[noteId]
+
+	if !ok {
+		return ErrNoCollab
+	}
+
+	if g.m.TryLock() {
+		g.m.Unlock()
+		return ErrNotPaused
+	}
+
+	g.updates.Clear()
+
+	return nil
+}
+
+func (h *CollabHub) ResumeUpdates(noteId int64) error {
+	h.m.RLock()
+	defer h.m.RUnlock()
+
+	g, ok := h.groups[noteId]
+
+	if !ok {
+		return ErrNoCollab
+	}
+
+	g.m.Unlock()
+
+	return nil
 }

@@ -6,9 +6,17 @@ import (
 	"sync"
 )
 
+type UpdateInfo struct {
+	IsReserialize bool `json:"is_reserialize"`
+
+	SerialID uint64 `json:"serial_id"`
+	UpdateID uint64 `json:"update_id"`
+	Update   string `json:"update_data"`
+}
+
 type noteGroup struct {
-	users   map[int64]chan<- any
-	updates *ConcurrentList[any]
+	users   map[int64]chan<- UpdateInfo
+	updates *ConcurrentList[string]
 	m       sync.RWMutex
 }
 
@@ -38,8 +46,8 @@ func (h *CollabHub) StartCollab(noteId int64) error {
 	}
 
 	h.groups[noteId] = &noteGroup{
-		users:   make(map[int64]chan<- any),
-		updates: NewConcurrentList[any](),
+		users:   make(map[int64]chan<- UpdateInfo),
+		updates: NewConcurrentList[string](),
 	}
 
 	return nil
@@ -64,7 +72,7 @@ func (h *CollabHub) EndCollab(noteId int64) error {
 	return nil
 }
 
-func (h *CollabHub) JoinCollab(noteId, userId int64) (<-chan any, error) {
+func (h *CollabHub) JoinCollab(noteId, userId int64) (<-chan UpdateInfo, error) {
 	h.m.RLock()
 	defer h.m.RUnlock()
 
@@ -81,7 +89,7 @@ func (h *CollabHub) JoinCollab(noteId, userId int64) (<-chan any, error) {
 		return nil, ErrUserJoined
 	}
 
-	c := make(chan any, 8)
+	c := make(chan UpdateInfo, 8)
 	g.users[userId] = c
 
 	return c, nil
@@ -112,7 +120,7 @@ func (h *CollabHub) ExitCollab(noteId, userId int64) error {
 	return nil
 }
 
-func (h *CollabHub) BroadcastUpdate(noteId, userId int64, update any) error {
+func (h *CollabHub) BroadcastUpdate(noteId, userId int64, update string, updateID uint64) error {
 	h.m.RLock()
 	defer h.m.RUnlock()
 
@@ -125,20 +133,35 @@ func (h *CollabHub) BroadcastUpdate(noteId, userId int64, update any) error {
 	g.m.RLock()
 	defer g.m.RUnlock()
 
-	g.updates.Insert(update)
+	serialID := uint64(g.updates.Insert(update))
 
 	for id, c := range g.users {
 		if id == userId {
+			if updateID != serialID {
+				c <- UpdateInfo{
+					IsReserialize: true,
+
+					SerialID: serialID,
+					UpdateID: updateID,
+				}
+			}
+
 			continue
 		}
 
-		c <- update
+		c <- UpdateInfo{
+			IsReserialize: false,
+
+			SerialID: serialID,
+			UpdateID: serialID,
+			Update:   update,
+		}
 	}
 
 	return nil
 }
 
-func (h *CollabHub) GetUpdates(noteId int64) (iter.Seq2[int, any], error) {
+func (h *CollabHub) GetUpdates(noteId int64) (iter.Seq2[int, string], error) {
 	h.m.RLock()
 	defer h.m.RUnlock()
 

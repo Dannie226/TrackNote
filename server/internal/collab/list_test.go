@@ -1,6 +1,7 @@
 package collab_test
 
 import (
+	"maps"
 	"runtime"
 	"sync"
 	"testing"
@@ -14,9 +15,9 @@ func TestList(t *testing.T) {
 
 	l := collab.NewConcurrentList[int]()
 
-	l.Insert(1)
-	l.Insert(2)
-	l.Insert(3)
+	require.Equal(0, l.Insert(1), "List insert didn't return correct index: Insertion: %d", 1)
+	require.Equal(1, l.Insert(2), "List insert didn't return correct index: Insertion: %d", 2)
+	require.Equal(2, l.Insert(3), "List insert didn't return correct index: Insertion: %d", 3)
 
 	for i, v := range l.All() {
 		require.Equal(i+1, v, "List didn't store values in list")
@@ -35,7 +36,7 @@ func TestListLarge(t *testing.T) {
 	l := collab.NewConcurrentList[int]()
 
 	for i := range 128 {
-		l.Insert(i + 1)
+		require.Equal(i, l.Insert(i+1), "List didn't return correct index: Insertion: %d", i)
 	}
 
 	for i, v := range l.All() {
@@ -64,30 +65,35 @@ func TestListConcurrent(t *testing.T) {
 	parallelism := uint64(4)
 	iterations := uint64(4)
 
+	indices := make([]map[listElem]int, int(parallelism))
+
 	wait := make(chan any)
 	for i := range parallelism {
+		indices[i] = make(map[listElem]int)
 		wg.Go(func() {
 			// Make sure all goroutines start at the same time
 			<-wait
 			for j := range iterations {
 				e := listElem{i, j}
-				l.Insert(e)
+				indices[i][e] = l.Insert(e)
 			}
 		})
 	}
 
-	// start goroutines
 	close(wait)
 
 	wg.Wait()
 
+	combInd := make(map[listElem]int)
+
+	for _, m := range indices {
+		maps.Copy(combInd, m)
+	}
+
 	m := make(map[listElem]bool)
 
-	// Unfortunately because I am testing concurrency, I cannot
-	// guarantee an ordering of the elements, so I have to do
-	// something like this where I just check if the list has all
-	// the elements
-	for _, e := range l.All() {
+	for i, e := range l.All() {
+		require.Equal(i, combInd[e], "Inserted index doesn't match iteration index: Element: %v", e)
 		m[e] = true
 	}
 
@@ -128,14 +134,17 @@ func TestListLargeConcurrent(t *testing.T) {
 
 	iterations := 65536 / parallelism
 
+	indices := make([]map[listElem]int, int(parallelism))
+
 	wait := make(chan any)
 	for i := range parallelism {
+		indices[i] = make(map[listElem]int)
 		wg.Go(func() {
 			// Make sure all goroutines start at the same time
 			<-wait
 			for j := range iterations {
 				e := listElem{i, j}
-				l.Insert(e)
+				indices[i][e] = l.Insert(e)
 			}
 		})
 	}
@@ -144,9 +153,16 @@ func TestListLargeConcurrent(t *testing.T) {
 
 	wg.Wait()
 
+	combInd := make(map[listElem]int)
+
+	for _, m := range indices {
+		maps.Copy(combInd, m)
+	}
+
 	m := make(map[listElem]bool)
 
-	for _, e := range l.All() {
+	for i, e := range l.All() {
+		require.Equal(i, combInd[e], "Inserted index doesn't match iteration index: Element: %v", e)
 		m[e] = true
 	}
 

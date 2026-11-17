@@ -7,9 +7,10 @@ import (
 )
 
 type node[T any] struct {
-	updates [32]T
-	head    atomic.Uint64
-	next    atomic.Pointer[node[T]]
+	updates   [32]T
+	head      atomic.Uint64
+	next      atomic.Pointer[node[T]]
+	nodeIndex uint64
 }
 
 type ConcurrentList[T any] struct {
@@ -35,11 +36,12 @@ func NewConcurrentList[T any]() *ConcurrentList[T] {
 	return l
 }
 
-// Function for concurrently inserting into a
-// list. Safe to be called concurrently with
-// All (and Insert). Not safe to be called
-// concurrently with Clear.
-func (l *ConcurrentList[T]) Insert(val T) {
+// Function for concurrently inserting
+// into a list. Returns the index that the
+// value was inserted in. Safe to be called
+// concurrently with All (and Insert). Not
+// safe to be called concurrently with Clear.
+func (l *ConcurrentList[T]) Insert(val T) int {
 	var slot *node[T]
 	var index int
 
@@ -50,6 +52,7 @@ func (l *ConcurrentList[T]) Insert(val T) {
 		if i == uint64(len(t.updates)) {
 			n := l.nodes.Get().(*node[T])
 			n.head.Store(1)
+			n.nodeIndex = t.nodeIndex + 1
 
 			if l.tail.CompareAndSwap(t, n) {
 				t.next.Store(n)
@@ -58,6 +61,7 @@ func (l *ConcurrentList[T]) Insert(val T) {
 				break
 			}
 
+			n.nodeIndex = 0
 			n.head.Store(0)
 			l.nodes.Put(n)
 		} else {
@@ -70,6 +74,8 @@ func (l *ConcurrentList[T]) Insert(val T) {
 	}
 
 	slot.updates[index] = val
+
+	return int(slot.nodeIndex*32) + index
 }
 
 // Function for iterating over everything in

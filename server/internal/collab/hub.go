@@ -7,8 +7,9 @@ import (
 )
 
 type noteGroup struct {
-	users map[int64]chan<- any
-	m     sync.RWMutex
+	users   map[int64]chan<- any
+	updates *ConcurrentList[any]
+	m       sync.RWMutex
 }
 
 type CollabHub struct {
@@ -37,7 +38,8 @@ func (h *CollabHub) StartCollab(noteId int64) error {
 	}
 
 	h.groups[noteId] = &noteGroup{
-		users: make(map[int64]chan<- any),
+		users:   make(map[int64]chan<- any),
+		updates: NewConcurrentList[any](),
 	}
 
 	return nil
@@ -123,6 +125,8 @@ func (h *CollabHub) BroadcastUpdate(noteId, userId int64, update any) error {
 	g.m.RLock()
 	defer g.m.RUnlock()
 
+	g.updates.Insert(update)
+
 	for id, c := range g.users {
 		if id == userId {
 			continue
@@ -132,4 +136,17 @@ func (h *CollabHub) BroadcastUpdate(noteId, userId int64, update any) error {
 	}
 
 	return nil
+}
+
+func (h *CollabHub) GetUpdates(noteId int64) (iter.Seq2[int, any], error) {
+	h.m.RLock()
+	defer h.m.RUnlock()
+
+	g, ok := h.groups[noteId]
+
+	if !ok {
+		return nil, ErrNoCollab
+	}
+
+	return g.updates.All(), nil
 }

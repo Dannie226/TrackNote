@@ -1,0 +1,113 @@
+package collab
+
+import (
+	"iter"
+	"sync"
+	"sync/atomic"
+)
+
+type node[T any] struct {
+	updates [32]T
+	head    atomic.Uint64
+	next    atomic.Pointer[node[T]]
+}
+
+type ConcurrentList[T any] struct {
+	head  atomic.Pointer[node[T]]
+	tail  atomic.Pointer[node[T]]
+	nodes sync.Pool
+}
+
+func NewConcurrentList[T any]() *ConcurrentList[T] {
+	n := &node[T]{}
+
+	l := &ConcurrentList[T]{
+		nodes: sync.Pool{
+			New: func() any {
+				return &node[T]{}
+			},
+		},
+	}
+
+	l.head.Store(n)
+	l.tail.Store(n)
+
+	return l
+}
+
+// Function for concurrently inserting into a
+// list. Safe to be called concurrently with
+// All (and Insert). Not safe to be called
+// concurrently with Clear.
+func (l *ConcurrentList[T]) Insert(val T) {
+	var slot *node[T]
+	var index int
+
+	for {
+		t := l.tail.Load()
+		i := t.head.Load()
+
+		if i == uint64(len(t.updates)) {
+			n := l.nodes.Get().(*node[T])
+			n.head.Store(1)
+
+			if l.tail.CompareAndSwap(t, n) {
+				t.next.Store(n)
+				slot = n
+				index = 0
+				break
+			}
+
+			n.head.Store(0)
+			l.nodes.Put(n)
+		} else {
+			if t.head.CompareAndSwap(i, i+1) {
+				slot = t
+				index = int(i)
+				break
+			}
+		}
+	}
+
+	slot.updates[index] = val
+}
+
+// Function for iterating over everything in
+// a list.  Safe to be called concurrently with
+// Insert (and All). Not safe to be called
+// concurrently with Clear.
+func (l *ConcurrentList[T]) All() iter.Seq2[int, T] {
+	return func(yield func(i int, val T) bool) {
+		t := l.head.Load()
+		i := 0
+
+		for t != nil {
+			h := 0
+			for {
+				end := t.head.Load()
+
+				if h >= int(end) {
+					break
+				}
+
+				if !yield(i, t.updates[h]) {
+					return
+				}
+
+				h++
+				i++
+			}
+
+			t = t.next.Load()
+		}
+	}
+}
+
+// Function for clearing a list
+// Not safe to be called concurrently with
+// any other method (including Clear itself)
+func (l *ConcurrentList[T]) Clear() {
+	n := l.nodes.Get().(*node[T])
+	l.head.Store(n)
+	l.tail.Store(n)
+}

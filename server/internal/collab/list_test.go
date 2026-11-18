@@ -23,7 +23,10 @@ func TestList(t *testing.T) {
 		require.Equal(i+1, v, "List didn't store values in list")
 	}
 
+	require.Equal(3, l.Len(), "List didn't have the correct number of elements")
+
 	l.Clear()
+	require.Equal(0, l.Len(), "Clearing list didn't reset length to zero")
 
 	for range l.All() {
 		require.Fail("List should not have any iteration after clear")
@@ -43,7 +46,10 @@ func TestListLarge(t *testing.T) {
 		require.Equal(i+1, v, "List didn't store values in list: index: %d, value: %d", i, v)
 	}
 
+	require.Equal(128, l.Len(), "List didn't have the correct number of elements")
+
 	l.Clear()
+	require.Equal(0, l.Len(), "Clearing list didn't reset length to zero")
 
 	for range l.All() {
 		require.Fail("List should not have any iteration after clear")
@@ -106,8 +112,10 @@ func TestListConcurrent(t *testing.T) {
 	}
 
 	require.Equal(0, len(m), "Should only have the inserted values")
+	require.Equal(int(iterations*parallelism), l.Len(), "List didn't have the correct number of elements")
 
 	l.Clear()
+	require.Equal(0, l.Len(), "Clearing list didn't reset length to zero")
 
 	for range l.All() {
 		require.Fail("List should have no items after clearing")
@@ -175,8 +183,10 @@ func TestListLargeConcurrent(t *testing.T) {
 	}
 
 	require.Equal(0, len(m), "Should only have the inserted values")
+	require.Equal(int(iterations*parallelism), l.Len(), "List didn't have the correct number of elements")
 
 	l.Clear()
+	require.Equal(0, l.Len(), "Clearing list didn't reset length to zero")
 
 	for range l.All() {
 		require.Fail("List should have no items after clearing")

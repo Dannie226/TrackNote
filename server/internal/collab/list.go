@@ -6,8 +6,10 @@ import (
 	"sync/atomic"
 )
 
+const slotCount = 32
+
 type node[T any] struct {
-	updates   [32]T
+	updates   [slotCount]T
 	head      atomic.Uint64
 	next      atomic.Pointer[node[T]]
 	nodeIndex uint64
@@ -49,7 +51,7 @@ func (l *ConcurrentList[T]) Insert(val T) int {
 		t := l.tail.Load()
 		i := t.head.Load()
 
-		if i == uint64(len(t.updates)) {
+		if i == slotCount {
 			n := l.nodes.Get().(*node[T])
 			n.head.Store(1)
 			n.nodeIndex = t.nodeIndex + 1
@@ -75,7 +77,18 @@ func (l *ConcurrentList[T]) Insert(val T) int {
 
 	slot.updates[index] = val
 
-	return int(slot.nodeIndex*32) + index
+	return int(slot.nodeIndex*slotCount) + index
+}
+
+// Function for getting the length of the list.
+// Safe to be called concurrently with Insert and
+// All, although you might not get exactly the same
+// results from these without other synchronization
+// in place
+func (l *ConcurrentList[T]) Len() int {
+	t := l.tail.Load()
+
+	return int(t.nodeIndex*slotCount + t.head.Load())
 }
 
 // Function for iterating over everything in

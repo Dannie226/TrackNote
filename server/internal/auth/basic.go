@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/Dannie226/TrackNote/server/internal/email"
@@ -17,6 +16,7 @@ import (
 	"github.com/Dannie226/TrackNote/server/internal/middleware"
 	"github.com/Dannie226/TrackNote/server/internal/queries"
 	"github.com/Dannie226/TrackNote/server/internal/session"
+	"github.com/aws/aws-sdk-go-v2/service/ses"
 	"github.com/jackc/pgx/v5/pgtype"
 	"golang.org/x/crypto/argon2"
 )
@@ -24,7 +24,7 @@ import (
 type BasicAuthenticator struct {
 	s *keys.SelectingEncrypter
 	m *keys.KeyManager
-	c *email.EmailClient
+	c *ses.Client
 }
 
 const (
@@ -42,7 +42,7 @@ type BasicAuthInfo struct {
 	Email string `json:"email"`
 }
 
-func NewBasicAuthenticator(s *keys.SelectingEncrypter, m *keys.KeyManager, c *email.EmailClient) *BasicAuthenticator {
+func NewBasicAuthenticator(s *keys.SelectingEncrypter, m *keys.KeyManager, c *ses.Client) *BasicAuthenticator {
 	a := &BasicAuthenticator{
 		s: s,
 		m: m,
@@ -120,9 +120,9 @@ func (a *BasicAuthenticator) CreateUser(ctx context.Context, q *queries.Queries,
 		return session.SessionInfo{}, ErrAlreadyExists
 	}
 
-	email, emailHash := a.s.EncryptData([]byte(basicInfo.Email))
+	userEmail, emailHash := a.s.EncryptData([]byte(basicInfo.Email))
 
-	userId, err := q.CreateUser(ctx, emailHash, email)
+	userId, err := q.CreateUser(ctx, emailHash, userEmail)
 
 	if err != nil {
 		return session.SessionInfo{}, fmt.Errorf("Failed to create new user: %w", err)
@@ -166,16 +166,21 @@ func (a *BasicAuthenticator) CreateUser(ctx context.Context, q *queries.Queries,
 		return session.SessionInfo{}, fmt.Errorf("Failed to insert basic auth info into database: %w", err)
 	}
 
-	b := strings.Builder{}
+	redirectURL := fmt.Sprintf("https://tracknoteapp.com/account/basic/create/page?verification_id=%s", verString)
 
-	fmt.Fprintf(&b, `You are recieving this email because an account with TrackNote was registered using this email.
+	htmlContent := fmt.Sprintf(`You are recieving this email because an account with TrackNote was registered using this email.
 If you did not register with us, please disregard the email.
 If you did register with us, please click the following link.
-<a href="https://tracknoteapp.com/account/basic/create/page?verification_id=%s">https://tracknoteapp.com/account/basic/create/page?verification_id=%s</a>`,
-		verString, verString,
+<a href="%s">%s</a>`,
+		redirectURL, redirectURL,
 	)
 
-	err = a.c.SendEmail(b.String(), basicInfo.Email)
+	textContent := fmt.Sprintf(`You are recieving this email because an account with TrackNote was registered using this email.
+If you did not register with us, please disregard the email.
+If you did register with us, please copy the following link into your browser.
+%s`, redirectURL)
+
+	_, err = a.c.SendEmail(ctx, email.CreateMessage("Verify your email", htmlContent, textContent, basicInfo.Email))
 
 	if err != nil {
 		return session.SessionInfo{}, fmt.Errorf("Failed to send verification email: %w", err)

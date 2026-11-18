@@ -860,11 +860,11 @@ func (q *Queries) RemoveUpdateToken(ctx context.Context, updateToken []byte) (Re
 }
 
 const ResetSessionExpiry = `-- name: ResetSessionExpiry :exec
-update users set session_expiry=$1 where id=$2
+update user_sessions set session_expiry=$1 where user_id=$2
 `
 
-func (q *Queries) ResetSessionExpiry(ctx context.Context, expiry pgtype.Timestamptz, iD int64) error {
-	_, err := q.db.Exec(ctx, ResetSessionExpiry, expiry, iD)
+func (q *Queries) ResetSessionExpiry(ctx context.Context, sessionExpiry time.Time, userID int64) error {
+	_, err := q.db.Exec(ctx, ResetSessionExpiry, sessionExpiry, userID)
 	return err
 }
 
@@ -878,11 +878,13 @@ func (q *Queries) SetNoteUpdate(ctx context.Context, id int64) error {
 }
 
 const SetUserSession = `-- name: SetUserSession :exec
-update users set session_id=$1, session_expiry=$2 where id=$3
+insert into user_sessions (user_id, session_id, session_expiry)
+values ($1, $2, $3) on conflict (user_id) do update set
+session_id=EXCLUDED.session_id, session_expiry=EXCLUDED.session_expiry
 `
 
-func (q *Queries) SetUserSession(ctx context.Context, sessionID []byte, sessionExpiry pgtype.Timestamptz, iD int64) error {
-	_, err := q.db.Exec(ctx, SetUserSession, sessionID, sessionExpiry, iD)
+func (q *Queries) SetUserSession(ctx context.Context, userID int64, sessionID []byte, sessionExpiry time.Time) error {
+	_, err := q.db.Exec(ctx, SetUserSession, userID, sessionID, sessionExpiry)
 	return err
 }
 
@@ -970,14 +972,14 @@ func (q *Queries) UserHasBasicInfo(ctx context.Context, userID int64) (bool, err
 }
 
 const ValidateUserSession = `-- name: ValidateUserSession :one
-select id from users where session_id=$1 and session_expiry>=now()
+select user_id from user_sessions where session_id=$1 and session_expiry>=now()
 `
 
 func (q *Queries) ValidateUserSession(ctx context.Context, sessionID []byte) (int64, error) {
 	row := q.db.QueryRow(ctx, ValidateUserSession, sessionID)
-	var id int64
-	err := row.Scan(&id)
-	return id, err
+	var user_id int64
+	err := row.Scan(&user_id)
+	return user_id, err
 }
 
 const VerifyUserEmail = `-- name: VerifyUserEmail :exec

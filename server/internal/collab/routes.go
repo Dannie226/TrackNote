@@ -1,9 +1,15 @@
 package collab
 
 import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"io"
 	"net/http"
+	"sync"
 
 	"github.com/Dannie226/TrackNote/server/internal/middleware"
 )
@@ -103,7 +109,7 @@ func ResumeNoteUpdates(h *CollabHub) http.HandlerFunc {
 		err = h.ResumeUpdates(noteId)
 
 		if err != nil {
-			logger.Error("Failed to pause note updates", "error", err)
+			logger.Error("Failed to unpause note updates", "error", err)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
@@ -155,7 +161,7 @@ func StartCollaboration(h *CollabHub) http.HandlerFunc {
 		err = h.StartCollab(noteId)
 
 		if err != nil {
-			logger.Error("Failed to pause note updates", "error", err)
+			logger.Error("Failed to start collaboration", "error", err)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
@@ -187,7 +193,7 @@ func EndCollaboration(h *CollabHub) http.HandlerFunc {
 		err = json.Unmarshal(data, &info)
 
 		if err != nil {
-			logger.Error("Failed to unmarshal collaboration start request", "error", err)
+			logger.Error("Failed to unmarshal collaboration end request", "error", err)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
@@ -207,7 +213,7 @@ func EndCollaboration(h *CollabHub) http.HandlerFunc {
 		err = h.EndCollab(noteId)
 
 		if err != nil {
-			logger.Error("Failed to pause note updates", "error", err)
+			logger.Error("Failed to end collaboration", "error", err)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
@@ -227,20 +233,32 @@ func JoinCollaboration(h *CollabHub) http.HandlerFunc {
 		userId := middleware.GetUserID(r.Context())
 		userSel := middleware.GetUserSelector(r.Context())
 
-		data, err := io.ReadAll(r.Body)
+		c := http.NewResponseController(w)
+
+		err := c.EnableFullDuplex()
 
 		if err != nil {
+			logger.Error("Failed to enable full duplex communication", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		scanner := bufio.NewScanner(r.Body)
+
+		ok := scanner.Scan()
+
+		if !ok {
 			logger.Error("Failed to read request body", "error", err)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 
-		info := collabEndInfo{}
+		info := collabJoinInfo{}
 
-		err = json.Unmarshal(data, &info)
+		err = json.Unmarshal(scanner.Bytes(), &info)
 
 		if err != nil {
-			logger.Error("Failed to unmarshal collaboration start request", "error", err)
+			logger.Error("Failed to unmarshal collaboration join request", "error", err)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
@@ -257,16 +275,117 @@ func JoinCollaboration(h *CollabHub) http.HandlerFunc {
 			return
 		}
 
-		err = h.EndCollab(noteId)
+		updates, err := h.JoinCollab(noteId, userId)
 
 		if err != nil {
-			logger.Error("Failed to pause note updates", "error", err)
+			logger.Error("Failed to join collaboration", "error", err)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 
-		w.WriteHeader(http.StatusOK)
+		collabCtx, cancel := context.WithCancelCause(r.Context())
+		wg := sync.WaitGroup{}
+
+		type clientUpdate struct {
+			UpdateId uint64 `json:"update_id"`
+			Update   string `json:"update"`
+		}
+
+		clientUpdates := make(chan clientUpdate, 4)
+
+		wg.Go(func() {
+			defer close(clientUpdates)
+			for {
+				ok := scanner.Scan()
+
+				if !ok {
+					cancel(scanner.Err())
+					return
+				}
+
+				update := clientUpdate{}
+
+				err := json.Unmarshal(scanner.Bytes(), &update)
+
+				if err != nil {
+					cancel(err)
+					return
+				}
+
+				clientUpdates <- update
+			}
+		})
+
+		wg.Go(func() {
+			for {
+				select {
+				case update, ok := <-clientUpdates:
+					if !ok {
+						// No cancel here because the read goroutine
+						// is handling that
+						return
+					}
+
+					err := h.BroadcastUpdate(noteId, userId, update.Update, update.UpdateId)
+
+					if err != nil {
+						cancel(err)
+						return
+					}
+				case <-collabCtx.Done():
+					return
+				}
+			}
+		})
+
+		wg.Go(func() {
+			buf := bytes.NewBuffer(nil)
+
+			for {
+				select {
+				case update, ok := <-updates:
+					if !ok {
+						cancel(nil)
+						return
+					}
+
+					json.MarshalWrite(buf, update, jsontext.Multiline(false))
+					buf.WriteByte('\n')
+
+					_, err := buf.WriteTo(w)
+
+					if err != nil {
+						cancel(err)
+						return
+					}
+
+					buf.Reset()
+
+				case <-collabCtx.Done():
+					return
+				}
+			}
+		})
+
+		wg.Wait()
+
+		err = h.ExitCollab(noteId, userId)
+
+		// Shouldn't ever be hit, but checking anyway
+		if err != nil && !errors.Is(err, ErrNoCollab) {
+			logger.Error("Failed to exit collaboration", "error", err)
+		}
+
+		err = collabCtx.Err()
+
+		if err != nil && !errors.Is(err, context.Canceled) {
+			logger.Error("Collaboration context had an error", "error", err)
+		}
+
+		err = context.Cause(collabCtx)
+
+		if err != nil {
+			logger.Error("Collaboration updates failed", "error", err)
+		}
 	}
 }
-
-func GetCollaborationUpdates() {}

@@ -222,6 +222,16 @@ func (h *CollabHub) ResumeUpdates(noteId int64) error {
 		return ErrNoCollab
 	}
 
+	// More of a sanity check than anything else...
+	// Technically it's not really preventing any race
+	// conditions, but there isn't a lot I can do about
+	// it. I need to be able to have singular access to
+	// clearing the list and saving a note...
+	if g.m.TryLock() {
+		g.m.Unlock()
+		return ErrNotPaused
+	}
+
 	g.m.Unlock()
 
 	return nil

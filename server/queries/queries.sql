@@ -72,13 +72,15 @@ insert into oidc_auth_states (issuer, state, client_nonce) values ($1, $2, $3);
 delete from oidc_auth_states where state=$1 and issuer=$2 returning client_nonce;
 
 -- name: ValidateUserSession :one
-select id from users where session_id=$1 and session_expiry>=now();
+select user_id from user_sessions where session_id=$1 and session_expiry>=now();
 
 -- name: SetUserSession :exec
-update users set session_id=$1, session_expiry=$2 where id=$3;
+insert into user_sessions (user_id, session_id, session_expiry)
+values ($1, $2, $3) on conflict (user_id) do update set
+session_id=EXCLUDED.session_id, session_expiry=EXCLUDED.session_expiry;
 
 -- name: ResetSessionExpiry :exec
-update users set session_expiry=sqlc.arg(expiry) where id=sqlc.arg(id);
+update user_sessions set session_expiry=$1 where user_id=$2;
 
 -- name: GetKey :one
 select id, key_cipher from keys where name=$1;

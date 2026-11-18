@@ -15,6 +15,10 @@ type statusResponseWriter struct {
 	statusCode    int
 }
 
+func (w *statusResponseWriter) Unwrap() http.ResponseWriter {
+	return w.w
+}
+
 func (w *statusResponseWriter) Header() http.Header {
 	if w.writtenHeader {
 		slog.Warn("Response writer has already written the header. Modifying the given object will do nothing to the response")

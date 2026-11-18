@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 )
 
-const slotCount = 32
+const slotCount = 64
 
 type node[T any] struct {
 	updates   [slotCount]T
@@ -126,6 +126,17 @@ func (l *ConcurrentList[T]) All() iter.Seq2[int, T] {
 // Not safe to be called concurrently with
 // any other method (including Clear itself)
 func (l *ConcurrentList[T]) Clear() {
+	h := l.head.Load()
+
+	for h != nil {
+		h.head.Store(0)
+		h.nodeIndex = 0
+		clear(h.updates[:])
+
+		l.nodes.Put(h)
+		h = h.next.Swap(nil)
+	}
+
 	n := l.nodes.Get().(*node[T])
 	l.head.Store(n)
 	l.tail.Store(n)

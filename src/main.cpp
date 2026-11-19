@@ -117,9 +117,18 @@ int main(int argc, char** argv) {
     glfwSetWindowUserPointer(window, &app);
     glfwSetDropCallback(window, OnDrop);
 
-    while (!glfwWindowShouldClose(window)) {
+    while (!app.quitting) {
 
         glfwPollEvents();
+        // Closing the window asks about unsaved notes first. It stays open
+        // until the app is ready to quit
+        if (glfwWindowShouldClose(window)) {
+            glfwSetWindowShouldClose(window, GLFW_FALSE);
+            app.RequestQuit();
+            if (app.quitting) {
+                break;
+            }
+        }
 
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();

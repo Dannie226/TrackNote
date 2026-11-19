@@ -49,6 +49,21 @@ struct SettingsUi {
     bool jump = false; // select tab next frame, set by OpenSettings
 };
 
+// Asking whether to save before the editor goes back to the library
+// (with the setting on) or before the app closes
+enum class SavePromptReason : uint8_t { None, Library, Quit };
+
+struct SavePromptUi {
+    SavePromptReason reason = SavePromptReason::None; // None: not showing
+    std::vector<std::string> noteIds; // the unsaved notes it asks about
+    // After Save: shared notes still to send, one at a time, and the one
+    // being sent now
+    std::vector<std::string> uploads;
+    std::string uploading;
+    bool saving = false;
+    std::string error; // why some notes weren't saved
+};
+
 struct LoginUi {
     char username[64] = "";
     char password[64] = "";
@@ -341,6 +356,8 @@ struct App {
     AccountUi accountUi;
     AppSettings settings;
     SettingsUi settingsUi;
+    SavePromptUi savePrompt;
+    bool quitting = false; // the main loop ends after this frame
 
     // The settings file (settings.json in the user's TrackNote folder),
     // empty when there's no folder to put it in
@@ -418,6 +435,9 @@ struct App {
      * editorUi.saveError set, if it can't
      */
     bool SaveOpenNote();
+    // Writes one note's tree to its source. False, with error set, if it
+    // can't
+    bool SaveNote(const std::string& id, std::string& error);
 
     /*
      * Saves the open note to the cloud in the background, once signed in.
@@ -427,6 +447,29 @@ struct App {
      * couldn't start
      */
     bool SaveOpenNoteToCloud();
+    bool SaveNoteToCloud(const std::string& id); // any open canvas
+
+    // Notes with changes that aren't saved, that the user could save
+    std::vector<std::string> UnsavedNotes();
+    /*
+     * The editor's way back to the library. With the open note unsaved
+     * and local autosave on, it's saved now. Otherwise, with
+     * promptOnExitToLibrary on, the save prompt asks first
+     */
+    void LeaveEditor();
+    void CloseEditor(); // goes to the library without asking
+    /*
+     * Closing the window. Quits straight away when nothing is unsaved,
+     * after the open note is autosaved if that's on, and asks otherwise
+     */
+    void RequestQuit();
+    // The save prompt's buttons
+    void SaveFromPrompt();
+    void DiscardFromPrompt();
+    void CancelPrompt();
+    // Called every frame. Sends the prompt's shared notes one at a time
+    // and finishes once they're all answered
+    void UpdateSavePrompt();
 
     /*
      * Called every frame. Points the autosave timers at the open note,
@@ -549,6 +592,13 @@ void DrawPluginsScreen(App& app);
  */
 int PluginsNeedingAttention(const App& app);
 void DrawSidebar(App& app, float width);
+// The save prompt, over whatever screen is showing (see SavePromptUi)
+void DrawSavePrompt(App& app);
+/*
+ * Leaves the text box being typed in, as one undo step. Typed text is
+ * only in the note once this runs, so it comes before a save
+ */
+void StopEditingText(EditorUi& ui);
 void DrawAccountScreen(App& app);
 
 /*

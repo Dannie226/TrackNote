@@ -728,7 +728,7 @@ static bool TextToolOn(const EditorUi& ui) {
 
 // Leaves the text box being typed in, as one undo step. An empty one is
 // removed
-static void StopEditingText(EditorUi& ui) {
+void StopEditingText(EditorUi& ui) {
     TextEdit& edit = ui.textEdit;
     if (edit.index < 0) {
         return;
@@ -2278,12 +2278,15 @@ static void DrawPagesWindow(EditorUi& ui, Canvas& canvas,
 void DrawEditorScreen(App& app) {
     EditorUi& ui = app.editorUi;
     const NoteSummary* note = app.library.FindNote(app.openNoteId);
-    if (ImGui::Button("< Library") || !note) {
-        ui.exporter.Cancel();
-        ui.importer.Cancel();
-        ui.comments.Reset();
-        app.screen = Screen::Library;
+    if (!note) {
+        app.CloseEditor();
         return;
+    }
+    if (ImGui::Button("< Library")) {
+        app.LeaveEditor();
+        if (app.screen != Screen::Editor) {
+            return;
+        }
     }
     ImGui::SameLine();
     DrawTitle(app, *note);

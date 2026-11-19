@@ -452,21 +452,32 @@ bool App::SaveOpenNote() {
     if (canvas == editorUi.canvases.end()) {
         return false;
     }
+    return SaveNote(openNoteId, editorUi.saveError);
+}
+
+bool App::SaveNote(const std::string& id, std::string& error) {
+    auto canvas = editorUi.canvases.find(id);
+    if (canvas == editorUi.canvases.end()) {
+        error = "The note isn't open";
+        return false;
+    }
     canvas->second.EndErase();
-    if (!library.SaveContent(openNoteId, canvas->second.GetTree(),
+    if (!library.SaveContent(id, canvas->second.GetTree(),
                              canvas->second.Comments().All(), now)) {
-        editorUi.saveError = libraryUi.notesFolder[0] == '\0'
-                                 ? "Sample notes can't be saved. Choose a "
-                                   "notes folder in the library"
-                                 : "Couldn't write the note file";
+        error = libraryUi.notesFolder[0] == '\0'
+                    ? "Sample notes can't be saved. Choose a notes folder "
+                      "in the library"
+                    : "Couldn't write the note file";
         return false;
     }
     canvas->second.MarkSaved();
-    editorUi.saveError.clear();
+    error.clear();
     return true;
 }
 
-bool App::SaveOpenNoteToCloud() {
+bool App::SaveOpenNoteToCloud() { return SaveNoteToCloud(openNoteId); }
+
+bool App::SaveNoteToCloud(const std::string& id) {
     EditorUi& ui = editorUi;
     // One at a time, so the answer goes with the right note
     if (ui.cloudSaving.valid()) {
@@ -475,9 +486,9 @@ bool App::SaveOpenNoteToCloud() {
     ui.cloudError.clear();
     ui.cloudSaved = false;
     ui.cloudAutosaving = false; // RunAutosave sets it after this
-    ui.cloudNoteId = openNoteId;
-    auto canvas = ui.canvases.find(openNoteId);
-    const NoteSummary* note = library.FindNote(openNoteId);
+    ui.cloudNoteId = id;
+    auto canvas = ui.canvases.find(id);
+    const NoteSummary* note = library.FindNote(id);
     if (canvas == ui.canvases.end() || !note) {
         return false;
     }
@@ -485,14 +496,22 @@ bool App::SaveOpenNoteToCloud() {
         ui.cloudError = "Sign in to save notes to the cloud";
         return false;
     }
-    bool shared = library.IsOnServer(openNoteId);
+    bool shared = library.IsOnServer(id);
     if (shared && note->viewOnly) {
         ui.cloudError = "The owner shared this note for viewing";
         return false;
     }
-    if (!shared && !SaveOpenNote()) {
-        ui.cloudError = ui.saveError;
-        return false;
+    if (!shared) {
+        // The open note's save shows in the editor too
+        std::string error;
+        bool saved = SaveNote(id, error);
+        if (id == openNoteId) {
+            ui.saveError = error;
+        }
+        if (!saved) {
+            ui.cloudError = error;
+            return false;
+        }
     }
     canvas->second.EndErase();
     std::string bytes;
@@ -577,6 +596,10 @@ void App::UpdateAutosave() {
 
 void App::RunAutosave() {
     EditorUi& ui = editorUi;
+    // The save prompt decides, so Don't save isn't undone by autosave
+    if (savePrompt.reason != SavePromptReason::None) {
+        return;
+    }
     if (LocalAutosaveDue()) {
         ui.localAutosave.Started();
         bool saved = SaveOpenNote();
@@ -628,6 +651,188 @@ bool App::CloudAutosaveDue() {
                                 VersionOf(canvas->second) != ui.cloudVersion);
 }
 
+std::vector<std::string> App::UnsavedNotes() {
+    std::vector<std::string> ids;
+    for (const auto& [id, canvas] : editorUi.canvases) {
+        const NoteSummary* note = library.FindNote(id);
+        if (!note || canvas.IsSaved() ||
+            (library.IsOnServer(id) && note->viewOnly)) {
+            continue;
+        }
+        ids.push_back(id);
+    }
+    return ids;
+}
+
+void App::CloseEditor() {
+    editorUi.exporter.Cancel();
+    editorUi.importer.Cancel();
+    editorUi.comments.Reset();
+    screen = Screen::Library;
+}
+
+void App::LeaveEditor() {
+    StopEditingText(editorUi);
+    auto canvas = editorUi.canvases.find(openNoteId);
+    const NoteSummary* note = library.FindNote(openNoteId);
+    bool shared = library.IsOnServer(openNoteId);
+    if (canvas == editorUi.canvases.end() || !note ||
+        canvas->second.IsSaved() || (shared && note->viewOnly)) {
+        CloseEditor();
+        return;
+    }
+    // Autosave would save it in a few seconds anyway. To this device it's
+    // saved now, so it's saved before another note opens. The cloud
+    // upload carries on from the library, like it would have
+    bool hasFolder = libraryUi.notesFolder[0] != '\0';
+    if (!shared && hasFolder && settings.autosaveLocal) {
+        if (SaveOpenNote()) {
+            editorUi.autosaved = true;
+            CloseEditor();
+            return;
+        }
+    } else if (settings.autosaveCloud && server.Ready() &&
+               (shared || hasFolder)) {
+        CloseEditor();
+        return;
+    }
+    if (!settings.promptOnExitToLibrary) {
+        CloseEditor(); // the changes stay, unsaved, for when it opens again
+        return;
+    }
+    savePrompt = SavePromptUi();
+    savePrompt.reason = SavePromptReason::Library;
+    savePrompt.noteIds = {openNoteId};
+}
+
+void App::RequestQuit() {
+    if (savePrompt.saving) {
+        return; // already saving for the prompt that's open
+    }
+    StopEditingText(editorUi);
+    // Local autosave would save the open note in a few seconds, so it
+    // doesn't need asking about
+    auto canvas = editorUi.canvases.find(openNoteId);
+    if (settings.autosaveLocal && canvas != editorUi.canvases.end() &&
+        !canvas->second.IsSaved() && !library.IsOnServer(openNoteId) &&
+        libraryUi.notesFolder[0] != '\0' && SaveOpenNote()) {
+        editorUi.autosaved = true;
+    }
+    std::vector<std::string> unsaved = UnsavedNotes();
+    if (unsaved.empty()) {
+        quitting = true;
+        return;
+    }
+    savePrompt = SavePromptUi();
+    savePrompt.reason = SavePromptReason::Quit;
+    savePrompt.noteIds = std::move(unsaved);
+}
+
+static void AddSaveError(App& app, const std::string& id,
+                         const std::string& error) {
+    const NoteSummary* note = app.library.FindNote(id);
+    std::string& out = app.savePrompt.error;
+    if (!out.empty()) {
+        out += "\n";
+    }
+    out += (note ? note->title : id) + ": " +
+           (error.empty() ? "Couldn't save it" : error);
+}
+
+void App::SaveFromPrompt() {
+    SavePromptUi& prompt = savePrompt;
+    if (prompt.saving) {
+        return;
+    }
+    prompt.error.clear();
+    prompt.uploads.clear();
+    prompt.uploading.clear();
+    for (const std::string& id : prompt.noteIds) {
+        // A shared note's only copy is the owner's, so saving sends it
+        if (library.IsOnServer(id)) {
+            prompt.uploads.push_back(id);
+            continue;
+        }
+        std::string error;
+        if (!SaveNote(id, error)) {
+            AddSaveError(*this, id, error);
+        } else if (id == openNoteId) {
+            editorUi.saveError.clear();
+            editorUi.autosaved = false;
+        }
+    }
+    // UpdateSavePrompt finishes, after any uploads
+    prompt.saving = true;
+}
+
+void App::UpdateSavePrompt() {
+    SavePromptUi& prompt = savePrompt;
+    if (!prompt.saving || editorUi.cloudSaving.valid()) {
+        return;
+    }
+    // FinishCloudSave has the answer for the note that was being sent
+    if (!prompt.uploading.empty()) {
+        if (!editorUi.cloudSaved) {
+            AddSaveError(*this, prompt.uploading, editorUi.cloudError);
+        }
+        prompt.uploading.clear();
+    }
+    if (!prompt.uploads.empty()) {
+        std::string id = prompt.uploads.front();
+        prompt.uploads.erase(prompt.uploads.begin());
+        if (SaveNoteToCloud(id)) {
+            prompt.uploading = id;
+        } else {
+            AddSaveError(*this, id, editorUi.cloudError);
+        }
+        return;
+    }
+    prompt.saving = false;
+    // Saved notes leave the list, so Save again only tries the rest
+    std::vector<std::string>& ids = prompt.noteIds;
+    ids.erase(std::remove_if(ids.begin(), ids.end(),
+                             [this](const std::string& id) {
+                                 auto canvas = editorUi.canvases.find(id);
+                                 return canvas == editorUi.canvases.end() ||
+                                        canvas->second.IsSaved();
+                             }),
+              ids.end());
+    if (!prompt.noteIds.empty()) {
+        return; // the error says why
+    }
+    SavePromptReason reason = prompt.reason;
+    prompt = SavePromptUi();
+    if (reason == SavePromptReason::Library) {
+        CloseEditor();
+    } else if (reason == SavePromptReason::Quit) {
+        quitting = true;
+    }
+}
+
+void App::DiscardFromPrompt() {
+    SavePromptUi& prompt = savePrompt;
+    if (prompt.saving) {
+        return;
+    }
+    SavePromptReason reason = prompt.reason;
+    prompt = SavePromptUi();
+    if (reason == SavePromptReason::Library) {
+        // Back to how it was saved: the note loads again when it opens
+        editorUi.canvases.erase(openNoteId);
+        editorUi.saveError.clear();
+        editorUi.autosaved = false;
+        CloseEditor();
+    } else if (reason == SavePromptReason::Quit) {
+        quitting = true;
+    }
+}
+
+void App::CancelPrompt() {
+    if (!savePrompt.saving) {
+        savePrompt = SavePromptUi();
+    }
+}
+
 bool App::RenameOpenNote(const std::string& title) {
     std::string id = library.RenameNote(openNoteId, title);
     if (id.empty()) {
@@ -671,6 +876,7 @@ void App::Frame() {
     now = std::time(nullptr);
     UpdateAccount(*this);
     FinishCloudSave();
+    UpdateSavePrompt();
 
     // A request on any thread may have had its token refused
     if (session.TakeExpired() && screen != Screen::Login) {
@@ -720,6 +926,7 @@ void App::Frame() {
     }
 
     ImGui::End();
+    DrawSavePrompt(*this);
 
     // After drawing, so this frame's changes count
     UpdateAutosave();

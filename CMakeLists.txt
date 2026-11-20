@@ -270,6 +270,7 @@ add_library(tracknote_tools STATIC
     src/editor/CommentBoard.cpp
     src/editor/PageJump.cpp
     src/editor/Autosave.cpp
+    src/editor/SaveRules.cpp
     src/undo/Tree.cpp
 )
 
@@ -451,6 +452,10 @@ add_test(NAME TextBoxSaveTests COMMAND TextBoxSaveTests)
 add_executable(AutosaveTests tests/AutosaveTests.cpp)
 target_link_libraries(AutosaveTests PRIVATE tracknote_tools)
 add_test(NAME AutosaveTests COMMAND AutosaveTests)
+
+add_executable(SaveRulesTests tests/SaveRulesTests.cpp)
+target_link_libraries(SaveRulesTests PRIVATE tracknote_tools)
+add_test(NAME SaveRulesTests COMMAND SaveRulesTests)
 
 # Typing a page number to jump to in quick view
 add_executable(PageJumpTests tests/PageJumpTests.cpp)

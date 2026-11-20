@@ -5,6 +5,7 @@
 #include "auth/ProviderLogin.hpp"
 #include "editor/Autosave.hpp"
 #include "editor/Canvas.hpp"
+#include "editor/SaveRules.hpp"
 #include "files/export/ExportController.hpp"
 #include "files/import/ImportController.hpp"
 #include "input/InputManager.h"
@@ -451,6 +452,9 @@ struct App {
 
     // Notes with changes that aren't saved, that the user could save
     std::vector<std::string> UnsavedNotes();
+    // What SaveRules needs to know about a note and the app
+    NoteSaveState SaveStateOf(const std::string& id);
+    SaveSetup CurrentSaveSetup() const;
     /*
      * The editor's way back to the library. With the open note unsaved
      * and local autosave on, it's saved now. Otherwise, with

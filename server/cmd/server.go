@@ -6,12 +6,12 @@ import (
 	"net/http"
 
 	"github.com/Dannie226/TrackNote/server/internal/auth"
-	"github.com/Dannie226/TrackNote/server/internal/email"
 	"github.com/Dannie226/TrackNote/server/internal/keys"
 	"github.com/Dannie226/TrackNote/server/internal/middleware"
 	"github.com/Dannie226/TrackNote/server/internal/routes"
 	"github.com/Dannie226/TrackNote/server/internal/storage"
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/ses"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -24,7 +24,7 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 		return nil, fmt.Errorf("Failed to get user selector: %w", err)
 	}
 
-	client := email.NewClient(cfg.Email)
+	client := ses.NewFromConfig(awsCfg)
 
 	basicAuthenticator := auth.NewBasicAuthenticator(userSelector, m, client)
 	googleOIDC, err := auth.NewOIDCAuthenticator(

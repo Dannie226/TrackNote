@@ -173,6 +173,7 @@ struct EditorUi {
     bool quickView = false; // every page at once
     char jumpTo[8] = "";    // a page number typed in quick view
     bool readMode = false;  // the pad only reads: one finger drags the view
+    bool mousePanning = false; // a middle button drag is moving the view
     std::string jumpError;
 
 };

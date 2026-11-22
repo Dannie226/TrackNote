@@ -34,3 +34,6 @@ imgui.ini
 
 # Server testing
 /server/test_tmp
+
+# Server build
+/server/tracknote_server

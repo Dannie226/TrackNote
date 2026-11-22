@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/Dannie226/TrackNote/server/internal/queries"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 func SetSessionID(ctx context.Context, q *queries.Queries, i *SessionInfo) error {
@@ -16,10 +15,7 @@ func SetSessionID(ctx context.Context, q *queries.Queries, i *SessionInfo) error
 
 	exp := time.Now().Add(2 * time.Hour)
 
-	err := q.SetUserSession(ctx, sessionID[:], pgtype.Timestamptz{
-		Time:  exp,
-		Valid: true,
-	}, i.UserID)
+	err := q.SetUserSession(ctx, i.UserID, sessionID[:], exp)
 
 	if err != nil {
 		return err

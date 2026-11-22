@@ -146,7 +146,7 @@ func StartCollaboration(h *CollabHub) http.HandlerFunc {
 			return
 		}
 
-		q, _ := middleware.GetQueries(r.Context())
+		q, tx := middleware.GetQueries(r.Context())
 
 		nameHash := userSel.GetDataHash([]byte(info.FileName))
 
@@ -158,10 +158,33 @@ func StartCollaboration(h *CollabHub) http.HandlerFunc {
 			return
 		}
 
+		err = q.SetNoteCollab(r.Context(), true, noteId)
+
+		if err != nil {
+			logger.Error("Failed to update note status", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
 		err = h.StartCollab(noteId)
 
 		if err != nil {
 			logger.Error("Failed to start collaboration", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		err = tx.Commit(r.Context())
+
+		if err != nil {
+			logger.Error("Failed to commit collab status update", "error", err)
+
+			err = h.EndCollab(noteId)
+
+			if err != nil {
+				logger.Error("Failed to stop collab", "error", err)
+			}
+
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
@@ -198,7 +221,7 @@ func EndCollaboration(h *CollabHub) http.HandlerFunc {
 			return
 		}
 
-		q, _ := middleware.GetQueries(r.Context())
+		q, tx := middleware.GetQueries(r.Context())
 
 		nameHash := userSel.GetDataHash([]byte(info.FileName))
 
@@ -210,12 +233,35 @@ func EndCollaboration(h *CollabHub) http.HandlerFunc {
 			return
 		}
 
+		err = q.SetNoteCollab(r.Context(), false, noteId)
+
+		if err != nil {
+			logger.Error("Failed to update note status", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
 		err = h.EndCollab(noteId)
 
 		if err != nil {
 			logger.Error("Failed to end collaboration", "error", err)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
+		}
+
+		err = tx.Commit(r.Context())
+
+		// Just hope this branch never gets taken...
+		// There isn't really a good way to handle this error
+		// case because the EndCollab function also throws away
+		// all the live updates that occurred, meaning I can't
+		// just restart the collaboration, but also the database
+		// still says that the note is being collaborated on...
+		// IDK how to handle that error, but we can just hope it
+		// doesn't come up...
+		if err != nil {
+			logger.Error("Failed to update collaboration status", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
 		}
 
 		w.WriteHeader(http.StatusOK)

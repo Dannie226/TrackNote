@@ -868,6 +868,15 @@ func (q *Queries) ResetSessionExpiry(ctx context.Context, sessionExpiry time.Tim
 	return err
 }
 
+const SetNoteCollab = `-- name: SetNoteCollab :exec
+update notes set collab=$1 where id=$2
+`
+
+func (q *Queries) SetNoteCollab(ctx context.Context, collab bool, iD int64) error {
+	_, err := q.db.Exec(ctx, SetNoteCollab, collab, iD)
+	return err
+}
+
 const SetNoteUpdate = `-- name: SetNoteUpdate :exec
 update notes set last_update=now() where id=$1
 `

@@ -548,9 +548,11 @@ func JoinCollaboration(h *CollabHub) http.HandlerFunc {
 			}
 
 			var lastId uint64
+			hasFirst := false
 
 			for id, u := range initUpdates {
 				lastId = uint64(id)
+				hasFirst = true
 
 				i := UpdateInfo{
 					Type:     Update,
@@ -596,9 +598,15 @@ func JoinCollaboration(h *CollabHub) http.HandlerFunc {
 					// updates could have been sent during
 					// initialization that also got sent
 					// through the channel
-					if update.SerialID <= uint64(lastId) {
+					if hasFirst && update.SerialID <= uint64(lastId) {
 						continue
 					}
+
+					// Updating the flag in case other updates come through,
+					// particularly a reset update
+					// After the first update set, setting this to false means
+					// all further updates come through.
+					hasFirst = false
 
 					// 90% sure this can never error, but checking anyway
 					err := json.MarshalWrite(buf, update, jsontext.Multiline(false))

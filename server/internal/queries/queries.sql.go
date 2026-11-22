@@ -381,6 +381,17 @@ func (q *Queries) GetKey(ctx context.Context, name string) (GetKeyRow, error) {
 	return i, err
 }
 
+const GetNoteCollab = `-- name: GetNoteCollab :one
+select collab from notes where id=$1
+`
+
+func (q *Queries) GetNoteCollab(ctx context.Context, id int64) (bool, error) {
+	row := q.db.QueryRow(ctx, GetNoteCollab, id)
+	var collab bool
+	err := row.Scan(&collab)
+	return collab, err
+}
+
 const GetNoteID = `-- name: GetNoteID :one
 select id from notes where owner=$1 and name_hash=$2
 `

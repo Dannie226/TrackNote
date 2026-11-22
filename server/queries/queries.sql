@@ -127,6 +127,9 @@ select last_update from notes where id=$1;
 -- name: SetNoteCollab :exec
 update notes set collab=$1 where id=$2;
 
+-- name: GetNoteCollab :one
+select collab from notes where id=$1;
+
 -- name: GetNoteInfo :one
 select id, object_id, key, iv from notes where owner=$1 and name_hash=$2;
 

@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/Dannie226/TrackNote/server/internal/middleware"
+	"github.com/Dannie226/TrackNote/server/internal/queries"
 	"github.com/Dannie226/TrackNote/server/internal/routes"
 	"github.com/Dannie226/TrackNote/server/internal/storage"
 )
@@ -380,6 +381,8 @@ func JoinCollaboration(h *CollabHub) http.HandlerFunc {
 		logger := middleware.GetLogger(r.Context())
 		userId := middleware.GetUserID(r.Context())
 		userSel := middleware.GetUserSelector(r.Context())
+		globalSel := middleware.GetGlobalSelector(r.Context())
+		manager := middleware.GetKeyManager(r.Context())
 
 		c := http.NewResponseController(w)
 
@@ -413,12 +416,38 @@ func JoinCollaboration(h *CollabHub) http.HandlerFunc {
 
 		q, _ := middleware.GetQueries(r.Context())
 
-		nameHash := userSel.GetDataHash([]byte(info.FileName))
+		emailHash := globalSel.GetDataHash([]byte(info.Owner))
 
-		noteId, err := q.GetNoteID(r.Context(), userId, nameHash)
+		ownerId, err := q.GetUserIDByEmail(r.Context(), emailHash)
+
+		if err != nil {
+			logger.Error("Failed to get owner user id", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		ownerSel, err := manager.GetUserEncrypter(r.Context(), ownerId)
+
+		if err != nil {
+			logger.Error("Failed to get owner selector", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		nameHash := ownerSel.GetDataHash([]byte(info.FileName))
+
+		noteId, err := q.GetNoteID(r.Context(), ownerId, nameHash)
 
 		if err != nil {
 			logger.Error("Failed to get note id", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		perms, err := q.GetSharePermission(r.Context(), userId, noteId)
+
+		if err != nil {
+			logger.Error("Failed to get note share permissions", "error", err)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
@@ -431,6 +460,14 @@ func JoinCollaboration(h *CollabHub) http.HandlerFunc {
 			return
 		}
 
+		initUpdates, err := h.GetUpdates(noteId)
+
+		if err != nil {
+			logger.Error("Failed to get starting updates", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
 		collabCtx, cancel := context.WithCancelCause(r.Context())
 		wg := sync.WaitGroup{}
 
@@ -439,61 +476,112 @@ func JoinCollaboration(h *CollabHub) http.HandlerFunc {
 			Update   string `json:"update"`
 		}
 
-		clientUpdates := make(chan clientUpdate, 4)
+		// Only let editors send updates
+		if perms == queries.PermissionLevelEditor {
+			clientUpdates := make(chan clientUpdate, 4)
 
-		wg.Go(func() {
-			defer close(clientUpdates)
-			for {
+			wg.Go(func() {
+				defer close(clientUpdates)
+				for {
 
-				ok := scanner.Scan()
+					ok := scanner.Scan()
 
-				if !ok {
-					cancel(scanner.Err())
-					return
-				}
-
-				update := clientUpdate{}
-
-				err := json.Unmarshal(scanner.Bytes(), &update)
-
-				if err != nil {
-					cancel(err)
-					return
-				}
-
-				clientUpdates <- update
-			}
-		})
-
-		wg.Go(func() {
-			for {
-				select {
-				case update, ok := <-clientUpdates:
 					if !ok {
-						// No cancel here because the read goroutine
-						// is handling that
-						// No body close is required either because
-						// the context gets closed, the read goroutine
-						// exits meaning that r.Body will be closed
-						// by the handler
+						cancel(scanner.Err())
 						return
 					}
 
-					err := h.BroadcastUpdate(noteId, userId, update.Update, update.UpdateId)
+					update := clientUpdate{}
+
+					err := json.Unmarshal(scanner.Bytes(), &update)
 
 					if err != nil {
 						cancel(err)
-						r.Body.Close()
 						return
 					}
-				case <-collabCtx.Done():
-					return
+
+					clientUpdates <- update
 				}
-			}
-		})
+			})
+
+			wg.Go(func() {
+				for {
+					select {
+					case update, ok := <-clientUpdates:
+						if !ok {
+							// No cancel here because the read goroutine
+							// is handling that
+							// No body close is required either because
+							// the context gets closed, the read goroutine
+							// exits meaning that r.Body will be closed
+							// by the handler
+							return
+						}
+
+						err := h.BroadcastUpdate(noteId, userId, update.Update, update.UpdateId)
+
+						if err != nil {
+							cancel(err)
+							r.Body.Close()
+							return
+						}
+					case <-collabCtx.Done():
+						return
+					}
+				}
+			})
+		} else {
+			// Just black hole all input from client who can't edit...
+			wg.Go(func() {
+				io.Copy(io.Discard, r.Body)
+			})
+		}
 
 		wg.Go(func() {
 			buf := bytes.NewBuffer(nil)
+			f, ok := w.(http.Flusher)
+
+			if !ok {
+				cancel(errors.New("HTTP writer doesn't implement flusher"))
+				r.Body.Close()
+				return
+			}
+
+			var lastId uint64
+
+			for id, u := range initUpdates {
+				lastId = uint64(id)
+
+				i := UpdateInfo{
+					Type:     Update,
+					SerialID: lastId,
+					UpdateID: lastId,
+					Update:   u,
+				}
+
+				// 90% sure this can never error, but checking anyway
+				err := json.MarshalWrite(buf, i, jsontext.Multiline(false))
+
+				if err != nil {
+					cancel(err)
+					r.Body.Close()
+					return
+				}
+
+				buf.WriteByte('\n')
+
+				_, err = buf.WriteTo(w)
+
+				if err != nil {
+					cancel(err)
+					r.Body.Close()
+					return
+				}
+
+				buf.Reset()
+			}
+
+			f.Flush()
 
 			for {
 				select {
@@ -502,6 +590,14 @@ func JoinCollaboration(h *CollabHub) http.HandlerFunc {
 						cancel(nil)
 						r.Body.Close()
 						return
+					}
+
+					// Don't send duplicate updates because
+					// updates could have been sent during
+					// initialization that also got sent
+					// through the channel
+					if update.SerialID <= uint64(lastId) {
+						continue
 					}
 
 					// 90% sure this can never error, but checking anyway
@@ -523,6 +619,8 @@ func JoinCollaboration(h *CollabHub) http.HandlerFunc {
 						r.Body.Close()
 						return
 					}
+
+					f.Flush()
 
 					buf.Reset()
 

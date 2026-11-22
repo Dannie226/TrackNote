@@ -14,6 +14,7 @@ const (
 	Update      updateType = 0
 	Reserialize updateType = 1
 	Reset       updateType = 2
+	Acknowledge updateType = 3
 )
 
 func (a *updateType) UnmarshalJSON(b []byte) error {
@@ -52,6 +53,9 @@ func (a updateType) MarshalJSON() ([]byte, error) {
 
 	case Reset:
 		s = "reset"
+
+	case Acknowledge:
+		s = "acknowledge"
 
 	default:
 		return nil, fmt.Errorf("Unknown update type: %v", s)
@@ -200,6 +204,12 @@ func (h *CollabHub) BroadcastUpdate(noteId, userId int64, update string, updateI
 					SerialID: serialID,
 					UpdateID: updateID,
 				}
+			} else {
+				c <- UpdateInfo{
+					Type:     Acknowledge,
+					SerialID: serialID,
+					UpdateID: updateID,
+				}
 			}
 
 			continue
@@ -239,6 +249,8 @@ func (h *CollabHub) GetUpdateCount(noteId int64) (int, error) {
 		return 0, ErrNoCollab
 	}
 
+	g.m.RLock()
+	defer g.m.RUnlock()
 	return g.updates.Len(), nil
 }
 
@@ -276,12 +288,15 @@ func (h *CollabHub) ClearUpdates(noteId int64) error {
 	g.updates.Clear()
 
 	// If there are updates that got cleared...
-
 	if l != 0 {
 		// Tell all clients that updates are being
 		// reset, and what the last id that was saved
 		// was. Just allowing them to resend updates
 		// that may have happened since then.
+		// Hopefully won't be necessary to do because
+		// in theory their updates should just be queueing
+		// waiting for the upload to finish, but just in case.
+
 		for _, c := range g.users {
 			c <- UpdateInfo{
 				Type:     Reset,

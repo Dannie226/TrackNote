@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/Dannie226/TrackNote/server/internal/auth"
+	"github.com/Dannie226/TrackNote/server/internal/collab"
 	"github.com/Dannie226/TrackNote/server/internal/keys"
 	"github.com/Dannie226/TrackNote/server/internal/middleware"
 	"github.com/Dannie226/TrackNote/server/internal/routes"
@@ -41,6 +42,8 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 	}
 
 	strg := storage.NewFileStore(storage.NewS3Backend(awsCfg, "tracknote-bucket"))
+
+	hub := collab.NewCollabHub()
 
 	mux.Handle("/account/basic/", http.StripPrefix("/account/basic", basicAuthenticator.GetHandler()))
 
@@ -82,6 +85,13 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 
 	mux.HandleFunc("GET /notes/public/{id}", routes.GetPublicNote(strg, m))
 	mux.HandleFunc("GET /notes/public_id/{filename}", routes.GetPublicID)
+
+	mux.HandleFunc("POST /notes/collab/pause", collab.PauseNoteUpdates(hub))
+	mux.HandleFunc("POST /notes/collab/resume", collab.ResumeNoteUpdates(hub))
+	mux.HandleFunc("POST /notes/collab/upload", collab.UploadNoteFile(strg, hub))
+	mux.HandleFunc("POST /notes/collab/start", collab.StartCollaboration(hub))
+	mux.HandleFunc("POST /notes/collab/end", collab.EndCollaboration(hub))
+	mux.HandleFunc("POST /notes/collab/join", collab.JoinCollaboration(hub))
 
 	mux.HandleFunc("POST /plugins/upload", routes.UploadPlugin(strg))
 	mux.HandleFunc("POST /plugins/delete", routes.DeletePlugin(strg))

@@ -347,6 +347,25 @@ add_executable(SettingsFileTests
 target_link_libraries(SettingsFileTests PRIVATE tracknote_settings)
 add_test(NAME SettingsFileTests COMMAND SettingsFileTests)
 
+# Recovery copies of unsaved notes, kept in the user's TrackNote folder
+# so a crash doesn't lose them. Plain files, no UI code
+add_library(tracknote_recovery STATIC
+    src/recovery/RecoveryStore.cpp
+)
+target_include_directories(tracknote_recovery PUBLIC src)
+target_include_directories(tracknote_recovery PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/json/include
+)
+target_link_libraries(tracknote_recovery PUBLIC tracknote_settings)
+
+add_executable(RecoveryStoreTests
+    tests/RecoveryStoreTests.cpp
+    src/abstrack/ui/Hotkeys.cpp
+)
+target_link_libraries(RecoveryStoreTests PRIVATE tracknote_recovery
+                      tracknote_library)
+add_test(NAME RecoveryStoreTests COMMAND RecoveryStoreTests)
+
 # Plugin manifests (see PluginFormat.md). No Lua or UI code, so tests
 # can link it without a window
 add_library(tracknote_plugins STATIC

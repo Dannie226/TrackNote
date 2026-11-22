@@ -444,12 +444,18 @@ func JoinCollaboration(h *CollabHub) http.HandlerFunc {
 			return
 		}
 
-		perms, err := q.GetSharePermission(r.Context(), userId, noteId)
+		canEdit := true
 
-		if err != nil {
-			logger.Error("Failed to get note share permissions", "error", err)
-			w.WriteHeader(http.StatusInternalServerError)
-			return
+		if ownerId != userId {
+			perms, err := q.GetSharePermission(r.Context(), userId, noteId)
+
+			if err != nil {
+				logger.Error("Failed to get note share permissions", "error", err)
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+
+			canEdit = perms == queries.PermissionLevelEditor
 		}
 
 		updates, err := h.JoinCollab(noteId, userId)
@@ -477,7 +483,7 @@ func JoinCollaboration(h *CollabHub) http.HandlerFunc {
 		}
 
 		// Only let editors send updates
-		if perms == queries.PermissionLevelEditor || userId == ownerId {
+		if canEdit {
 			clientUpdates := make(chan clientUpdate, 4)
 
 			wg.Go(func() {

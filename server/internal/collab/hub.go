@@ -298,7 +298,7 @@ func (h *CollabHub) ClearUpdates(noteId int64) error {
 		for _, c := range g.users {
 			c <- UpdateInfo{
 				Type:     Reset,
-				SerialID: uint64(l - 1),
+				SerialID: uint64(l),
 			}
 		}
 	}

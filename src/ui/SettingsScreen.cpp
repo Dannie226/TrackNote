@@ -60,6 +60,13 @@ void DrawSavingSettings(App& app) {
            "Keeps a copy of your unsaved changes while you edit. If "
            "TrackNote or your computer crashes, you can restore them the "
            "next time you open TrackNote.");
+    if (settings.crashRecovery && app.recovery.Folder().empty()) {
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
+                           "There's no TrackNote folder to keep copies in");
+    } else if (settings.crashRecovery && !app.recoveryError.empty()) {
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
+                           "%s", app.recoveryError.c_str());
+    }
 }
 
 void DrawShortcutSettings(App& app) {

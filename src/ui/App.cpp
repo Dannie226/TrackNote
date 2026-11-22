@@ -34,6 +34,7 @@ App::App(const std::string& notesFolder)
                      return shown ? &editorUi.camera : nullptr;
                  }),
       plugins(pluginHost) {
+    recovery = RecoveryStore(RecoveryFolder());
     if (notesFolder.empty() || !UseNotesFolder(notesFolder)) {
         UseSampleNotes();
     }
@@ -41,7 +42,15 @@ App::App(const std::string& notesFolder)
     LoadSettings();
 }
 
-App::~App() { SaveSettings(true); }
+App::~App() {
+    // Closing normally, every note was saved or thrown away at the save
+    // prompt, so this run's copies aren't needed. A crash never gets here,
+    // which leaves them to be offered back on the next launch
+    for (const auto& written : recoveryWritten) {
+        recovery.Remove(written.first);
+    }
+    SaveSettings(true);
+}
 
 SavedSettings App::CurrentSettings() const {
     SavedSettings current;
@@ -581,6 +590,7 @@ void App::UpdateAutosave() {
         ui.autosaveNoteId = openNoteId;
         ui.localAutosave.Reset(time, version);
         ui.cloudAutosave.Reset(time, version);
+        ui.recoveryTimer.Reset(time, version);
         ui.cloudVersion = version;
         ui.autosaved = false; // that was another note
         return;
@@ -592,6 +602,82 @@ void App::UpdateAutosave() {
                 ImGui::IsMouseDown(ImGuiMouseButton_Left);
     ui.localAutosave.Update(time, version, busy);
     ui.cloudAutosave.Update(time, version, busy);
+    ui.recoveryTimer.Update(time, version, busy);
+}
+
+bool App::NeedsRecoveryCopy(const std::string& id,
+                            const Canvas& canvas) const {
+    if (canvas.IsSaved()) {
+        return false;
+    }
+    auto written = recoveryWritten.find(id);
+    return written == recoveryWritten.end() ||
+           written->second != VersionOf(canvas);
+}
+
+bool App::WriteRecoveryCopy(const std::string& id) {
+    auto canvas = editorUi.canvases.find(id);
+    const NoteSummary* note = library.FindNote(id);
+    if (canvas == editorUi.canvases.end() || !note) {
+        return false;
+    }
+    RecoveryCopy copy;
+    copy.noteId = id;
+    copy.title = note->title;
+    copy.shared = library.IsOnServer(id);
+    copy.ownerId = note->owner.id;
+    copy.notesFolder = libraryUi.notesFolder;
+    copy.savedAt = now;
+    if (!WriteNoteBytes(*note, canvas->second.GetTree(),
+                        canvas->second.Comments().All(), copy.bytes) ||
+        !recovery.Write(copy)) {
+        recoveryError = "Couldn't write a recovery copy of \"" + note->title +
+                        "\". Trying again soon";
+        return false;
+    }
+    recoveryWritten[id] = VersionOf(canvas->second);
+    recoveryError.clear();
+    return true;
+}
+
+void App::UpdateRecovery() {
+    EditorUi& ui = editorUi;
+    // Saved (by hand, autosave or an upload), thrown away or deleted:
+    // the copy isn't needed. Undoing back to the saved change counts too
+    for (auto it = recoveryWritten.begin(); it != recoveryWritten.end();) {
+        auto canvas = ui.canvases.find(it->first);
+        if (!settings.crashRecovery || canvas == ui.canvases.end() ||
+            canvas->second.IsSaved()) {
+            recovery.Remove(it->first);
+            it = recoveryWritten.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    if (!settings.crashRecovery || recovery.Folder().empty()) {
+        return;
+    }
+    double time = SteadySeconds();
+    // The open note waits until the user stops, like autosave
+    auto open = ui.canvases.find(openNoteId);
+    if (ui.autosaveNoteId == openNoteId && open != ui.canvases.end() &&
+        ui.recoveryTimer.Due(time, NeedsRecoveryCopy(openNoteId,
+                                                     open->second))) {
+        ui.recoveryTimer.Started();
+        ui.recoveryTimer.Finished(time, WriteRecoveryCopy(openNoteId));
+    }
+    // A note left before its copy was written isn't changing, so it's
+    // written now
+    if (time < recoveryRetryAt) {
+        return;
+    }
+    for (const auto& [id, canvas] : ui.canvases) {
+        if (id != openNoteId && NeedsRecoveryCopy(id, canvas) &&
+            !WriteRecoveryCopy(id)) {
+            recoveryRetryAt = time + AutosaveTimer::kRetryDelay;
+            break;
+        }
+    }
 }
 
 void App::RunAutosave() {
@@ -927,6 +1013,7 @@ void App::Frame() {
     // After drawing, so this frame's changes count
     UpdateAutosave();
     RunAutosave();
+    UpdateRecovery(); // after autosave, so a note it just saved isn't copied
 
     // Settings and shortcuts can change on any screen, or in the editor's
     // Settings window

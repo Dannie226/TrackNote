@@ -6,6 +6,7 @@
 #include "editor/Autosave.hpp"
 #include "editor/Canvas.hpp"
 #include "editor/SaveRules.hpp"
+#include "recovery/RecoveryStore.hpp"
 #include "files/export/ExportController.hpp"
 #include "files/import/ImportController.hpp"
 #include "input/InputManager.h"
@@ -169,6 +170,8 @@ struct EditorUi {
     AutosaveTimer localAutosave;
     AutosaveTimer cloudAutosave;
     NoteVersion cloudVersion; // autosaveNoteId as of its last upload
+    // When the open note's recovery copy is written, the same way
+    AutosaveTimer recoveryTimer;
     DrawKeyMode drawKey = DrawKeyMode::Off;
     bool drawKeyOn = false; // toggle mode: drawing until the next press
     bool shapeTool = false;
@@ -360,6 +363,16 @@ struct App {
     SavePromptUi savePrompt;
     bool quitting = false; // the main loop ends after this frame
 
+    /*
+     * Recovery copies of unsaved notes, with crash recovery on, and the
+     * version each of this run's copies was written at. Copies left by a
+     * crash aren't listed, so closing normally only deletes this run's
+     */
+    RecoveryStore recovery;
+    std::map<std::string, NoteVersion> recoveryWritten;
+    double recoveryRetryAt = 0.0; // steady seconds, after a failed write
+    std::string recoveryError;    // why the last copy couldn't be written
+
     // The settings file (settings.json in the user's TrackNote folder),
     // empty when there's no folder to put it in
     std::string settingsPath;
@@ -467,6 +480,17 @@ struct App {
      * after the open note is autosaved if that's on, and asks otherwise
      */
     void RequestQuit();
+    /*
+     * Called every frame after autosave. Writes a recovery copy of the
+     * open note once the user stops editing, and of any other unsaved
+     * note straight away, since nothing is changing it. Deletes the copy
+     * of a note that's saved, thrown away or deleted, and every copy when
+     * crash recovery is turned off
+     */
+    void UpdateRecovery();
+    bool NeedsRecoveryCopy(const std::string& id, const Canvas& canvas) const;
+    bool WriteRecoveryCopy(const std::string& id);
+
     // The save prompt's buttons
     void SaveFromPrompt();
     void DiscardFromPrompt();

@@ -173,6 +173,7 @@ target_link_libraries(TrackNote PRIVATE
         tracknote_plugin_runtime
         tracknote_account
         tracknote_settings
+        tracknote_recovery
 )
 
 # Fonts are read from the source tree, so the app runs from any folder

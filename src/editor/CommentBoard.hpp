@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,26 @@
  */
 class CommentBoard {
 public:
+    struct Change {
+        // PageDeleted is a derived effect of Canvas::deletePage; consumers
+        // observing both sources should apply the page deletion only once.
+        enum class Kind { AddThread, AddReply, Edit, DeleteThread, DeleteReply,
+                          Resolve, Reopen, PageDeleted } kind;
+        uint64_t threadId = 0;
+        uint64_t messageId = 0;
+        int page = 0;
+        // The resulting thread, except for thread and page deletion.
+        Comment thread;
+    };
+    using ChangeObserver = std::function<void(const Change&)>;
+    // Called after a change. Load is initialization and emits no event.
+    // The callback must not mutate this board reentrantly.
+    void SetChangeObserver(ChangeObserver observer) { changeObserver = std::move(observer); }
+    // Applies a validated remote event without emitting a local change.
+    // Returns false without modifying the board when its target is invalid.
+    bool ApplyRemote(const Change& change);
+    void UseCollaborationIds(bool enabled) { collaborationIds = enabled; }
+    void CopyFrom(const CommentBoard& source);
     /*
      * Only the person who wrote a message can edit or delete it.
      * People are matched by id, since names can repeat
@@ -104,10 +125,14 @@ public:
     void MarkSaved() { savedRevision = revision; }
 
 private:
+    void NotifyThread(Change::Kind kind, const Comment& thread, uint64_t messageId);
     Comment* FindMutable(uint64_t commentId);
 
     std::vector<Comment> comments;
     uint64_t nextId = 1;
     uint64_t revision = 0;
     uint64_t savedRevision = 0;
+    ChangeObserver changeObserver;
+    bool collaborationIds = false;
+    uint64_t NewId();
 };

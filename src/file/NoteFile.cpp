@@ -148,6 +148,84 @@ static std::vector<Comment> ReadComments(std::istream& in, uint64_t size) {
     return comments;
 }
 
+static std::string WriteLayout(const UndoTree& tree) {
+    std::ostringstream out;
+    write_u64(out, tree.layout.size());
+    for (const auto& page : tree.layout) {
+        write_u64(out, page.id);
+        write_u64(out, page.layers.size());
+        for (const auto& layer : page.layers) {
+            write_u64(out, layer.id);
+            WriteString(out, layer.name);
+            write_u8(out, layer.visible);
+            write_u64(out, layer.strokes.size());
+            for (auto id : layer.strokes) write_u64(out, id);
+        }
+        write_u64(out, page.textBoxes.size());
+        for (auto id : page.textBoxes) write_u64(out, id);
+    }
+    write_u64(out, tree.layoutLocations.size());
+    for (const auto& loc : tree.layoutLocations) {
+        write_u64(out, loc.id);
+        write_u32(out, static_cast<uint32_t>(loc.page + 1));
+        write_u32(out, static_cast<uint32_t>(loc.layer + 2));
+    }
+    return out.str();
+}
+
+static void ReadLayout(FileParser& parser, UndoTree& tree) {
+    tree.layout.clear();
+    tree.layoutLocations.clear();
+    std::vector<uint8_t> bytes;
+    uint16_t type;
+    if (!parser.ReadAsset("TrackNote_CanvasLayout", bytes, type) || type != 1) return;
+    std::istringstream in(std::string(bytes.begin(), bytes.end()));
+    CommentReader reader{in, bytes.size()};
+    std::vector<UndoTree::PageLayout> layout;
+    auto readIds = [&] {
+        std::vector<uint64_t> ids;
+        auto count = reader.Count(8);
+        for (uint64_t i = 0; i < count; ++i) {
+            uint64_t id;
+            read_u64(in, id);
+            ids.push_back(id);
+        }
+        return ids;
+    };
+    auto pages = reader.Count(16);
+    if (pages > 10001) throw std::runtime_error("Too many pages");
+    for (uint64_t i = 0; i < pages; ++i) {
+        UndoTree::PageLayout page;
+        read_u64(in, page.id);
+        auto layers = reader.Count(17);
+        if (layers == 0 || layers > 1001) throw std::runtime_error("Invalid layers");
+        for (uint64_t j = 0; j < layers; ++j) {
+            uint64_t id;
+            read_u64(in, id);
+            auto name = reader.String();
+            uint8_t visible;
+            read_u8(in, visible);
+            page.layers.push_back({std::move(name), visible != 0, readIds(), id});
+        }
+        page.textBoxes = readIds();
+        layout.push_back(std::move(page));
+    }
+    std::vector<UndoTree::ItemLocation> locations;
+    const auto locationCount = reader.Count(16);
+    for (uint64_t i = 0; i < locationCount; ++i) {
+        uint64_t id;
+        uint32_t page, layer;
+        read_u64(in, id);
+        read_u32(in, page);
+        read_u32(in, layer);
+        if (page > layout.size() || (page && layer >= layout[page - 1].layers.size() + 2))
+            throw std::runtime_error("Invalid canvas item location");
+        locations.push_back({id, static_cast<int>(page) - 1, static_cast<int>(layer) - 2});
+    }
+    tree.layout = std::move(layout);
+    tree.layoutLocations = std::move(locations);
+}
+
 bool WriteNoteFile(const std::string& path, const NoteSummary& note,
                    const UndoTree& tree,
                    const std::vector<Comment>& comments) {
@@ -170,6 +248,10 @@ bool WriteNoteFile(const std::string& path, const NoteSummary& note,
         writer.AddSegment(MetadataSegment{{bytes.begin(), bytes.end()}});
         writer.AddSegment(index);
         writer.AddSegment(tree);
+        if (!tree.layout.empty()) {
+            auto layout = WriteLayout(tree);
+            writer.AddAsset("TrackNote_CanvasLayout", 1, layout.data(), layout.size());
+        }
         writer.WriteFile();
     } catch (const std::exception&) {
         return false;
@@ -221,6 +303,7 @@ bool ReadNoteFile(const std::string& path, NoteSummary& note,
 
         if (tree) {
             parser.ReadSegment(*tree);
+            ReadLayout(parser, *tree);
         }
     } catch (const std::exception&) {
         return false;

@@ -1,4 +1,5 @@
 #include "account/CloudNotes.hpp"
+#include "account/Collaboration.hpp"
 
 #include "Check.hpp"
 
@@ -61,6 +62,56 @@ static void TestUpload() {
     CHECK(cloud.HasHeader("x-track-note-upload-token: abc-DEF_123"));
     // The name goes as is, the same one sharing uses
     CHECK(cloud.HasHeader("x-track-note-file-name: Courses/Calc 1.trkn"));
+}
+
+static void TestCollaborationRequests() {
+    FakeCloud cloud;
+    CHECK(UploadCollaborationNote(cloud.Client(), "A.trkn", "snapshot").empty());
+    CHECK(cloud.uploadPath == "/notes/collab/upload");
+    CHECK(cloud.body == "snapshot");
+
+    std::vector<std::string> paths;
+    ServerClient server;
+    std::string response = "12";
+    server.post = [&](const std::string& path, const std::string& body,
+                      ServerResponse& out) {
+        paths.push_back(path);
+        CHECK(nlohmann::json::parse(body)["file_name"] == "A\".trkn");
+        out.status = 200;
+        out.body = response;
+        return true;
+    };
+    CHECK(StartCollaboration(server, "A\".trkn").empty());
+    uint64_t count = 99;
+    CHECK(PauseCollaboration(server, "A\".trkn", count).empty());
+    CHECK(count == 12);
+    CHECK(ResumeCollaboration(server, "A\".trkn").empty());
+    CHECK(EndCollaboration(server, "A\".trkn").empty());
+    const std::vector<std::string> expected = {"/notes/collab/start", "/notes/collab/pause",
+                                                "/notes/collab/resume", "/notes/collab/end"};
+    CHECK(paths == expected);
+    response = "invalid";
+    count = 99;
+    CHECK(!PauseCollaboration(server, "A\".trkn", count).empty());
+    CHECK(count == 99);
+    CHECK(paths.back() == "/notes/collab/resume");
+    CHECK(!StartCollaboration({}, "A.trkn").empty());
+
+    FakeCloud saving;
+    auto result = UploadAndResumeCollaboration(saving.Client(), "A.trkn", "snapshot");
+    CHECK(result.uploaded && result.error.empty());
+    CHECK((saving.posted == std::vector<std::string>{
+        "/upload/upload_token", "/notes/collab/upload", "/notes/collab/resume"}));
+    saving.posted.clear();
+    saving.uploadStatus = 500;
+    result = UploadAndResumeCollaboration(saving.Client(), "A.trkn", "snapshot");
+    CHECK(!result.uploaded && !result.error.empty());
+    CHECK(saving.posted.back() == "/notes/collab/resume");
+    saving.posted.clear();
+    result = UploadAndResumeCollaboration(saving.Client(), "A.trkn", {}, "Missing updates");
+    CHECK(!result.uploaded && result.error == "Missing updates");
+    CHECK((saving.posted == std::vector<std::string>{"/notes/collab/resume"}));
+
 }
 
 static void TestUploadShared() {
@@ -199,6 +250,7 @@ static void TestCopyNotes() {
 }
 
 int main() {
+    TestCollaborationRequests();
     TestCopyNotes();
     TestUpload();
     TestUploadShared();

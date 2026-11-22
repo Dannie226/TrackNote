@@ -109,6 +109,7 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 			"/notes/upload_shared": true,
 			"/plugins/upload":      true,
 			"/notes/collab/join":   true,
+			"/notes/collab/upload": true,
 		}),
 		middleware.SqlMiddleware(pool),
 		middleware.AuthMiddleware([]string{

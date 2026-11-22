@@ -249,8 +249,6 @@ func (h *CollabHub) GetUpdateCount(noteId int64) (int, error) {
 		return 0, ErrNoCollab
 	}
 
-	g.m.RLock()
-	defer g.m.RUnlock()
 	return g.updates.Len(), nil
 }
 

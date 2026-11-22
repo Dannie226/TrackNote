@@ -477,7 +477,7 @@ func JoinCollaboration(h *CollabHub) http.HandlerFunc {
 		}
 
 		// Only let editors send updates
-		if perms == queries.PermissionLevelEditor {
+		if perms == queries.PermissionLevelEditor || userId == ownerId {
 			clientUpdates := make(chan clientUpdate, 4)
 
 			wg.Go(func() {

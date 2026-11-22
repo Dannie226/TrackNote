@@ -146,6 +146,8 @@ func UploadNoteFile(storage *storage.FileStore, h *CollabHub) http.HandlerFunc {
 			return
 		}
 
+		// Clearing updates because after uploading the note file, the updates
+		// start over.
 		err = h.ClearUpdates(noteId)
 
 		if err != nil {

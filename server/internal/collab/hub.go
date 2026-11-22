@@ -177,6 +177,19 @@ func (h *CollabHub) GetUpdates(noteId int64) (iter.Seq2[int, string], error) {
 	return g.updates.All(), nil
 }
 
+func (h *CollabHub) GetUpdateCount(noteId int64) (int, error) {
+	h.m.RLock()
+	defer h.m.RUnlock()
+
+	g, ok := h.groups[noteId]
+
+	if !ok {
+		return 0, ErrNoCollab
+	}
+
+	return g.updates.Len(), nil
+}
+
 func (h *CollabHub) PauseUpdates(noteId int64) error {
 	h.m.RLock()
 	defer h.m.RUnlock()

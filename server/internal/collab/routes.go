@@ -7,6 +7,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"sync"
@@ -62,7 +63,28 @@ func PauseNoteUpdates(h *CollabHub) http.HandlerFunc {
 			return
 		}
 
+		count, err := h.GetUpdateCount(noteId)
+
+		if err != nil {
+			logger.Error("Failed to get total number of updates", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+
+			// Because PauseUpdates succeeded, the note is locked,
+			// and exists, meaning no one else can get in the way
+			// and unlock the note, and no error will occur
+			// I am ignoring a race condition with
+			// ResumeNoteUpdates assuming that the user waits for
+			// this request to succeed or fail before continuing
+			h.ResumeUpdates(noteId)
+
+			return
+		}
+
+		// Send number of updates to client so that way
+		// they can wait until they get all updates to
+		// save the note
 		w.WriteHeader(http.StatusOK)
+		fmt.Fprintf(w, "%d", count)
 	}
 }
 

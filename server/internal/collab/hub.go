@@ -1,13 +1,67 @@
 package collab
 
 import (
+	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"iter"
 	"sync"
 )
 
+type updateType int
+
+const (
+	Update      updateType = 0
+	Reserialize updateType = 1
+	Reset       updateType = 2
+)
+
+func (a *updateType) UnmarshalJSON(b []byte) error {
+	var s string
+
+	if err := json.Unmarshal(b, &s); err != nil {
+		return err
+	}
+
+	switch s {
+	case "update":
+		*a = Update
+
+	case "reserialize":
+		*a = Reserialize
+
+	case "reset":
+		*a = Reset
+
+	default:
+		return fmt.Errorf("Unknown update type: %s", s)
+	}
+
+	return nil
+}
+
+func (a updateType) MarshalJSON() ([]byte, error) {
+	var s string
+
+	switch a {
+	case Update:
+		s = "update"
+
+	case Reserialize:
+		s = "reserialize"
+
+	case Reset:
+		s = "reset"
+
+	default:
+		return nil, fmt.Errorf("Unknown update type: %v", s)
+	}
+
+	return json.Marshal(s)
+}
+
 type UpdateInfo struct {
-	IsReserialize bool `json:"is_reserialize"`
+	Type updateType `json:"type"`
 
 	SerialID uint64 `json:"serial_id"`
 	UpdateID uint64 `json:"update_id"`
@@ -142,8 +196,7 @@ func (h *CollabHub) BroadcastUpdate(noteId, userId int64, update string, updateI
 		if id == userId {
 			if updateID != serialID {
 				c <- UpdateInfo{
-					IsReserialize: true,
-
+					Type:     Reserialize,
 					SerialID: serialID,
 					UpdateID: updateID,
 				}
@@ -153,8 +206,7 @@ func (h *CollabHub) BroadcastUpdate(noteId, userId int64, update string, updateI
 		}
 
 		c <- UpdateInfo{
-			IsReserialize: false,
-
+			Type:     Update,
 			SerialID: serialID,
 			UpdateID: serialID,
 			Update:   update,
@@ -220,7 +272,23 @@ func (h *CollabHub) ClearUpdates(noteId int64) error {
 		return ErrNotPaused
 	}
 
+	l := g.updates.Len()
 	g.updates.Clear()
+
+	// If there are updates that got cleared...
+
+	if l != 0 {
+		// Tell all clients that updates are being
+		// reset, and what the last id that was saved
+		// was. Just allowing them to resend updates
+		// that may have happened since then.
+		for _, c := range g.users {
+			c <- UpdateInfo{
+				Type:     Reset,
+				SerialID: uint64(l - 1),
+			}
+		}
+	}
 
 	return nil
 }

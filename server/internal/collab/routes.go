@@ -296,6 +296,7 @@ func JoinCollaboration(h *CollabHub) http.HandlerFunc {
 		wg.Go(func() {
 			defer close(clientUpdates)
 			for {
+
 				ok := scanner.Scan()
 
 				if !ok {
@@ -323,6 +324,10 @@ func JoinCollaboration(h *CollabHub) http.HandlerFunc {
 					if !ok {
 						// No cancel here because the read goroutine
 						// is handling that
+						// No body close is required either because
+						// the context gets closed, the read goroutine
+						// exits meaning that r.Body will be closed
+						// by the handler
 						return
 					}
 
@@ -330,6 +335,7 @@ func JoinCollaboration(h *CollabHub) http.HandlerFunc {
 
 					if err != nil {
 						cancel(err)
+						r.Body.Close()
 						return
 					}
 				case <-collabCtx.Done():
@@ -346,16 +352,27 @@ func JoinCollaboration(h *CollabHub) http.HandlerFunc {
 				case update, ok := <-updates:
 					if !ok {
 						cancel(nil)
+						r.Body.Close()
 						return
 					}
 
-					json.MarshalWrite(buf, update, jsontext.Multiline(false))
-					buf.WriteByte('\n')
-
-					_, err := buf.WriteTo(w)
+					// 90% sure this can never error, but checking anyway
+					err := json.MarshalWrite(buf, update, jsontext.Multiline(false))
 
 					if err != nil {
 						cancel(err)
+						r.Body.Close()
+						return
+					}
+
+					// Docs say err is always nil
+					buf.WriteByte('\n')
+
+					_, err = buf.WriteTo(w)
+
+					if err != nil {
+						cancel(err)
+						r.Body.Close()
 						return
 					}
 

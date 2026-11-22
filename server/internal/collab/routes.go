@@ -13,6 +13,8 @@ import (
 	"sync"
 
 	"github.com/Dannie226/TrackNote/server/internal/middleware"
+	"github.com/Dannie226/TrackNote/server/internal/routes"
+	"github.com/Dannie226/TrackNote/server/internal/storage"
 )
 
 type pauseInfo struct {
@@ -85,6 +87,82 @@ func PauseNoteUpdates(h *CollabHub) http.HandlerFunc {
 		// save the note
 		w.WriteHeader(http.StatusOK)
 		fmt.Fprintf(w, "%d", count)
+	}
+}
+
+func UploadNoteFile(storage *storage.FileStore, h *CollabHub) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		logger := middleware.GetLogger(r.Context())
+		userId := middleware.GetUserID(r.Context())
+		userSel := middleware.GetUserSelector(r.Context())
+
+		q, tx := middleware.GetQueries(r.Context())
+
+		err := routes.ValidateUploadToken(r, userId, q)
+
+		if err != nil {
+			logger.Error("Failed to validate upload token", "error", err)
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+
+		fileName := r.Header.Get("x-track-note-file-name")
+
+		if fileName == "" {
+			logger.Error("No file name given")
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+
+		fileHash := userSel.GetDataHash([]byte(fileName))
+
+		noteId, err := q.GetNoteID(r.Context(), userId, fileHash)
+
+		if err != nil {
+			logger.Error("Failed to get note id", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		collab, err := q.GetNoteCollab(r.Context(), noteId)
+
+		if err != nil {
+			logger.Error("Failed to get if note is collaborating", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		if !collab {
+			logger.Error("Note is not being collaborated on")
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		err = storage.StoreNote(r.Context(), r.Body, fileName, userId, userSel, q)
+
+		if err != nil {
+			logger.Error("Failed to store note", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		err = h.ClearUpdates(noteId)
+
+		if err != nil {
+			logger.Error("Failed to clear note updates", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		err = tx.Commit(r.Context())
+
+		if err != nil {
+			logger.Error("Failed to commit file storage", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
 	}
 }
 

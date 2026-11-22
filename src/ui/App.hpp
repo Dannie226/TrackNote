@@ -7,6 +7,7 @@
 #include "editor/Canvas.hpp"
 #include "editor/SaveRules.hpp"
 #include "recovery/RecoveryStore.hpp"
+#include "recovery/RestoreRules.hpp"
 #include "files/export/ExportController.hpp"
 #include "files/import/ImportController.hpp"
 #include "input/InputManager.h"
@@ -373,6 +374,17 @@ struct App {
     double recoveryRetryAt = 0.0; // steady seconds, after a failed write
     std::string recoveryError;    // why the last copy couldn't be written
 
+    /*
+     * Copies a crash left behind, read at launch and offered back by the
+     * recovery prompt until each is restored or discarded. Until then
+     * they're held: never written over, so Later (which hides the prompt)
+     * leaves them to be offered again next launch
+     */
+    std::vector<RecoveryCopy> recoveryOffered;
+    std::set<std::string> recoveryHeld;
+    bool recoveryLater = false;
+    std::string restoreError;
+
     // The settings file (settings.json in the user's TrackNote folder),
     // empty when there's no folder to put it in
     std::string settingsPath;
@@ -490,6 +502,17 @@ struct App {
     void UpdateRecovery();
     bool NeedsRecoveryCopy(const std::string& id, const Canvas& canvas) const;
     bool WriteRecoveryCopy(const std::string& id);
+
+    // How recoveryOffered[index] can be restored, as the app is now
+    RestoreKind HowToRestoreCopy(size_t index);
+    /*
+     * Loads the copy as unsaved changes, into its note or a new one, and
+     * opens it. The copy is kept until the note is saved or thrown away,
+     * like any of this run's. False, with restoreError set, if it can't
+     */
+    bool RestoreCopy(size_t index);
+    void DiscardCopy(size_t index);
+    void KeepCopiesForLater();
 
     // The save prompt's buttons
     void SaveFromPrompt();
@@ -622,6 +645,9 @@ int PluginsNeedingAttention(const App& app);
 void DrawSidebar(App& app, float width);
 // The save prompt, over whatever screen is showing (see SavePromptUi)
 void DrawSavePrompt(App& app);
+// Offers back the copies a crash left (see App::recoveryOffered), once
+// past the login screen
+void DrawRecoveryPrompt(App& app);
 /*
  * Leaves the text box being typed in, as one undo step. Typed text is
  * only in the note once this runs, so it comes before a save

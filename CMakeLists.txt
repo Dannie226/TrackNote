@@ -42,6 +42,7 @@ add_executable(TrackNote
     src/ui/AccountScreen.cpp
     src/ui/SettingsScreen.cpp
     src/ui/SavePrompt.cpp
+    src/ui/RecoveryPrompt.cpp
     src/ui/ShareDialog.cpp
     src/ui/MarkdownView.cpp
     src/ui/EditorScreen.cpp
@@ -352,6 +353,7 @@ add_test(NAME SettingsFileTests COMMAND SettingsFileTests)
 # so a crash doesn't lose them. Plain files, no UI code
 add_library(tracknote_recovery STATIC
     src/recovery/RecoveryStore.cpp
+    src/recovery/RestoreRules.cpp
 )
 target_include_directories(tracknote_recovery PUBLIC src)
 target_include_directories(tracknote_recovery PRIVATE

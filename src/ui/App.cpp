@@ -40,6 +40,12 @@ App::App(const std::string& notesFolder)
     }
     LoadPlugins();
     LoadSettings();
+    // Before anything is written this run, so these are all a crash's.
+    // Kept even with crash recovery off: they're the user's work
+    recoveryOffered = recovery.List();
+    for (const RecoveryCopy& copy : recoveryOffered) {
+        recoveryHeld.insert(copy.noteId);
+    }
 }
 
 App::~App() {
@@ -591,7 +597,9 @@ void App::UpdateAutosave() {
         ui.localAutosave.Reset(time, version);
         ui.cloudAutosave.Reset(time, version);
         ui.recoveryTimer.Reset(time, version);
-        ui.cloudVersion = version;
+        // Unsaved changes kept from before, or restored from a recovery
+        // copy, aren't in the cloud yet
+        ui.cloudVersion = canvas->second.IsSaved() ? version : NoteVersion();
         ui.autosaved = false; // that was another note
         return;
     }
@@ -607,7 +615,8 @@ void App::UpdateAutosave() {
 
 bool App::NeedsRecoveryCopy(const std::string& id,
                             const Canvas& canvas) const {
-    if (canvas.IsSaved()) {
+    // A held copy is a crash's, so writing over it would lose it
+    if (canvas.IsSaved() || recoveryHeld.count(id) > 0) {
         return false;
     }
     auto written = recoveryWritten.find(id);
@@ -915,6 +924,93 @@ void App::CancelPrompt() {
     }
 }
 
+RestoreKind App::HowToRestoreCopy(size_t index) {
+    const RecoveryCopy& copy = recoveryOffered[index];
+    RestoreContext context;
+    context.notesFolder = libraryUi.notesFolder;
+    context.signedIn = server.Ready();
+    // The same kind of note as the copy: a shared note isn't restored into
+    // the user's own note with the same id, or the other way round
+    const NoteSummary* note = library.FindNote(copy.noteId);
+    context.noteExists = note && library.IsOnServer(copy.noteId) == copy.shared;
+    context.viewOnly = context.noteExists && note->viewOnly;
+    return HowToRestore(copy, context);
+}
+
+bool App::RestoreCopy(size_t index) {
+    if (index >= recoveryOffered.size()) {
+        return false;
+    }
+    RecoveryCopy copy = recoveryOffered[index];
+    RestoreKind kind = HowToRestoreCopy(index);
+    if (!CanRestore(kind)) {
+        restoreError = RestoreProblem(kind);
+        return false;
+    }
+    std::string id = copy.noteId;
+    if (kind == RestoreKind::AsNewNote) {
+        id = library.CreateNote("", now);
+        if (id.empty()) {
+            restoreError = "Couldn't make a new note to restore it into";
+            return false;
+        }
+        std::string renamed = library.RenameNote(id, copy.title + " (recovered)");
+        if (!renamed.empty()) {
+            id = renamed;
+        }
+    }
+
+    // Replaces anything open for the note: the copy is newer than what
+    // was loaded from disk
+    editorUi.canvases.erase(id);
+    Canvas& canvas = editorUi.canvases[id];
+    NoteSummary read;
+    std::vector<Comment> comments;
+    if (!ReadNoteBytes(copy.bytes, read, &canvas.GetTree(), &comments)) {
+        editorUi.canvases.erase(id);
+        restoreError = "The copy of \"" + copy.title + "\" couldn't be read";
+        return false;
+    }
+    canvas.Replay();
+    canvas.Comments().Load(std::move(comments));
+    // Not marked saved: the changes are only in the copy until the user
+    // saves them
+    if (kind == RestoreKind::AsNewNote) {
+        for (const std::string& tag : read.tags) {
+            library.AddTag(id, tag);
+        }
+    }
+
+    // From here it's one of this run's copies, deleted once the note is
+    // saved or thrown away. A new note's copy goes under its own id
+    recoveryHeld.erase(copy.noteId);
+    recoveryOffered.erase(recoveryOffered.begin() + index);
+    if (id != copy.noteId) {
+        recovery.Remove(copy.noteId);
+        WriteRecoveryCopy(id);
+    } else {
+        recoveryWritten[id] = VersionOf(canvas);
+    }
+    restoreError.clear();
+    OpenNote(id);
+    return true;
+}
+
+void App::DiscardCopy(size_t index) {
+    if (index >= recoveryOffered.size()) {
+        return;
+    }
+    recovery.Remove(recoveryOffered[index].noteId);
+    recoveryHeld.erase(recoveryOffered[index].noteId);
+    recoveryOffered.erase(recoveryOffered.begin() + index);
+    restoreError.clear();
+}
+
+void App::KeepCopiesForLater() {
+    recoveryLater = true;
+    restoreError.clear();
+}
+
 bool App::RenameOpenNote(const std::string& title) {
     std::string id = library.RenameNote(openNoteId, title);
     if (id.empty()) {
@@ -1009,6 +1105,7 @@ void App::Frame() {
 
     ImGui::End();
     DrawSavePrompt(*this);
+    DrawRecoveryPrompt(*this);
 
     // After drawing, so this frame's changes count
     UpdateAutosave();

@@ -69,6 +69,9 @@ void App::LoadSettings() {
             editorUi.trackpadRotation = loaded.trackpadRotation;
             editorUi.trackpadAreaLocked = loaded.trackpadAreaLocked;
             ApplyChords(loaded.shortcuts, editorUi.shortcuts.map);
+            // The theme first, since the scale puts its colors back
+            ApplyTheme(settings.theme, settings.accent);
+            SetUiScale(settings.uiScale);
         } else {
             settingsError = "Your settings file couldn't be read, so the "
                             "defaults are used. Changing a setting replaces "

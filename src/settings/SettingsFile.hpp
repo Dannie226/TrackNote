@@ -12,7 +12,9 @@ class HotkeyMap;
  * Settings kept between runs, as JSON in the user's TrackNote folder
  * (AppDataFolder). TrackNote and the absolute tracking app each have a
  * file. Reading a file only changes what it has, so a setting added later,
- * or a broken value, keeps its default
+ * or a broken value, keeps its default. TrackNote's has the Settings
+ * screen's tabs: saving, the trackpad, shortcuts, and appearance and
+ * layout
  */
 
 // Keys by action name, so reordering or adding actions keeps the others.

@@ -158,6 +158,19 @@ void poll_input(std::shared_ptr<LinuxDrawingBackend::ProcessInfo> i,
                     std::cout << "Name: " << e.get() << ", Slots: " << numSlots
                               << std::endl;
                 }
+
+                // A new list means the old device is gone (or this is the
+                // first scan): drop its contacts and size, so a stroke on it
+                // ends and nothing is mapped with its bounds. The bounds of
+                // the new device follow
+                {
+                    std::scoped_lock<std::mutex> l(i->mut);
+                    for (auto& c : i->contacts) {
+                        c.id = -1;
+                    }
+                    i->x_min = i->x_max = 0;
+                    i->y_min = i->y_max = 0;
+                }
                 break;
             }
 

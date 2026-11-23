@@ -74,6 +74,39 @@ static void TestRebindAndReset() {
     CHECK(shortcuts.map.Get(kShortcutPen).chord == ImGuiKey_P);
 }
 
+// The overlay's key works in every app: Ctrl+Shift+D (Cmd+Shift+D on
+// macOS) by default
+static void TestOverlayKeyDefault() {
+    abstrack::HotkeyEditor shortcuts = MakeShortcuts();
+    int chord = shortcuts.map.Get(kShortcutOverlay).chord;
+    GlobalKey key = ToGlobalKey(chord);
+    CHECK(key.kind == GlobalKey::Letter && key.index == 3);
+    CHECK(key.ctrl && key.shift && !key.alt && !key.super);
+    CHECK(GlobalKeyProblem(chord).empty());
+}
+
+// A key that would stop typing in other apps, or that the OS can't
+// watch, stays in TrackNote and says why
+static void TestGlobalKeyRules() {
+    CHECK(ToGlobalKey(ImGuiKey_D).kind == GlobalKey::Unusable);
+    CHECK(ToGlobalKey(ImGuiMod_Shift | ImGuiKey_D).kind == GlobalKey::Unusable);
+    CHECK(!GlobalKeyProblem(ImGuiKey_D).empty());
+
+    GlobalKey digit = ToGlobalKey(ImGuiMod_Alt | ImGuiKey_7);
+    CHECK(digit.kind == GlobalKey::Digit && digit.index == 7 && digit.alt);
+
+    // F keys are rarely typed, so they can go alone
+    GlobalKey function = ToGlobalKey(ImGuiKey_F5);
+    CHECK(function.kind == GlobalKey::Function && function.index == 4);
+    CHECK(ToGlobalKey(ImGuiKey_F13).kind == GlobalKey::Unusable);
+
+    CHECK(ToGlobalKey(ImGuiMod_Ctrl | ImGuiKey_Space).kind ==
+          GlobalKey::Unusable);
+    CHECK(!GlobalKeyProblem(ImGuiMod_Ctrl | ImGuiKey_Space).empty());
+    // Unbound: only the sidebar opens it
+    CHECK(!GlobalKeyProblem(0).empty());
+}
+
 // Everything is off until the user turns it on in Settings, except crash
 // recovery, which only protects unsaved work
 static void TestSettingsStartOff() {
@@ -111,6 +144,8 @@ int main() {
     TestZoomKeys();
     TestDefaultsDontClash();
     TestRebindAndReset();
+    TestOverlayKeyDefault();
+    TestGlobalKeyRules();
     TestSettingsStartOff();
     TestZoomAboutCenter();
     ImGui::DestroyContext();

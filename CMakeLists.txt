@@ -450,6 +450,11 @@ add_executable(TextBoxSaveTests tests/TextBoxSaveTests.cpp)
 target_link_libraries(TextBoxSaveTests PRIVATE tracknote_library)
 add_test(NAME TextBoxSaveTests COMMAND TextBoxSaveTests)
 
+# The screen overlay's state and saving its drawing as a note
+add_executable(OverlayTests tests/OverlayTests.cpp)
+target_link_libraries(OverlayTests PRIVATE tracknote_library)
+add_test(NAME OverlayTests COMMAND OverlayTests)
+
 # When autosave decides the open note should be saved
 add_executable(AutosaveTests tests/AutosaveTests.cpp)
 target_link_libraries(AutosaveTests PRIVATE tracknote_tools)

@@ -171,6 +171,9 @@ struct EditorUi {
     std::string cameraNoteId;
     Vector2 cameraCanvas = Vector2(0, 0);
     Canvas cueCanvas; // cue mode strokes, cleared when cue mode ends
+    // The screen overlay is up and reading the input, so the note under
+    // it doesn't draw too
+    bool inputToOverlay = false;
     std::optional<InputPoint> lastTouch; // canvas coordinates
 
     ScreenRect canvasRect; // where the canvas was drawn this frame
@@ -265,6 +268,9 @@ struct OverlayUi : OverlayState {
     std::string saveMessage;
     bool saveFailed = false;
     std::string savedNoteId; // the note it made, to open it from there
+    // Relative mode: whether the pointer was drawing last frame, and where
+    bool pressing = false;
+    InputPoint lastPoint = {0, 0};
 };
 
 // What the server said about the account

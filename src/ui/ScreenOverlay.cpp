@@ -20,6 +20,10 @@
 #include "./Icons.hpp"
 #include "./Widgets.hpp"
 
+#include "abstrack/ui/AreaEditor.hpp"
+
+#include <algorithm>
+
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
@@ -117,26 +121,92 @@ void ScreenOverlay::Show() {
     glfwFocusWindow(window);
 }
 
-// The pen and highlighter draw, the eraser removes whole strokes it
-// touches, like in the editor
-static void HandleDrawing(OverlayUi& ui, InputPoint point, Vector2 size) {
-    Canvas& canvas = ui.canvas;
-    if (ImGui::IsItemDeactivated()) {
-        canvas.EndStroke();
-        canvas.EndErase();
-    } else if (ui.tool == Tool::Eraser) {
-        if (ImGui::IsItemActive()) {
-            canvas.EraseAt(point, ui.width * 2);
+/*
+ * Relative mode: a click draws where the pointer is, or the editor's draw
+ * key does (held or toggled, from the Trackpad tab), like in the editor.
+ * The key only draws over the canvas, so the toolbar can still be reached
+ */
+static void HandlePointer(App& app, InputPoint point, Vector2 size) {
+    OverlayUi& ui = app.overlayUi;
+    const EditorUi& editor = app.editorUi;
+    if (editor.drawKey == DrawKeyMode::Toggle) {
+        if (abstrack::HotkeyPressed(editor.shortcuts, kShortcutDraw)) {
+            ui.drawKeyOn = !ui.drawKeyOn;
         }
-    } else if (ImGui::IsItemActivated()) {
-        canvas.BeginStroke(ui.tool, ui.color, ui.width, point, ui.camera, size);
-    } else if (ImGui::IsItemActive()) {
-        canvas.AddPoint(point, ui.camera, size);
+    } else {
+        ui.drawKeyOn = false;
+    }
+    bool overCanvas = ImGui::IsItemHovered() || ImGui::IsItemActive();
+    bool keyDraws =
+        overCanvas && !ImGui::GetIO().WantTextInput &&
+        (editor.drawKey == DrawKeyMode::Toggle
+             ? ui.drawKeyOn
+             : editor.drawKey == DrawKeyMode::Hold &&
+                   abstrack::HotkeyHeld(editor.shortcuts, kShortcutDraw));
+    bool pressing = ImGui::IsItemActive() || keyDraws;
+    if (pressing && !ui.pressing) {
+        ui.PenDown(point, size);
+    } else if (pressing &&
+               (point.x != ui.lastPoint.x || point.y != ui.lastPoint.y)) {
+        ui.PenMove(point, size);
+    } else if (!pressing && ui.pressing) {
+        ui.PenUp();
+    }
+    ui.pressing = pressing;
+    ui.lastPoint = point;
+}
+
+/*
+ * Absolute mode: the editor's trackpad area maps onto the whole screen
+ * and a finger on the pad draws. Locked to the canvas's shape in the
+ * editor, here it takes the screen's shape. Mouse presses go to the
+ * toolbar, not the drawing
+ */
+static void HandleTouchpad(App& app, Vector2 size) {
+    OverlayUi& ui = app.overlayUi;
+    const EditorUi& editor = app.editorUi;
+    float width = static_cast<float>(size.x);
+    float height = static_cast<float>(size.y);
+    Area area = editor.trackpadArea;
+    float rotation = editor.trackpadRotation;
+    if (editor.trackpadAreaLocked && height > 0) {
+        abstrack::FixTrackpadArea(area, rotation, width / height,
+                                  app.input.trackpad(), false);
+    }
+    app.input.update({width, height, true, false, area, rotation, false}, true);
+    for (const BrushEvent& event : app.input.events()) {
+        if (event.source != BrushSource::Touchpad) {
+            continue;
+        }
+        InputPoint point = {event.x, event.y};
+        ui.lastTouch = point;
+        if (event.phase == BrushPhase::Down) {
+            ui.PenDown(point, size);
+        } else if (event.phase == BrushPhase::Drawing) {
+            ui.PenMove(point, size);
+        } else {
+            ui.PenUp();
+        }
     }
 }
 
+// Where the finger is in absolute mode, the size and color of the ink,
+// so the first touch lands where it's meant to
+static void DrawFingerCursor(const OverlayUi& ui, ImVec2 min) {
+    if (!ui.absolute || !ui.lastTouch) {
+        return;
+    }
+    Color color = ui.cue ? OverlayState::kCueColor : ui.color;
+    ImVec2 at(min.x + ui.lastTouch->x, min.y + ui.lastTouch->y);
+    float radius = std::max(ui.width / 2, 3.0f);
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddCircleFilled(at, radius, IM_COL32(color.r, color.g, color.b, 120));
+    draw->AddCircle(at, radius + 0.5f, IM_COL32(90, 90, 90, 255));
+}
+
 // The whole overlay is the canvas, one screen pixel to one unit
-static void DrawCanvas(OverlayUi& ui) {
+static void DrawCanvas(App& app) {
+    OverlayUi& ui = app.overlayUi;
     ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->Pos);
     ImGui::SetNextWindowSize(viewport->Size);
@@ -152,10 +222,18 @@ static void DrawCanvas(OverlayUi& ui) {
     ui.camera.SetSize(size);
     ui.camera.SetPosition(size / 2);
     ImVec2 min = ImGui::GetCursorScreenPos();
+    // Also keeps clicks from reaching the app underneath in absolute mode
     ImGui::InvisibleButton("##draw", viewport->Size);
-    ImVec2 mouse = ImGui::GetMousePos();
-    HandleDrawing(ui, {mouse.x - min.x, mouse.y - min.y}, size);
-    DrawStrokes(ImGui::GetWindowDrawList(), min, ui.camera, size, ui.canvas);
+    if (ui.absolute) {
+        HandleTouchpad(app, size);
+    } else {
+        ImVec2 mouse = ImGui::GetMousePos();
+        HandlePointer(app, {mouse.x - min.x, mouse.y - min.y}, size);
+    }
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    DrawStrokes(draw, min, ui.camera, size, ui.canvas);
+    DrawStrokes(draw, min, ui.camera, size, ui.cueCanvas);
+    DrawFingerCursor(ui, min);
     ImGui::End();
 }
 
@@ -190,6 +268,47 @@ static void ColorButtons(OverlayUi& ui) {
         ImGui::PopID();
         ImGui::SameLine();
     }
+}
+
+// The editor's drawing mode and cue, for the overlay. They're the
+// overlay's own, so switching here leaves the editor as it was
+static void DrawModeControls(App& app) {
+    OverlayUi& ui = app.overlayUi;
+    const abstrack::HotkeyEditor& keys = app.editorUi.shortcuts;
+    float modeWidth = ImGui::CalcTextSize("Absolute").x +
+                      ImGui::GetStyle().FramePadding.x * 2;
+    // ### keeps one id while the label changes. Filled with the accent
+    // while the draw key toggle is drawing
+    const char* mode = ui.absolute ? "Absolute###mode" : "Relative###mode";
+    if (ui.drawKeyOn) {
+        ImGui::PushStyleColor(ImGuiCol_Button, Palette::Accent);
+        ImGui::PushStyleColor(ImGuiCol_Text, Palette::White);
+    }
+    if (ImGui::Button(mode, ImVec2(modeWidth, 0))) {
+        ui.SetAbsolute(!ui.absolute);
+    }
+    if (ui.drawKeyOn) {
+        ImGui::PopStyleColor(2);
+    }
+    std::string modeKey = ShortcutName(keys, kShortcutDrawingMode);
+    std::string modeTip =
+        ui.absolute
+            ? "Absolute: the trackpad maps to the whole screen and touching "
+              "draws. " +
+                  modeKey + " switches"
+            : "Relative: clicking, or the draw key, draws where the pointer "
+              "is. " +
+                  modeKey + " switches";
+    ui::Tooltip(modeTip.c_str());
+    ImGui::SameLine();
+    bool cue = ui.cue;
+    if (ImGui::Checkbox("Cue", &cue)) {
+        ui.SetCue(cue);
+    }
+    std::string cueTip = "Cue: try strokes in red without keeping them. " +
+                         ShortcutName(keys, kShortcutCue) +
+                         " turns it on, and again clears them";
+    ui::Tooltip(cueTip.c_str());
 }
 
 // How the last save went, with a way to open the note it made
@@ -247,6 +366,8 @@ static void DrawToolbar(App& app, GLFWwindow* mainWindow) {
     }
     ui::Tooltip("How much the overlay darkens the screen under your drawing");
     ImGui::SameLine();
+    DrawModeControls(app);
+    ImGui::SameLine();
     ImGui::BeginDisabled(!ui.HasDrawing());
     if (ImGui::Button(Icon::Trash)) {
         ui.Clear();
@@ -302,14 +423,21 @@ void ScreenOverlay::Frame(App& app) {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();
-    // Esc closes it, and so does its key when the OS doesn't watch it
-    bool key =
-        !ui.keyProblem.empty() &&
-        abstrack::HotkeyPressed(app.editorUi.shortcuts, kShortcutOverlay);
+    // Esc closes it, and so does its key when the OS doesn't watch it.
+    // The editor's mode and cue keys work here too
+    const abstrack::HotkeyEditor& keys = app.editorUi.shortcuts;
+    bool key = !ui.keyProblem.empty() &&
+               abstrack::HotkeyPressed(keys, kShortcutOverlay);
     if (key || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
         ui.Hide();
     }
-    DrawCanvas(ui);
+    if (abstrack::HotkeyPressed(keys, kShortcutDrawingMode)) {
+        ui.SetAbsolute(!ui.absolute);
+    }
+    if (abstrack::HotkeyPressed(keys, kShortcutCue)) {
+        ui.SetCue(!ui.cue);
+    }
+    DrawCanvas(app);
     DrawToolbar(app, mainWindow);
     ImGui::Render();
 

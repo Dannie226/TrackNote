@@ -1087,9 +1087,11 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
                          : ui.drawKey == DrawKeyMode::Hold &&
                                abstrack::HotkeyHeld(ui.shortcuts,
                                                     kShortcutDraw));
-    input.update({size.x, size.y, ui.trackpad, keyDraws, ui.trackpadArea,
-                  ui.trackpadRotation, readMode},
-                 !ImGui::IsItemHovered());
+    if (!ui.inputToOverlay) {
+        input.update({size.x, size.y, ui.trackpad, keyDraws, ui.trackpadArea,
+                      ui.trackpadRotation, readMode},
+                     !ImGui::IsItemHovered());
+    }
 
     static int n = 0;
     if (++n % 30 == 0) {
@@ -1099,11 +1101,15 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
                 d.dx, d.scale, d.rotation);
     }
 
-    OnViewDelta(ui, canvas, input.viewDelta(), dSize);
+    static const std::vector<BrushEvent> kNoEvents;
+    if (!ui.inputToOverlay) {
+        OnViewDelta(ui, canvas, input.viewDelta(), dSize);
+    }
     HandleZoomKeys(ui, dSize);
     CommentUi& comments = ui.comments;
     bool exporting = ui.exporter.IsCapturing();
-    for (const BrushEvent& event : input.events()) {
+    for (const BrushEvent& event :
+         ui.inputToOverlay ? kNoEvents : input.events()) {
         InputPoint point = ToCanvas(event, min);
         if (event.source == BrushSource::Touchpad) {
             ui.lastTouch = point;
@@ -2451,6 +2457,7 @@ void DrawEditorScreen(App& app) {
     if (side) {
         DrawSideStrip(ui, idle);
     }
+    ui.inputToOverlay = app.overlayUi.show;
     DrawCanvas(ui, app.fonts, canvas, note->id, app.input, app.now, viewOnly);
     if (!ui.exporter.IsCapturing()) {
         if (!viewOnly) {

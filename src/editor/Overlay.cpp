@@ -11,9 +11,54 @@ void OverlayState::Toggle() {
 }
 
 void OverlayState::Hide() {
-    canvas.EndStroke();
-    canvas.EndErase();
+    PenUp();
     show = false;
+}
+
+void OverlayState::SetAbsolute(bool on) {
+    if (on != absolute) {
+        PenUp();
+        absolute = on;
+        drawKeyOn = false;
+        lastTouch.reset();
+    }
+}
+
+void OverlayState::SetCue(bool on) {
+    if (on != cue) {
+        PenUp();
+        cue = on;
+        if (!cue) {
+            cueCanvas.Clear();
+        }
+    }
+}
+
+void OverlayState::PenDown(InputPoint point, Vector2 screen) {
+    Canvas& target = Target();
+    if (tool == Tool::Eraser) {
+        target.EraseAt(point, width * 2);
+    } else {
+        target.BeginStroke(tool, cue ? kCueColor : color, width, point, camera,
+                           screen);
+    }
+}
+
+void OverlayState::PenMove(InputPoint point, Vector2 screen) {
+    Canvas& target = Target();
+    if (tool == Tool::Eraser) {
+        target.EraseAt(point, width * 2);
+    } else if (target.IsDrawing()) {
+        target.AddPoint(point, camera, screen);
+    }
+}
+
+// Both canvases, in case cue mode changed in the middle of a stroke
+void OverlayState::PenUp() {
+    for (Canvas* c : {&canvas, &cueCanvas}) {
+        c->EndStroke();
+        c->EndErase();
+    }
 }
 
 void OverlayState::SetOpacity(float value) {
@@ -21,9 +66,9 @@ void OverlayState::SetOpacity(float value) {
 }
 
 void OverlayState::Clear() {
-    canvas.EndStroke();
-    canvas.EndErase();
+    PenUp();
     canvas.Clear();
+    cueCanvas.Clear();
 }
 
 std::vector<Stroke> OverlayState::StrokesForNote(Vector2 screen,

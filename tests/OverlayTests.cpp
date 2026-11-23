@@ -1,5 +1,6 @@
 // The screen overlay's state: shown and hidden with its drawing kept,
-// opacity, clearing, and saving the drawing as a note
+// opacity, clearing, cue and drawing modes, and saving the drawing as a
+// note
 
 #include "./Check.hpp"
 #include "editor/Overlay.hpp"
@@ -160,6 +161,74 @@ static void TestSaveAsNote() {
     std::filesystem::remove(path);
 }
 
+// A press, drag and release through the overlay's pen, like the mouse
+// in relative mode or a finger in absolute mode
+static void Drag(OverlayState& overlay, InputPoint from, InputPoint to) {
+    Vector2 screen(1000, 800);
+    overlay.camera.SetSize(screen);
+    overlay.camera.SetPosition(screen / 2);
+    overlay.PenDown(from, screen);
+    overlay.PenMove({(from.x + to.x) / 2, (from.y + to.y) / 2}, screen);
+    overlay.PenMove(to, screen);
+    overlay.PenUp();
+}
+
+// Cue strokes are red, on their own canvas, never saved, and gone when
+// cue mode ends. The real drawing is left alone
+static void TestCueStaysApart() {
+    OverlayState overlay;
+    overlay.color = Color(0x2563EB);
+    Drag(overlay, {100, 100}, {300, 100});
+
+    overlay.SetCue(true);
+    Drag(overlay, {100, 200}, {300, 200});
+    CHECK(StrokeCount(overlay.canvas) == 1);
+    CHECK(StrokeCount(overlay.cueCanvas) == 1);
+    const Stroke& practice = overlay.cueCanvas.page(0).layers[0].strokes[0];
+    CHECK(practice.color.r == 220 && practice.color.g == 38);
+    CHECK(
+        overlay.StrokesForNote(Vector2(1000, 800), Vector2(1000, 800)).size() ==
+        1);
+
+    // The eraser in cue mode only reaches cue strokes
+    overlay.tool = Tool::Eraser;
+    Drag(overlay, {200, 90}, {200, 210});
+    CHECK(StrokeCount(overlay.canvas) == 1);
+    CHECK(StrokeCount(overlay.cueCanvas) == 0);
+
+    overlay.tool = Tool::Pen;
+    Drag(overlay, {100, 300}, {300, 300});
+    overlay.SetCue(false);
+    CHECK(StrokeCount(overlay.cueCanvas) == 0);
+    CHECK(StrokeCount(overlay.canvas) == 1);
+}
+
+// Switching mode or cue mid stroke ends it, so it isn't left open on a
+// canvas that no longer gets the input
+static void TestSwitchingEndsStroke() {
+    OverlayState overlay;
+    Vector2 screen(1000, 800);
+    overlay.camera.SetSize(screen);
+    overlay.camera.SetPosition(screen / 2);
+    overlay.PenDown({10, 10}, screen);
+    overlay.PenMove({80, 40}, screen);
+    overlay.SetAbsolute(true);
+    CHECK(overlay.absolute);
+    CHECK(!overlay.canvas.IsDrawing());
+    CHECK(StrokeCount(overlay.canvas) == 1);
+
+    overlay.PenDown({10, 100}, screen);
+    overlay.SetCue(true);
+    CHECK(!overlay.canvas.IsDrawing());
+    CHECK(StrokeCount(overlay.canvas) == 2);
+
+    // Clear takes the cue strokes too
+    Drag(overlay, {0, 0}, {50, 50});
+    overlay.Clear();
+    CHECK(StrokeCount(overlay.canvas) == 0);
+    CHECK(StrokeCount(overlay.cueCanvas) == 0);
+}
+
 int main() {
     TestDrawingStaysWhileHidden();
     TestHideEndsStroke();
@@ -167,5 +236,7 @@ int main() {
     TestClear();
     TestStrokesFitTheCanvas();
     TestSaveAsNote();
+    TestCueStaysApart();
+    TestSwitchingEndsStroke();
     return CheckResult("OverlayTests");
 }

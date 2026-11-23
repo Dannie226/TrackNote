@@ -22,6 +22,7 @@ typedef struct {
   size_t slot_count;
   int32_t current_slot;
   int fd;
+  int is_pen;
 } device;
 
 typedef void (*header_func)();

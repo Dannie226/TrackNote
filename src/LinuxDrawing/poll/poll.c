@@ -128,14 +128,16 @@ static int handle_stdin(state* s) {
         struct input_absinfo x_bounds;
         struct input_absinfo y_bounds;
 
-        ret = ioctl(i->fd, EVIOCGABS(ABS_MT_POSITION_X), &x_bounds);
+        ret = ioctl(i->fd, EVIOCGABS(i->is_pen ? ABS_X : ABS_MT_POSITION_X),
+                    &x_bounds);
 
         if (ret == -1) {
             WRITE_ERR("Failed to get bounds");
             return 1;
         }
 
-        ret = ioctl(i->fd, EVIOCGABS(ABS_MT_POSITION_Y), &y_bounds);
+        ret = ioctl(i->fd, EVIOCGABS(i->is_pen ? ABS_Y : ABS_MT_POSITION_Y),
+                    &y_bounds);
 
         if (ret == -1) {
             WRITE_ERR("Failed to get bounds");

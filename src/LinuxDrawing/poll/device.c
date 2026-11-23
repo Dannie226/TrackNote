@@ -126,34 +126,43 @@ int scan_for_devices(device **devices, size_t *num_devices) {
       continue;
     }
 
-    if (!test_bit(abs_events, ABS_MT_POSITION_X)) {
-      close(fd);
-      continue;
-    }
+    // Multitouch device
+    int has_mt = test_bit(abs_events, ABS_MT_POSITION_X) &&
+                 test_bit(abs_events, ABS_MT_POSITION_Y) &&
+                 test_bit(abs_events, ABS_MT_SLOT) &&
+                 test_bit(abs_events, ABS_MT_TRACKING_ID);
 
-    if (!test_bit(abs_events, ABS_MT_POSITION_Y)) {
-      close(fd);
-      continue;
-    }
+    // Drawing tablets report ABS_X/ABS_Y and BTN_TOUCH for the tip
+    int is_pen = 0;
 
-    if (!test_bit(abs_events, ABS_MT_SLOT)) {
-      close(fd);
-      continue;
-    }
+    if (!has_mt) {
+      // Tablet pens have multiple keys to match the input type 
+      unsigned long keys[LONG_COUNT(KEY_MAX)];
+      memset(keys, 0, sizeof(keys));
 
-    if (!test_bit(abs_events, ABS_MT_TRACKING_ID)) {
-      close(fd);
-      continue;
+      if (test_bit(events, EV_KEY) &&
+          ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(keys)), keys) != -1 &&
+          test_bit(abs_events, ABS_X) && test_bit(abs_events, ABS_Y) &&
+          test_bit(keys, BTN_TOUCH) &&
+          (test_bit(keys, BTN_TOOL_PEN) || test_bit(keys, BTN_STYLUS))) {
+        is_pen = 1;
+      } else {
+        close(fd);
+        errno = 0;
+        continue;
+      }
     }
 
     struct input_absinfo slots = {0};
 
-    ret = ioctl(fd, EVIOCGABS(ABS_MT_SLOT), &slots);
+    if (!is_pen) {
+      ret = ioctl(fd, EVIOCGABS(ABS_MT_SLOT), &slots);
 
-    if (ret == -1) {
-      fprintf(stderr, "Failed to get slots of %s: %s\n", s, strerror(errno));
-      close(fd);
-      continue;
+      if (ret == -1) {
+        fprintf(stderr, "Failed to get slots of %s: %s\n", s, strerror(errno));
+        close(fd);
+        continue;
+      }
     }
 
     uint64_t dev_props = 0;
@@ -198,6 +207,7 @@ int scan_for_devices(device **devices, size_t *num_devices) {
         .fd = fd,
         .slot_count = slots.maximum + 1,
         .slots = slot_buf,
+        .is_pen = is_pen,
     };
 
     devs[num_devs] = i;
@@ -219,6 +229,27 @@ int scan_for_devices(device **devices, size_t *num_devices) {
             "input: sudo chown :input <path>/linux_poll && sudo chmod g+s "
             "<path>/linux_poll (and the filesystem can't be mounted nosuid)\n");
     return 0;
+  }
+
+  // Put drawing tablets ahead of touchpads
+  if (num_devs > 1) {
+    device *ordered = calloc(num_devs, sizeof(device));
+    assert(ordered);
+
+    size_t n = 0;
+    for (size_t i = 0; i < num_devs; i++) {
+      if (devs[i].is_pen) {
+        ordered[n++] = devs[i];
+      }
+    }
+    for (size_t i = 0; i < num_devs; i++) {
+      if (!devs[i].is_pen) {
+        ordered[n++] = devs[i];
+      }
+    }
+
+    free(devs);
+    devs = ordered;
   }
 
   *devices = devs;
@@ -266,6 +297,31 @@ int read_absolute_input(device *device, struct timespec select_time) {
       }
     }
 
+    if (device->is_pen) {
+      mt_slot *p = &device->slots[0];
+
+      if (ev.type == EV_KEY && ev.code == BTN_TOUCH) {
+        // Only the tip touching draws, hovering in range doesn't
+        int32_t id = ev.value ? 0 : -1;
+        if (id != p->tracking_id) {
+          p->tracking_id = id;
+          p->needs_update = 1;
+        }
+      } else if (ev.type == EV_ABS && ev.code == ABS_X) {
+        if (ev.value != p->x) {
+          p->x = ev.value;
+          p->needs_update = 1;
+        }
+      } else if (ev.type == EV_ABS && ev.code == ABS_Y) {
+        if (ev.value != p->y) {
+          p->y = ev.value;
+          p->needs_update = 1;
+        }
+      }
+
+      continue;
+    }
+
     if (ev.type != EV_ABS) {
       continue;
     }
@@ -287,7 +343,7 @@ int read_absolute_input(device *device, struct timespec select_time) {
     }
 
     if (ev.code == ABS_MT_POSITION_X) {
-      if (ev.value != s->y) {
+      if (ev.value != s->x) {
         s->x = ev.value;
         s->needs_update = 1;
       }

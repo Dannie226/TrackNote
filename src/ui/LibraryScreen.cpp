@@ -11,7 +11,6 @@
 #include <string>
 #include <vector>
 
-static constexpr float kSidebarWidth = 210.0f;
 static constexpr float kHeaderHeight = 72.0f;
 static constexpr float kBarHeight = 50.0f;
 static constexpr float kPad = 32.0f;
@@ -814,12 +813,11 @@ void DrawLibraryScreen(App& app) {
     UpdateSharedNotes(app);
     FinishDownload(app);
     app.FinishCloudDelete();
-    DrawSidebar(app, kSidebarWidth);
+    ContentArea area = DrawSidebar(app);
 
-    ImVec2 window = ImGui::GetWindowPos();
     ImVec2 size = ImGui::GetWindowSize();
-    ImVec2 origin(window.x + kSidebarWidth, window.y);
-    float width = size.x - kSidebarWidth;
+    ImVec2 origin = area.origin;
+    float width = area.width;
 
     DrawHeader(app, origin, width);
     DrawFilterBar(app, ImVec2(origin.x, origin.y + kHeaderHeight), width);

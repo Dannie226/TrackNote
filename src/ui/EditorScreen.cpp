@@ -44,16 +44,19 @@ static const char* ToolIcon(const char* label) {
 }
 
 // Returns true when clicked. The active tool is raised in white. The
-// tooltip is the label, or tip when given
+// tooltip is the label, or tip when given. The next button goes beside
+// it, or under it in the side strip
 static bool ToolButton(const char* label, bool active,
-                       const char* tip = nullptr) {
+                       const char* tip = nullptr, bool stacked = false) {
     const char* icon = ToolIcon(label);
     float size = ImGui::GetFrameHeight();
     bool clicked = icon ? ui::IconButton(label, ImGui::GetFont(), icon,
                                          ImVec2(size, size), active,
                                          tip ? tip : label)
                         : ImGui::Button(label);
-    ImGui::SameLine();
+    if (!stacked) {
+        ImGui::SameLine();
+    }
     return clicked;
 }
 
@@ -91,7 +94,8 @@ static void DrawCommentsButton(EditorUi& ui, const Canvas& canvas) {
     ImGui::SetItemTooltip("List open and resolved comments");
 }
 
-static void DrawToolButtons(EditorUi& ui, const Canvas& canvas, bool idle) {
+// The drawing tools, in a row on the toolbar or a column in the side strip
+static void DrawTools(EditorUi& ui, bool idle, bool stacked) {
     for (int i = 0; i < kToolCount; i++) {
         Tool tool = static_cast<Tool>(i);
         int shortcut = ToolShortcut(tool);
@@ -106,25 +110,28 @@ static void DrawToolButtons(EditorUi& ui, const Canvas& canvas, bool idle) {
         bool clicked = ToolButton(ToolName(tool),
                                   !ui.shapeTool && !ui.selectTool &&
                                       !ui.comments.tool && ui.tool == tool,
-                                  tip.c_str());
+                                  tip.c_str(), stacked);
         bool pressed = idle && shortcut >= 0 &&
                        abstrack::HotkeyPressed(ui.shortcuts, shortcut);
         if (clicked || pressed) {
             SelectTool(ui, tool);
         }
     }
-    if (ToolButton("Shapes", ui.shapeTool)) {
+    if (ToolButton("Shapes", ui.shapeTool, nullptr, stacked)) {
         ui.shapeTool = true;
         ui.selectTool = false;
         ui.comments.tool = false;
         ui.showShapes = true;
     }
-    if (ToolButton("Select", ui.selectTool)) {
+    if (ToolButton("Select", ui.selectTool, nullptr, stacked)) {
         ui.selectTool = true;
         ui.shapeTool = false;
         ui.comments.tool = false;
     }
+}
 
+// Quick view, comments and the pages window, which stay on the toolbar
+static void DrawViewButtons(EditorUi& ui, const Canvas& canvas) {
     if (ImGui::Button("Quick view")) {
         ui.quickView = true;
     }
@@ -147,7 +154,16 @@ static void DrawToolButtons(EditorUi& ui, const Canvas& canvas, bool idle) {
         double pageToastUntil = 0;    // show "Page N of M" until this time
 
     }
+}
 
+// A slider on the toolbar, or a tall one in the side strip
+static void DrawSizeSlider(EditorUi& ui, bool stacked) {
+    if (stacked) {
+        ImGui::VSliderFloat("##size", ImVec2(ImGui::GetFrameHeight(), 120),
+                            &ui.width, 1.0f, 30.0f, "%.0f");
+        ImGui::SetItemTooltip("Size");
+        return;
+    }
     ImGui::SetNextItemWidth(140.0f);
     ImGui::SliderFloat("##size", &ui.width, 1.0f, 30.0f, "%.0f px");
     ImGui::SameLine();
@@ -237,7 +253,8 @@ static void EditColor(const char* label, Color& color) {
     }
 }
 
-static void DrawColorButtons(EditorUi& ui, Canvas& canvas) {
+// The ink colors, then the current one, which opens the color popup
+static void DrawColorButtons(EditorUi& ui, bool stacked) {
     static const Color kPalette[] = {Color(0x1F2937), Color(0x2563EB),
                                      Color(0xDC2626), Color(0x16A34A),
                                      Color(0xFACC15), Color(0x9333EA)};
@@ -250,20 +267,49 @@ static void DrawColorButtons(EditorUi& ui, Canvas& canvas) {
             ui.color = color;
         }
         ImGui::PopID();
-        ImGui::SameLine();
+        if (!stacked) {
+            ImGui::SameLine();
+        }
     }
 
-    ui::ToolbarLabel("Current");
-    ImGui::SameLine();
+    if (stacked) {
+        ImGui::Separator();
+    } else {
+        ui::ToolbarLabel("Current");
+        ImGui::SameLine();
+    }
     if (Swatch("Current color, click for more", ui.color, false)) {
         ImGui::OpenPopup("color");
     }
-    ImGui::SameLine();
-    if (ImGui::SmallButton("More colors")) {
-        ImGui::OpenPopup("color");
+    if (!stacked) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton("More colors")) {
+            ImGui::OpenPopup("color");
+        }
     }
     DrawColorPopup(ui);
-    DrawCueToggle(ui, canvas);
+}
+
+/*
+ * The drawing tools, size and colors in a strip down the canvas's left,
+ * when the Appearance tab puts the toolbar on the side. The canvas takes
+ * the rest of the width. It scrolls with the wheel if the window is short
+ */
+static void DrawSideStrip(EditorUi& ui, bool idle) {
+    const ImGuiStyle& style = ImGui::GetStyle();
+    float width = ImGui::GetFrameHeight() + 2 * style.WindowPadding.x;
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, Palette::BarBg);
+    ImGui::BeginChild("##side-tools", ImVec2(width, 0),
+                      ImGuiChildFlags_AlwaysUseWindowPadding,
+                      ImGuiWindowFlags_NoScrollbar);
+    DrawTools(ui, idle, true);
+    ImGui::Separator();
+    DrawSizeSlider(ui, true);
+    ImGui::Separator();
+    DrawColorButtons(ui, true);
+    ImGui::EndChild();
+    ImGui::PopStyleColor();
+    ImGui::SameLine();
 }
 
 static void DrawStroke(ImDrawList* draw, ImVec2 origin, const Camera& camera,
@@ -2350,6 +2396,10 @@ void DrawEditorScreen(App& app) {
     ImGui::EndGroup();
     ui.headerWidth = ImGui::GetItemRectSize().x;
 
+    // Keys typed into a comment aren't tool shortcuts
+    bool idle = !canvas.IsDrawing() && !canvas.IsShaping() &&
+                !ImGui::GetIO().WantTextInput;
+    bool side = app.settings.toolbar == ToolbarPlace::Side && !viewOnly;
     if (viewOnly) {
         ImGui::AlignTextToFramePadding();
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
@@ -2360,11 +2410,15 @@ void DrawEditorScreen(App& app) {
         DrawCommentsButton(ui, canvas);
     } else {
         DrawUndoButtons(ui, canvas);
-        // Keys typed into a comment aren't tool shortcuts
-        DrawToolButtons(ui, canvas,
-                        !canvas.IsDrawing() && !canvas.IsShaping() &&
-                            !ImGui::GetIO().WantTextInput);
-        DrawColorButtons(ui, canvas);
+        if (!side) {
+            DrawTools(ui, idle, false);
+        }
+        DrawViewButtons(ui, canvas);
+        if (!side) {
+            DrawSizeSlider(ui, false);
+            DrawColorButtons(ui, false);
+        }
+        DrawCueToggle(ui, canvas);
     }
     ImGui::Separator();
 
@@ -2393,6 +2447,9 @@ void DrawEditorScreen(App& app) {
         } else {
             ui.importer.RemoveSelected(note->id, canvas.curPageIndex());
         }
+    }
+    if (side) {
+        DrawSideStrip(ui, idle);
     }
     DrawCanvas(ui, app.fonts, canvas, note->id, app.input, app.now, viewOnly);
     if (!ui.exporter.IsCapturing()) {

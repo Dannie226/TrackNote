@@ -60,6 +60,50 @@ static bool ThemeTile(const Fonts& fonts, ThemeKind theme, const char* name,
     return clicked;
 }
 
+// A label, then one chip per choice on the same row. Returns the index
+// picked this frame, or -1
+static int ChoiceRow(const Fonts& fonts, const char* label,
+                     const char* const* choices, int count, int selected) {
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(label);
+    ImGui::SameLine(120 * ImGui::GetStyle().FontScaleMain);
+    int picked = -1;
+    for (int i = 0; i < count; i++) {
+        std::string id = std::string(label) + "-" + choices[i];
+        if (ui::Chip(id.c_str(), fonts.small, choices[i], i == selected)) {
+            picked = i;
+        }
+        ImGui::SameLine();
+    }
+    ImGui::NewLine();
+    return picked;
+}
+
+// Where the sidebar and the editor's tools go. Applied on the next frame,
+// so the screen moves around this tab
+static void DrawLayout(App& app) {
+    AppSettings& settings = app.settings;
+    const char* const kSides[] = {"Left", "Right"};
+    int side = ChoiceRow(app.fonts, "Sidebar", kSides, 2,
+                         static_cast<int>(settings.sidebarSide));
+    if (side >= 0) {
+        settings.sidebarSide = static_cast<SidebarSide>(side);
+    }
+    // Under the chips
+    ImGui::Dummy(ImVec2(0, 0));
+    ImGui::SameLine(120 * ImGui::GetStyle().FontScaleMain);
+    ImGui::Checkbox("Collapse to icons", &settings.sidebarCollapsed);
+
+    const char* const kPlaces[] = {"Top", "Side"};
+    int place = ChoiceRow(app.fonts, "Editor tools", kPlaces, 2,
+                          static_cast<int>(settings.toolbar));
+    if (place >= 0) {
+        settings.toolbar = static_cast<ToolbarPlace>(place);
+    }
+    ImGui::TextDisabled("Side puts the drawing tools, size and colors in a "
+                        "strip beside the canvas");
+}
+
 // The accent on the controls it colors, so a pick can be judged in place
 static void Sample(const Fonts& fonts) {
     ui::Button("##sample-primary", fonts, Icon::Check, "Primary", true, 32);
@@ -116,6 +160,9 @@ void DrawAppearanceSettings(App& app) {
         ImGui::SameLine();
     }
     ImGui::NewLine();
+
+    Heading("Layout");
+    DrawLayout(app);
 
     Heading("Preview");
     Sample(app.fonts);

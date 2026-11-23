@@ -576,7 +576,18 @@ void DrawPluginsScreen(App& app);
  * and ones that aren't running. Shown on the sidebar
  */
 int PluginsNeedingAttention(const App& app);
-void DrawSidebar(App& app, float width);
+
+// The part of the window beside the sidebar, where a screen draws
+struct ContentArea {
+    ImVec2 origin; // top-left
+    float width;
+};
+
+/*
+ * Draws the sidebar on the side the Appearance tab picked, full or as a
+ * strip of icons when collapsed, and returns the rest of the window
+ */
+ContentArea DrawSidebar(App& app);
 void DrawAccountScreen(App& app);
 
 /*
@@ -610,7 +621,7 @@ void DrawSavingSettings(App& app);
 void DrawShortcutSettings(App& app);
 // The draw key in relative mode, for the absolute tracking app
 void DrawTrackpadSettings(App& app);
-// Theme, accent and UI scale, applied as they're picked
+// Theme, accent, UI scale and layout, applied as they're picked
 void DrawAppearanceSettings(App& app);
 
 /*

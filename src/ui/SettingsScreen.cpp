@@ -11,7 +11,6 @@
 // editor's floating Settings window. The account's settings are on the
 // Account screen (AccountScreen.cpp)
 
-static constexpr float kSidebarWidth = 210.0f;
 static constexpr float kHeaderHeight = 88.0f;
 static constexpr float kPad = 32.0f;
 static constexpr float kCardWidth = 520.0f;
@@ -144,8 +143,7 @@ static const TabInfo kTabs[] = {
      "How the trackpad draws with the absolute tracking app.",
      DrawTrackpadSettings},
     {SettingsTab::Appearance, Icon::Palette, "Appearance",
-     "The theme, accent color and size of everything. Changes show right "
-     "away.",
+     "The theme, accent color, size and layout. Changes show right away.",
      DrawAppearanceSettings},
 };
 
@@ -250,12 +248,11 @@ void DrawSettingsWindow(App& app) {
 }
 
 void DrawSettingsScreen(App& app) {
-    DrawSidebar(app, kSidebarWidth);
+    ContentArea area = DrawSidebar(app);
 
-    ImVec2 window = ImGui::GetWindowPos();
     ImVec2 size = ImGui::GetWindowSize();
-    ImVec2 origin(window.x + kSidebarWidth, window.y);
-    float width = size.x - kSidebarWidth;
+    ImVec2 origin = area.origin;
+    float width = area.width;
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->AddRectFilled(origin,
                         ImVec2(origin.x + width, origin.y + kHeaderHeight),

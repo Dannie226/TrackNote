@@ -11,7 +11,6 @@
 #include <future>
 #include <string>
 
-static constexpr float kSidebarWidth = 210.0f;
 static constexpr float kHeaderHeight = 88.0f;
 static constexpr float kPad = 32.0f;
 
@@ -241,12 +240,11 @@ void DrawMarketplaceScreen(App& app) {
     MarketplaceUi& ui = app.marketplaceUi;
     UpdateListings(app);
     FinishDownload(app);
-    DrawSidebar(app, kSidebarWidth);
+    ContentArea area = DrawSidebar(app);
 
-    ImVec2 window = ImGui::GetWindowPos();
     ImVec2 size = ImGui::GetWindowSize();
-    ImVec2 origin(window.x + kSidebarWidth, window.y);
-    float width = size.x - kSidebarWidth;
+    ImVec2 origin = area.origin;
+    float width = area.width;
     ImDrawList* draw = ImGui::GetWindowDrawList();
 
     draw->AddRectFilled(origin,

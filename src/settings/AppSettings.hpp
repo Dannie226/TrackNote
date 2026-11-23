@@ -5,6 +5,13 @@
 // The built-in themes, from ui/Theme.hpp
 enum class ThemeKind : uint8_t { Light, Dark, HighContrast };
 
+// Which side of the window the sidebar is on
+enum class SidebarSide : uint8_t { Left, Right };
+
+// Where the editor's drawing tools go: in the bar above the canvas, or
+// down a strip beside it
+enum class ToolbarPlace : uint8_t { Top, Side };
+
 /*
  * The user's app settings, changed on the Settings screen. Everything
  * starts off except crash recovery, which only protects unsaved work.
@@ -25,4 +32,8 @@ struct AppSettings {
     ThemeKind theme = ThemeKind::Light;
     uint32_t accent = 0xFFED3A7C; // kAccents[0], as an ImU32
     float uiScale = 1.0f;
+    // Where things go, from the Appearance tab's Layout section
+    SidebarSide sidebarSide = SidebarSide::Left;
+    bool sidebarCollapsed = false; // icons only
+    ToolbarPlace toolbar = ToolbarPlace::Top;
 };

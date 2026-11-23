@@ -34,6 +34,13 @@ inline constexpr const char* Save = "\xee\x85\x8d";         // save
 inline constexpr const char* Tag = "\xee\x85\xbf";          // tag
 inline constexpr const char* Close = "\xee\x86\xb2";        // x
 inline constexpr const char* Trash = "\xee\x86\x8e";        // trash-2
+inline constexpr const char* PanelLeftClose =
+    "\xee\x88\x9c";                                          // panel-left-close
+inline constexpr const char* PanelLeftOpen = "\xee\x88\x9d"; // panel-left-open
+inline constexpr const char* PanelRightClose =
+    "\xee\x90\xb2"; // panel-right-close
+inline constexpr const char* PanelRightOpen =
+    "\xee\x90\xb4";                                         // panel-right-open
 inline constexpr const char* Clear = "\xee\x82\x84";        // circle-x
 inline constexpr const char* UserPlus = "\xee\x86\xa2";     // user-plus
 inline constexpr const char* ZoomIn = "\xee\x86\xb6";       // zoom-in

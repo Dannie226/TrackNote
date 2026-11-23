@@ -15,7 +15,6 @@
 // The plugins in the plugins folder (App::plugins): which are running,
 // and flags on the ones that need a look
 
-static constexpr float kSidebarWidth = 210.0f;
 static constexpr float kHeaderHeight = 88.0f;
 static constexpr float kPad = 32.0f;
 static constexpr float kRowPad = 16.0f;
@@ -253,12 +252,11 @@ static bool CanShare(const App& app, const PluginInfo& info) {
 void DrawPluginsScreen(App& app) {
     PluginsUi& ui = app.pluginsUi;
     FinishSharing(app);
-    DrawSidebar(app, kSidebarWidth);
+    ContentArea area = DrawSidebar(app);
 
-    ImVec2 window = ImGui::GetWindowPos();
     ImVec2 size = ImGui::GetWindowSize();
-    ImVec2 origin(window.x + kSidebarWidth, window.y);
-    float width = size.x - kSidebarWidth;
+    ImVec2 origin = area.origin;
+    float width = area.width;
     ImDrawList* draw = ImGui::GetWindowDrawList();
 
     draw->AddRectFilled(origin,

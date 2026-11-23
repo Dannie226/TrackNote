@@ -272,6 +272,7 @@ add_library(tracknote_tools STATIC
     src/editor/CommentBoard.cpp
     src/editor/PageJump.cpp
     src/editor/Autosave.cpp
+    src/editor/Overlay.cpp
     src/undo/Tree.cpp
 )
 

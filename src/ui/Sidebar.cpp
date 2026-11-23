@@ -110,7 +110,7 @@ void DrawSidebar(App& app, float width) {
     }
     if (NavItem(app, itemWidth, "##nav-overlay", Icon::ScreenShare,
                 "Draw on Screen", app.overlayUi.show, true)) {
-        app.overlayUi.show = !app.overlayUi.show;
+        app.overlayUi.Toggle();
     }
     std::string overlayTip =
         "Draw over anything on your screen (" +

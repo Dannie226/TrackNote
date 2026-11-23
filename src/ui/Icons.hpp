@@ -33,6 +33,7 @@ inline constexpr const char* History = "\xee\x83\xa2";      // git-branch
 inline constexpr const char* Save = "\xee\x85\x8d";         // save
 inline constexpr const char* Tag = "\xee\x85\xbf";          // tag
 inline constexpr const char* Close = "\xee\x86\xb2";        // x
+inline constexpr const char* Trash = "\xee\x86\x8e";        // trash-2
 inline constexpr const char* Clear = "\xee\x82\x84";        // circle-x
 inline constexpr const char* UserPlus = "\xee\x86\xa2";     // user-plus
 inline constexpr const char* ZoomIn = "\xee\x86\xb6";       // zoom-in

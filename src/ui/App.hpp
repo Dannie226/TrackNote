@@ -5,14 +5,15 @@
 #include "auth/ProviderLogin.hpp"
 #include "editor/Autosave.hpp"
 #include "editor/Canvas.hpp"
+#include "editor/Overlay.hpp"
 #include "files/export/ExportController.hpp"
 #include "files/import/ImportController.hpp"
 #include "input/InputManager.h"
 #include "library/Library.hpp"
+#include "market/PluginListing.hpp"
 #include "plugins/CanvasPluginHost.hpp"
 #include "plugins/PluginImporter.hpp"
 #include "plugins/PluginRuntime.hpp"
-#include "market/PluginListing.hpp"
 #include "server/Server.hpp"
 #include "settings/AppSettings.hpp"
 #include "settings/SettingsFile.hpp"
@@ -255,17 +256,11 @@ struct PluginsUi {
 };
 
 // The see-through layer over the screen (ScreenOverlay). Its drawing is
-// in screen pixels and stays until the app closes
-struct OverlayUi {
-    bool show = false;
+// in screen pixels and stays until it's cleared or the app closes
+struct OverlayUi : OverlayState {
     // Why the overlay's key only works in TrackNote, empty when it works
     // in every app. Set by ScreenOverlay
     std::string keyProblem;
-    Tool tool = Tool::Pen;
-    Color color = Color(0xDC2626);
-    float width = 4.0f;
-    Canvas canvas;
-    Camera camera = Camera(Vector2(), Vector2(1.0, 1.0));
 };
 
 // What the server said about the account

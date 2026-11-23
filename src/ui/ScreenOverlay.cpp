@@ -24,11 +24,6 @@
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
 
-// A light dim over the screen, so it's clear the overlay is on. It also
-// keeps every pixel of the window clickable, since macOS sends clicks on
-// fully clear pixels to the window underneath
-static constexpr float kTint = 0.06f;
-
 // The monitor holding the middle of the window, or the primary one
 static GLFWmonitor* MonitorOf(GLFWwindow* window) {
     int x, y, width, height;
@@ -214,11 +209,29 @@ static void DrawToolbar(OverlayUi& ui) {
     ColorButtons(ui);
     ImGui::SetNextItemWidth(120.0f);
     ImGui::SliderFloat("##size", &ui.width, 1.0f, 30.0f, "%.0f px");
+    ui::Tooltip("Pen size");
+    ImGui::SameLine();
+    // Shown as a percent, kept as a fraction
+    float percent = ui.opacity * 100;
+    ImGui::SetNextItemWidth(120.0f);
+    if (ImGui::SliderFloat("##opacity", &percent,
+                           OverlayState::kMinOpacity * 100,
+                           OverlayState::kMaxOpacity * 100, "Dim %.0f%%")) {
+        ui.SetOpacity(percent / 100);
+    }
+    ui::Tooltip("How much the overlay darkens the screen under your drawing");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!ui.HasDrawing());
+    if (ImGui::Button(Icon::Trash)) {
+        ui.Clear();
+    }
+    ImGui::EndDisabled();
+    ui::Tooltip("Clear the drawing");
     ImGui::SameLine();
     if (ImGui::Button(Icon::Close)) {
-        ui.show = false;
+        ui.Hide();
     }
-    ui::Tooltip("Close the overlay. Your drawing stays for next time");
+    ui::Tooltip("Close the overlay (Esc). Your drawing stays for next time");
     ImGui::End();
 }
 
@@ -228,7 +241,7 @@ void ScreenOverlay::Frame(App& app) {
     hotkey.Set(app.editorUi.shortcuts.map.Get(kShortcutOverlay).chord);
     ui.keyProblem = hotkey.Problem();
     if (hotkey.TakePressed()) {
-        ui.show = !ui.show;
+        ui.Toggle();
     }
     if (window == nullptr) {
         return;
@@ -255,10 +268,12 @@ void ScreenOverlay::Frame(App& app) {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();
-    // The key closes it here too, when the OS doesn't watch it
-    if (!ui.keyProblem.empty() &&
-        abstrack::HotkeyPressed(app.editorUi.shortcuts, kShortcutOverlay)) {
-        ui.show = false;
+    // Esc closes it, and so does its key when the OS doesn't watch it
+    bool key =
+        !ui.keyProblem.empty() &&
+        abstrack::HotkeyPressed(app.editorUi.shortcuts, kShortcutOverlay);
+    if (key || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        ui.Hide();
     }
     DrawCanvas(ui);
     DrawToolbar(ui);
@@ -267,7 +282,8 @@ void ScreenOverlay::Frame(App& app) {
     int width, height;
     glfwGetFramebufferSize(window, &width, &height);
     glViewport(0, 0, width, height);
-    glClearColor(0, 0, 0, kTint);
+    // The dim shows the overlay is on, and keeps every pixel clickable
+    glClearColor(0, 0, 0, ui.opacity);
     glClear(GL_COLOR_BUFFER_BIT);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     glfwSwapBuffers(window);

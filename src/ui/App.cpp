@@ -725,7 +725,7 @@ void App::Frame() {
     // watch it in every app. When it can, the OS takes the key first
     if (!overlayUi.keyProblem.empty() &&
         abstrack::HotkeyPressed(editorUi.shortcuts, kShortcutOverlay)) {
-        overlayUi.show = !overlayUi.show;
+        overlayUi.Toggle();
     }
 
     // After drawing, so this frame's changes count

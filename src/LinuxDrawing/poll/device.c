@@ -31,6 +31,9 @@ int scan_for_devices(device **devices, size_t *num_devices) {
   if (*devices != NULL) {
     device *d = *devices;
     for (size_t i = 0; i < *num_devices; i++) {
+      // A rescan after a device is unplugged must not leak its descriptor
+      close(d[i].fd);
+      free(d[i].name);
       free(d[i].slots);
     }
 
@@ -188,7 +191,7 @@ int scan_for_devices(device **devices, size_t *num_devices) {
 
     uint64_t name_length = strlen(name);
 
-    char *heap_name = calloc(name_length, sizeof(char));
+    char *heap_name = calloc(name_length + 1, sizeof(char));
     assert(heap_name);
 
     memcpy(heap_name, name, name_length);

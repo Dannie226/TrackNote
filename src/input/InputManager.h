@@ -96,6 +96,11 @@ public:
     // The touchpad this backend reads, if it reads one
     virtual TrackpadInfo trackpadInfo() const { return {}; }
 
+    // Absolute mode is drawing with the pad: the system's own cursor
+    // movement from it should be off, and back on when this is false.
+    // Called every frame, so it has to be cheap when nothing changes
+    virtual void setSystemCursorOff(bool off) { (void)off; }
+
 };
 
 class InputManager {
@@ -104,6 +109,12 @@ public:
     void addBackend(std::unique_ptr<InputBackend> backend);
 
     void update(const InputContext& ctx, bool uiWantsMouse);
+
+    // Call once per frame of the app, after the screens have been drawn.
+    // When update() wasn't called this frame (the editor isn't open) the
+    // pad is given back to the system, so leaving the editor in absolute
+    // mode can't leave the pad dead
+    void endFrame();
 
     const std::vector<BrushEvent>& events() const {return event_vec; }
 
@@ -130,6 +141,8 @@ private:
     {
         return { (int)s.source, s.id };
     }
+
+    bool updatedThisFrame = false;
 
     std::vector<std::unique_ptr<InputBackend>> backends_vec;
     std::vector<BrushDetails> brushes_vec;

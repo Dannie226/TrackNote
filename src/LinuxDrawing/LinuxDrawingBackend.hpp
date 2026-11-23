@@ -37,6 +37,10 @@ public:
     virtual void poll(const InputContext& ctx,
                       std::vector<BrushDetails>& out) override;
     TrackpadInfo trackpadInfo() const override;
+    // Stops the pad moving the system cursor, on X11 and Wayland alike: the
+    // helper takes the input devices exclusively (EVIOCGRAB), so the
+    // compositor no longer receives their events
+    void setSystemCursorOff(bool off) override;
 
 private:
     struct ProcessInfo {
@@ -54,4 +58,8 @@ private:
     std::shared_ptr<Subprocess> poll_process;
     std::shared_ptr<ProcessInfo> i;
     std::thread thread;
+
+    // GUI thread only. What the helper was last told to do, so a request
+    // that doesn't change anything costs nothing
+    bool cursorOff = false;
 };

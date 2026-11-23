@@ -26,6 +26,15 @@ TrackpadInfo InputManager::trackpad() const {
     return {};
 }
 
+void InputManager::endFrame() {
+    if (!updatedThisFrame) {
+        for (auto& backend : backends_vec) {
+            backend->setSystemCursorOff(false);
+        }
+    }
+    updatedThisFrame = false;
+}
+
 bool InputManager::padFinger(float& x, float& y) const {
     if (!padFingerDown) {
         return false;
@@ -38,6 +47,7 @@ bool InputManager::padFinger(float& x, float& y) const {
 void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
     event_vec.clear();
     brushes_vec.clear();
+    updatedThisFrame = true;
 
     std::vector<BrushDetails> raw;
     for (auto& backend : backends_vec) {
@@ -63,6 +73,12 @@ void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
     std::map<int, PadContact> padContacts;
 
     const bool padDraws = ctx.touchpadDraws && !ctx.readMode;
+    // The pad is the pen in absolute mode, so the system's own cursor
+    // movement from it is turned off while it is (read mode needs it back,
+    // clicking and dragging there pans)
+    for (auto& backend : backends_vec) {
+        backend->setSystemCursorOff(padDraws);
+    }
     padFingerDown = false;
     for (auto it = raw.begin(); it != raw.end();) {
         if (it->source != BrushSource::Touchpad) {

@@ -148,6 +148,19 @@ private:
     GestureBridge gestures;
     ViewDelta view_delta;
 
+    // Drawing needs exactly one finger on the pad. Once two have been down
+    // the pad only gestures until every finger lifts, so a finger left over
+    // after a gesture doesn't start a stroke
+    bool padLatched = false;
+    // A lone finger waits a moment before inking, so a second finger that
+    // lands just after it starts a gesture and not a dot. This is when the
+    // lone finger landed, and (absolute mode) where, so a stroke that does
+    // start keeps its beginning
+    double padHoldSince = -1.0;
+    bool haveHold = false;
+    float holdX = 0;
+    float holdY = 0;
+
     bool padFingerDown = false;
     float padFingerX = 0;
     float padFingerY = 0;

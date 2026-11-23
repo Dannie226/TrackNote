@@ -6,6 +6,12 @@
 #include <iterator>
 #include <map>
 
+namespace {
+// How long a lone finger waits before inking, in seconds. Fingers of a two
+// finger gesture land within about this much of each other
+constexpr double kGestureHold = 0.06;
+}
+
 void InputManager::addBackend(std::unique_ptr<InputBackend> backend) {
     backends_vec.push_back(std::move(backend));
 }
@@ -80,6 +86,44 @@ void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
         ++it;
     }
 
+    // One finger draws, two or more don't. Read mode has its own rules.
+    // A click in relative mode always draws, whatever is on the pad: a
+    // click and drag often has one finger holding the click and another
+    // moving the cursor
+    const double now = glfwGetTime();
+    bool clicking = false;
+    if (!ctx.touchpadDraws && !ctx.mouseDraws) {
+        for (const BrushDetails& brush : raw) {
+            if (brush.source == BrushSource::Mouse) {
+                clicking = true;
+            }
+        }
+    }
+    if (ctx.readMode || padContacts.empty()) {
+        padLatched = false;
+        padHoldSince = -1.0;
+        haveHold = false;
+    } else {
+        if (padContacts.size() >= 2) {
+            padLatched = true;
+        } else if (!padLatched && !hasPrimary && padHoldSince < 0.0) {
+            padHoldSince = now;
+        }
+        const bool holding = !padLatched && !hasPrimary &&
+                             now - padHoldSince < kGestureHold;
+        if ((padLatched || holding) && !clicking) {
+            // Ink from any source stops, which ends a stroke already going
+            for (auto it = raw.begin(); it != raw.end();) {
+                if (holding && !haveHold && it->source == BrushSource::Touchpad) {
+                    haveHold = true;
+                    holdX = it->x;
+                    holdY = it->y;
+                }
+                it = raw.erase(it);
+            }
+        }
+    }
+
     // Ignore mouse presses that began on an ImGui widget, until released
     std::set<Key> nowDown;
     for (const BrushDetails& brush : raw) {
@@ -145,8 +189,19 @@ void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
         primarySource = pick->source;
         last_x = pick->x;
         last_y = pick->y;
-        event_vec.push_back(
-            {pick->source, pick->id, BrushPhase::Down, pick->x, pick->y});
+        if (pick->source == BrushSource::Touchpad && haveHold) {
+            // Start where the finger landed, not where it is after the wait
+            event_vec.push_back({pick->source, pick->id, BrushPhase::Down,
+                                 holdX, holdY});
+            if (holdX != pick->x || holdY != pick->y) {
+                event_vec.push_back({pick->source, pick->id,
+                                     BrushPhase::Drawing, pick->x, pick->y});
+            }
+        } else {
+            event_vec.push_back(
+                {pick->source, pick->id, BrushPhase::Down, pick->x, pick->y});
+        }
+        haveHold = false;
     } else if (primary && (primary->x != last_x || primary->y != last_y)) {
         last_x = primary->x;
         last_y = primary->y;
@@ -154,17 +209,22 @@ void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
                              primary->x, primary->y});
     }
 
-    // Two finger gestures only in relative mode
+    // Two finger gestures, which never draw
     // While locked out the gestures are reset and nothing is reported; 
     // Lockout keeps them disabled for a moment after to prevent misinput
     // Otherwise they are fed every frame, even with no fingers, so a lift is
     // noticed. The aspect ratio is pad height over width, 1 if the size is
     // unknown
-    const bool drawingActive = hasPrimary || lockout || ctx.mouseDraws;
-    if (padDraws || drawingActive) {
+    // The draw key doesn't count while two fingers are down, they gesture
+    const bool drawingActive =
+        hasPrimary || lockout || (ctx.mouseDraws && !padLatched);
+    // In absolute mode the pad gestures once two fingers have come down
+    if ((padDraws && !padLatched) || drawingActive) {
         gestures.Reset();
         view_delta = ViewDelta();
-        gestures.Lockout(glfwGetTime());
+        if (drawingActive) {
+            gestures.Lockout(now);
+        }
     } else {
         // Read mode: a single finger that is clicking gets a copy beside it
         // (id -1, a little to the right) so the matcher sees a two finger drag

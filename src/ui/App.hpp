@@ -261,6 +261,10 @@ struct OverlayUi : OverlayState {
     // Why the overlay's key only works in TrackNote, empty when it works
     // in every app. Set by ScreenOverlay
     std::string keyProblem;
+    // How the last Save as note went, shown under the toolbar
+    std::string saveMessage;
+    bool saveFailed = false;
+    std::string savedNoteId; // the note it made, to open it from there
 };
 
 // What the server said about the account
@@ -428,6 +432,13 @@ struct App {
      * editorUi.saveError set, if it can't
      */
     bool SaveOpenNote();
+
+    /*
+     * Saves the overlay's drawing as a new note in the folder the library
+     * shows, titled with the date and time, and keeps the drawing on the
+     * overlay. False, with overlayUi.saveMessage saying why, if it can't
+     */
+    bool SaveOverlayAsNote();
 
     /*
      * Saves the open note to the cloud in the background, once signed in.

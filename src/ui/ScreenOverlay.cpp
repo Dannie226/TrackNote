@@ -192,8 +192,34 @@ static void ColorButtons(OverlayUi& ui) {
     }
 }
 
+// How the last save went, with a way to open the note it made
+static void DrawSaveMessage(App& app, GLFWwindow* mainWindow) {
+    OverlayUi& ui = app.overlayUi;
+    if (ui.saveMessage.empty()) {
+        return;
+    }
+    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(
+                           ui.saveFailed ? Palette::Error : Palette::TextMuted),
+                       "%s", ui.saveMessage.c_str());
+    if (!ui.savedNoteId.empty()) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Open it")) {
+            std::string id = ui.savedNoteId;
+            ui.Hide();
+            ui.saveMessage.clear();
+            app.OpenNote(id);
+            glfwFocusWindow(mainWindow);
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton(Icon::Close)) {
+        ui.saveMessage.clear();
+    }
+}
+
 // A small bar at the top of the screen, movable, with the overlay's tools
-static void DrawToolbar(OverlayUi& ui) {
+static void DrawToolbar(App& app, GLFWwindow* mainWindow) {
+    OverlayUi& ui = app.overlayUi;
     ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(
         ImVec2(viewport->Pos.x + viewport->Size.x / 2, viewport->Pos.y + 40),
@@ -228,10 +254,18 @@ static void DrawToolbar(OverlayUi& ui) {
     ImGui::EndDisabled();
     ui::Tooltip("Clear the drawing");
     ImGui::SameLine();
+    ImGui::BeginDisabled(!ui.HasDrawing());
+    if (ImGui::Button(Icon::Save)) {
+        app.SaveOverlayAsNote();
+    }
+    ImGui::EndDisabled();
+    ui::Tooltip("Save the drawing as a new note in your library");
+    ImGui::SameLine();
     if (ImGui::Button(Icon::Close)) {
         ui.Hide();
     }
     ui::Tooltip("Close the overlay (Esc). Your drawing stays for next time");
+    DrawSaveMessage(app, mainWindow);
     ImGui::End();
 }
 
@@ -276,7 +310,7 @@ void ScreenOverlay::Frame(App& app) {
         ui.Hide();
     }
     DrawCanvas(ui);
-    DrawToolbar(ui);
+    DrawToolbar(app, mainWindow);
     ImGui::Render();
 
     int width, height;

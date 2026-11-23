@@ -466,6 +466,72 @@ bool App::SaveOpenNote() {
     return true;
 }
 
+// "Screen Drawing 2026-11-22 15.04". No colon, since titles are file names
+static std::string ScreenDrawingTitle(int64_t now) {
+    std::time_t time = static_cast<std::time_t>(now);
+    char text[64] = "Screen Drawing";
+    if (const std::tm* local = std::localtime(&time)) {
+        std::strftime(text, sizeof(text), "Screen Drawing %Y-%m-%d %H.%M",
+                      local);
+    }
+    return text;
+}
+
+bool App::SaveOverlayAsNote() {
+    OverlayUi& ui = overlayUi;
+    ui.savedNoteId.clear();
+    ui.saveFailed = true;
+    if (!ui.HasDrawing()) {
+        ui.saveMessage = "Draw something first";
+        return false;
+    }
+    if (libraryUi.notesFolder[0] == '\0') {
+        ui.saveMessage = "Choose a notes folder in the library first. The "
+                         "sample notes can't be saved";
+        return false;
+    }
+    std::string id = library.CreateNote(libraryUi.query.folderId, now);
+    if (id.empty()) {
+        ui.saveMessage = "Couldn't make a note in your notes folder";
+        return false;
+    }
+    // Two saves in a minute get a number. If every title is taken the
+    // note keeps its "Untitled Note" name
+    std::string title = ScreenDrawingTitle(now);
+    for (int i = 1; i <= 9; i++) {
+        std::string tried = i == 1 ? title : title + " " + std::to_string(i);
+        std::string renamed = library.RenameNote(id, tried);
+        if (!renamed.empty()) {
+            id = renamed;
+            break;
+        }
+    }
+
+    // The editor shows the note's top-left canvas-sized area when it
+    // opens, so the screen is fitted into the canvas as last drawn
+    Vector2 screen = ui.camera.GetSize();
+    Vector2 area = editorUi.cameraCanvas;
+    if (area.x <= 0 || area.y <= 0) {
+        area = Vector2(1200, screen.x > 0 ? 1200 * screen.y / screen.x : 700);
+    }
+    Canvas& canvas = editorUi.canvases[id];
+    for (const Stroke& stroke : ui.StrokesForNote(screen, area)) {
+        canvas.AddStroke(stroke.tool, stroke.color, stroke.width, stroke.input);
+    }
+    if (!library.SaveContent(id, canvas.GetTree(), canvas.Comments().All(),
+                             now)) {
+        ui.saveMessage = "Couldn't write the note file";
+        return false;
+    }
+    canvas.MarkSaved();
+    const NoteSummary* note = library.FindNote(id);
+    ui.saveMessage =
+        "Saved as \"" + (note ? note->title : title) + "\" in your library";
+    ui.saveFailed = false;
+    ui.savedNoteId = id;
+    return true;
+}
+
 bool App::SaveOpenNoteToCloud() {
     EditorUi& ui = editorUi;
     // One at a time, so the answer goes with the right note

@@ -2,6 +2,8 @@
 
 #include "editor/Canvas.hpp"
 
+#include <vector>
+
 /*
  * The screen overlay's drawing and controls, apart from its window, so
  * tests don't need one. The drawing is a Canvas with one unit per screen
@@ -30,4 +32,12 @@ struct OverlayState {
     // Removes every stroke. The overlay has no undo, so this is final
     void Clear();
     bool HasDrawing() const;
+
+    /*
+     * The drawing's visible strokes, bottom first, for a new note. A
+     * screen of the given size is shrunk to fit area, keeping its shape,
+     * so the whole drawing shows when the note opens. Only the tool,
+     * color, width and input points are set, for Canvas::AddStroke
+     */
+    std::vector<Stroke> StrokesForNote(Vector2 screen, Vector2 area) const;
 };

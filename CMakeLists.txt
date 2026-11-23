@@ -52,6 +52,7 @@ add_executable(TrackNote
     src/ui/TrackpadAreaWindow.cpp
     src/ui/Shortcuts.cpp
     src/ui/ScreenOverlay.cpp
+    src/ui/GlobalHotkey.cpp
     src/ui/AppearanceSettings.cpp
 
     src/abstrack/Launcher.cpp
@@ -559,6 +560,13 @@ if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         # OpenFolder waits for xdg-open on a thread
         find_package(Threads REQUIRED)
         target_link_libraries(TrackNote PRIVATE Threads::Threads)
+        # The overlay's key in every app, with XGrabKey. Without Xlib it
+        # works in TrackNote only, like on Wayland
+        find_package(X11)
+        if (X11_FOUND)
+                target_link_libraries(TrackNote PRIVATE X11::X11)
+                target_compile_definitions(TrackNote PRIVATE TRACKNOTE_X11)
+        endif()
 
         install(TARGETS TrackNote linux_poll DESTINATION bin)
         install(CODE "execute_process (
@@ -595,6 +603,8 @@ elseif (CMAKE_SYSTEM_NAME STREQUAL Darwin)
         -F/System/Library/PrivateFrameworks
         "SHELL:-framework MultitouchSupport"
         "SHELL:-framework CoreFoundation"
+        # Hot keys for the overlay's key in every app
+        "SHELL:-framework Carbon"
     )
 endif()
 

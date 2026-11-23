@@ -52,6 +52,7 @@ static GLFWmonitor* MonitorOf(GLFWwindow* window) {
 
 void ScreenOverlay::Create(GLFWwindow* main, const char* glslVersion) {
     mainWindow = main;
+    hotkey.Attach(main);
     ImFontAtlas* fonts = ImGui::GetIO().Fonts;
     ImGuiContext* previous = ImGui::GetCurrentContext();
 
@@ -93,6 +94,7 @@ void ScreenOverlay::Create(GLFWwindow* main, const char* glslVersion) {
 }
 
 void ScreenOverlay::Destroy() {
+    hotkey.Detach();
     if (window == nullptr) {
         return;
     }
@@ -221,6 +223,13 @@ static void DrawToolbar(OverlayUi& ui) {
 }
 
 void ScreenOverlay::Frame(App& app) {
+    OverlayUi& ui = app.overlayUi;
+    // Follows the key picked in the Shortcuts tab
+    hotkey.Set(app.editorUi.shortcuts.map.Get(kShortcutOverlay).chord);
+    ui.keyProblem = hotkey.Problem();
+    if (hotkey.TakePressed()) {
+        ui.show = !ui.show;
+    }
     if (window == nullptr) {
         return;
     }
@@ -246,8 +255,13 @@ void ScreenOverlay::Frame(App& app) {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplGlfw_NewFrame();
     ImGui::NewFrame();
-    DrawCanvas(app.overlayUi);
-    DrawToolbar(app.overlayUi);
+    // The key closes it here too, when the OS doesn't watch it
+    if (!ui.keyProblem.empty() &&
+        abstrack::HotkeyPressed(app.editorUi.shortcuts, kShortcutOverlay)) {
+        ui.show = false;
+    }
+    DrawCanvas(ui);
+    DrawToolbar(ui);
     ImGui::Render();
 
     int width, height;

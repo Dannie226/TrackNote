@@ -721,6 +721,13 @@ void App::Frame() {
 
     ImGui::End();
 
+    // The overlay's key, from TrackNote's own window, when the OS can't
+    // watch it in every app. When it can, the OS takes the key first
+    if (!overlayUi.keyProblem.empty() &&
+        abstrack::HotkeyPressed(editorUi.shortcuts, kShortcutOverlay)) {
+        overlayUi.show = !overlayUi.show;
+    }
+
     // After drawing, so this frame's changes count
     UpdateAutosave();
     RunAutosave();

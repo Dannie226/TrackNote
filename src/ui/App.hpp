@@ -258,6 +258,9 @@ struct PluginsUi {
 // in screen pixels and stays until the app closes
 struct OverlayUi {
     bool show = false;
+    // Why the overlay's key only works in TrackNote, empty when it works
+    // in every app. Set by ScreenOverlay
+    std::string keyProblem;
     Tool tool = Tool::Pen;
     Color color = Color(0xDC2626);
     float width = 4.0f;

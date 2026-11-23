@@ -1,5 +1,7 @@
 #pragma once
 
+#include "./GlobalHotkey.hpp"
+
 struct App;
 struct GLFWwindow;
 struct ImGuiContext;
@@ -18,8 +20,9 @@ public:
     void Destroy();
 
     /*
-     * Shows or hides the overlay to match app.overlayUi.show, then draws
-     * a frame of it if it's shown. Call after the main window's frame
+     * Toggles the overlay when its key was pressed in any app, shows or
+     * hides it to match app.overlayUi.show, then draws a frame of it if
+     * it's shown. Call after the main window's frame
      */
     void Frame(App& app);
 
@@ -30,4 +33,5 @@ private:
     GLFWwindow* window = nullptr;
     ImGuiContext* context = nullptr;
     bool visible = false;
+    GlobalHotkey hotkey; // the Shortcuts tab's "Draw on screen" key
 };

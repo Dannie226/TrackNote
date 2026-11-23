@@ -64,6 +64,20 @@ void DrawSavingSettings(App& app) {
 
 void DrawShortcutSettings(App& app) {
     DrawShortcutTable(app.editorUi.shortcuts);
+    // Only the overlay's key works outside the editor
+    const std::string& problem = app.overlayUi.keyProblem;
+    std::string text = "\"Draw on screen\": " +
+                       (problem.empty() ? "works in every app, even while "
+                                          "TrackNote isn't focused"
+                                        : problem);
+    ImGui::PushTextWrapPos(0.0f);
+    if (problem.empty()) {
+        ImGui::TextDisabled("%s", text.c_str());
+    } else {
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Warning),
+                           "%s", text.c_str());
+    }
+    ImGui::PopTextWrapPos();
 }
 
 // The absolute tracking app maps the trackpad onto the screen for every

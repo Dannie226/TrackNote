@@ -28,10 +28,11 @@ static void TestIdsKeepTheirOrder() {
         "Next Page",
         "Zoom in",
         "Zoom out",
+        "Draw on screen (in any app)",
     };
     constexpr int kCount = static_cast<int>(sizeof(kNames) / sizeof(kNames[0]));
     CHECK(static_cast<int>(shortcuts.map.All().size()) == kCount);
-    CHECK(kShortcutZoomOut == kCount - 1);
+    CHECK(kShortcutOverlay == kCount - 1);
     for (int id = 0; id < kCount && id < static_cast<int>(shortcuts.map.All().size());
          id++) {
         CHECK(shortcuts.map.Get(id).name == kNames[id]);

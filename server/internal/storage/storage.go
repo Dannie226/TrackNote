@@ -1,7 +1,6 @@
 package storage
 
 import (
-	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/rand"
@@ -10,14 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"sync"
 
 	"github.com/Dannie226/TrackNote/server/internal/keys"
 	"github.com/Dannie226/TrackNote/server/internal/queries"
-	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/service/s3"
-	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/sync/errgroup"
 )
 
 type idQueue struct {
@@ -84,38 +80,33 @@ func (q *idQueue) len() int {
 	}
 }
 
-type S3FileStore struct {
-	client *s3.Client
-
-	bucket     *string
+type FileStore struct {
+	backend    StorageBackend
 	deleteChan chan string
 }
 
-func deleteItems(c chan string, bucket *string, client *s3.Client) {
+func deleteItems(c chan string, backend StorageBackend) {
 	q := idQueue{
 		items: make([]string, 8),
 	}
 	for {
 		if q.len() == 0 {
 			q.insert(<-c)
-		} else {
-		outer:
-			for {
-				select {
-				case id := <-c:
-					q.insert(id)
+		}
 
-				default:
-					break outer
-				}
+	outer:
+		for {
+			select {
+			case id := <-c:
+				q.insert(id)
+
+			default:
+				break outer
 			}
 		}
 
 		id := q.remove()
-		_, err := client.DeleteObject(context.Background(), &s3.DeleteObjectInput{
-			Bucket: bucket,
-			Key:    &id,
-		})
+		err := backend.DeleteFile(context.Background(), id)
 
 		if err != nil {
 			q.insert(id)
@@ -123,44 +114,33 @@ func deleteItems(c chan string, bucket *string, client *s3.Client) {
 	}
 }
 
-func NewFileStore(cfg aws.Config, bucket string) *S3FileStore {
-	client := s3.NewFromConfig(cfg)
-	b := aws.String(bucket)
-
+func NewFileStore(backend StorageBackend) *FileStore {
 	c := make(chan string, 16)
 
-	go deleteItems(c, b, client)
+	go deleteItems(c, backend)
 
-	return &S3FileStore{
-		client:     client,
-		bucket:     b,
+	return &FileStore{
+		backend:    backend,
 		deleteChan: c,
 	}
 }
 
-func (s *S3FileStore) getNoteObjectId(objectId []byte) string {
+func (s *FileStore) getNoteObjectId(objectId []byte) string {
 	return "note_obj_" + base64.RawURLEncoding.EncodeToString(objectId)
 }
 
-func (s *S3FileStore) getPluginObjectId(objectId []byte) string {
+func (s *FileStore) getPluginObjectId(objectId []byte) string {
 	return "plugin_obj_" + base64.RawURLEncoding.EncodeToString(objectId)
 }
 
-var writePool sync.Pool = sync.Pool{
-	New: func() any {
-		return bytes.NewBuffer(make([]byte, 10*MB))
-	},
-}
-
-func (s *S3FileStore) writeToBucket(
+func (s *FileStore) writeToBucket(
 	ctx context.Context,
 	key [32]byte, iv [12]byte,
 	objectID string, file io.Reader,
 ) error {
-	buf := writePool.Get().(*bytes.Buffer)
-	defer writePool.Put(buf)
+	rd, wr := io.Pipe()
 
-	enc, err := NewEncrypter(buf, key, iv)
+	enc, err := NewEncrypter(wr, key, iv)
 
 	if err != nil {
 		return fmt.Errorf("Failed to create data encrypter: %w", err)
@@ -170,125 +150,42 @@ func (s *S3FileStore) writeToBucket(
 	// valid level
 	w, _ := gzip.NewWriterLevel(enc, gzip.BestCompression)
 
-	uploadIdInfo, err := s.client.CreateMultipartUpload(ctx, &s3.CreateMultipartUploadInput{
-		Bucket: s.bucket,
-		Key:    &objectID,
-	})
+	eg, ectx := errgroup.WithContext(ctx)
 
-	if err != nil {
-		return fmt.Errorf("Failed to start multipart upload: %w", err)
-	}
+	eg.Go(func() (e error) {
+		defer (func() {
+			wr.CloseWithError(e)
+		})()
 
-	partNum := int32(1)
-
-	abortUpload := func() error {
-		_, err := s.client.AbortMultipartUpload(ctx, &s3.AbortMultipartUploadInput{
-			Bucket:   s.bucket,
-			Key:      &objectID,
-			UploadId: uploadIdInfo.UploadId,
-		})
+		_, err := io.Copy(w, file)
 
 		if err != nil {
-			return fmt.Errorf("Failed to abort upload: %w", err)
+			return err
+		}
+
+		err = w.Close()
+
+		if err != nil {
+			return err
+		}
+
+		err = enc.Close()
+
+		if err != nil {
+			return err
 		}
 
 		return nil
-	}
-
-	parts := types.CompletedMultipartUpload{}
-
-	for {
-		buf.Reset()
-		n, err := io.CopyN(w, file, 8*MB)
-
-		if err != nil && !errors.Is(err, io.EOF) {
-			return errors.Join(
-				fmt.Errorf("Failed to read from pipe: %w", err),
-				abortUpload(),
-			)
-		}
-
-		if err != nil {
-			err := w.Close()
-
-			if err != nil {
-				return errors.Join(
-					fmt.Errorf("Failed to close gzip: %w", err),
-					abortUpload(),
-				)
-			}
-
-			err = enc.Close()
-
-			if err != nil {
-				return errors.Join(
-					fmt.Errorf("Failed to close encrypter: %w", err),
-					abortUpload(),
-				)
-			}
-		}
-
-		cl := int64(buf.Len())
-
-		info, err := s.client.UploadPart(ctx, &s3.UploadPartInput{
-			Bucket:        s.bucket,
-			Key:           &objectID,
-			UploadId:      uploadIdInfo.UploadId,
-			PartNumber:    &partNum,
-			Body:          buf,
-			ContentLength: &cl,
-		})
-
-		if err != nil {
-			_, aerr := s.client.AbortMultipartUpload(ctx, &s3.AbortMultipartUploadInput{
-				Bucket:   s.bucket,
-				Key:      &objectID,
-				UploadId: uploadIdInfo.UploadId,
-			})
-
-			if aerr != nil {
-				aerr = fmt.Errorf("Failed to abort upload: %w", aerr)
-			}
-
-			return errors.Join(
-				fmt.Errorf("Failed to upload part: %w", err),
-				aerr,
-			)
-		}
-
-		p := new(int32)
-		*p = partNum
-
-		parts.Parts = append(parts.Parts, types.CompletedPart{
-			ETag:       info.ETag,
-			PartNumber: p,
-		})
-
-		if n != 8*MB {
-			break
-		}
-
-		partNum++
-	}
-
-	_, err = s.client.CompleteMultipartUpload(ctx, &s3.CompleteMultipartUploadInput{
-		Bucket:          s.bucket,
-		Key:             &objectID,
-		UploadId:        uploadIdInfo.UploadId,
-		MultipartUpload: &parts,
 	})
 
-	if err != nil {
-		return errors.Join(
-			fmt.Errorf("Failed to complete upload: %w", err),
-			abortUpload(),
-		)
-	}
+	eg.Go(func() error {
+		return s.backend.WriteFile(ectx, rd, objectID)
+	})
 
-	return nil
+	return eg.Wait()
 }
 
-func (s *S3FileStore) StoreNote(
+func (s *FileStore) StoreNote(
 	ctx context.Context,
 	file io.Reader, fileName string,
 	userId int64, userEnc *keys.SelectingEncrypter,
@@ -309,7 +206,7 @@ func (s *S3FileStore) StoreNote(
 	if err != nil {
 		rand.Read(noteKey[:])
 		rand.Read(iv[:])
-		objectId = make([]byte, 256)
+		objectId = make([]byte, 8)
 
 		rand.Read(objectId)
 
@@ -361,7 +258,7 @@ func (s *S3FileStore) StoreNote(
 	return err
 }
 
-func (s *S3FileStore) StorePlugin(
+func (s *FileStore) StorePlugin(
 	ctx context.Context,
 	file io.Reader, pluginName, description string,
 	userId int64, userEnc *keys.SelectingEncrypter,
@@ -452,53 +349,55 @@ func (s *S3FileStore) StorePlugin(
 	return nil
 }
 
-func (s *S3FileStore) readFromBucket(
+func (s *FileStore) readFromBucket(
 	ctx context.Context,
 	key [32]byte, iv [12]byte,
 	objectID string, output io.Writer,
-) (bool, error) {
-	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{
-		Bucket: s.bucket,
-		Key:    &objectID,
+) error {
+	rd, wr := io.Pipe()
+
+	eg, ectx := errgroup.WithContext(ctx)
+
+	eg.Go(func() error {
+		err := s.backend.ReadFile(ectx, wr, objectID)
+		wr.CloseWithError(err)
+
+		return err
 	})
 
-	if err != nil {
-		return false, fmt.Errorf("Failed to get object from S3: %w", err)
-	}
-
-	dec, err := NewDecrypter(out.Body, key, iv)
+	dec, err := NewDecrypter(rd, key, iv)
 
 	if err != nil {
-		return false, fmt.Errorf("Failed to create object decrypter: %w", err)
+		return fmt.Errorf("Failed to create object decrypter: %w", err)
 	}
 
 	r, err := gzip.NewReader(dec)
 
 	if err != nil {
-		return false, fmt.Errorf("Failed to create new GZIP reader: %w", err)
+		return fmt.Errorf("Failed to create new GZIP reader: %w", err)
 	}
 
-	_, err = io.Copy(output, r)
+	eg.Go(func() (e error) {
+		_, err = io.Copy(output, r)
 
-	if err != nil {
-		return true, fmt.Errorf("Failed to read data from S3: %w", err)
-	}
+		return err
+	})
 
-	return true, nil
+	return eg.Wait()
 }
 
-func (s *S3FileStore) GetNote(
+func (s *FileStore) GetNote(
 	ctx context.Context,
 	output io.Writer, fileName string,
 	userId int64, userEnc *keys.SelectingEncrypter,
 	q *queries.Queries,
-) (bool, error) {
+) error {
 	nameHash := userEnc.GetDataHash([]byte(fileName))
 
 	info, err := q.GetNoteInfo(ctx, userId, nameHash)
 
 	if err != nil {
-		return false, fmt.Errorf("Failed to get note information: %w", err)
+		return fmt.Errorf("Failed to get note information: %w", err)
 	}
 
 	objectIdStr := s.getNoteObjectId(info.ObjectID)
@@ -506,15 +405,15 @@ func (s *S3FileStore) GetNote(
 	decKey, err := userEnc.DecryptData(info.Key, nil)
 
 	if err != nil {
-		return false, fmt.Errorf("Failed to decrypt note key: %w", err)
+		return fmt.Errorf("Failed to decrypt note key: %w", err)
 	}
 
 	if len(decKey) != 32 {
-		return false, fmt.Errorf("Key is of incorrect length: %w", err)
+		return fmt.Errorf("Key is of incorrect length: %w", err)
 	}
 
 	if len(info.Iv) != 12 {
-		return false, fmt.Errorf("IV is of incorrect length: %w", err)
+		return fmt.Errorf("IV is of incorrect length: %w", err)
 	}
 
 	noteKey := [32]byte{}
@@ -526,32 +425,31 @@ func (s *S3FileStore) GetNote(
 	return s.readFromBucket(ctx, noteKey, iv, objectIdStr, output)
 }
 
-func (s *S3FileStore) GetPlugin(
+func (s *FileStore) GetPlugin(
 	ctx context.Context,
 	output io.Writer, pluginName string,
 	userId int64, userEnc *keys.SelectingEncrypter,
 	q *queries.Queries,
-) (bool, error) {
+) error {
 	info, err := q.GetPluginInfo(ctx, userId, pluginName)
 
 	if err != nil {
-		return false, fmt.Errorf("Failed to get plugin information: %w", err)
+		return fmt.Errorf("Failed to get plugin information: %w", err)
 	}
 
 	objectIdStr := s.getPluginObjectId(info.ObjectID)
-
 	decKey, err := userEnc.DecryptData(info.Key, nil)
 
 	if err != nil {
-		return false, fmt.Errorf("Failed to decrypt plugin key: %w", err)
+		return fmt.Errorf("Failed to decrypt plugin key: %w", err)
 	}
 
 	if len(decKey) != 32 {
-		return false, fmt.Errorf("Key is of incorrect length: %w", err)
+		return fmt.Errorf("Key is of incorrect length: %w", err)
 	}
 
 	if len(info.Iv) != 12 {
-		return false, fmt.Errorf("IV is of incorrect length: %w", err)
+		return fmt.Errorf("IV is of incorrect length: %w", err)
 	}
 
 	pluginKey := [32]byte{}
@@ -560,16 +458,148 @@ func (s *S3FileStore) GetPlugin(
 	copy(pluginKey[:], decKey)
 	copy(iv[:], info.Iv)
 
-	w, err := s.readFromBucket(ctx, pluginKey, iv, objectIdStr, output)
-
-	if err != nil {
-		return w, err
-	}
-
-	return w, err
+	return s.readFromBucket(ctx, pluginKey, iv, objectIdStr, output)
 }
 
-func (s *S3FileStore) DeleteNote(
+func (s *FileStore) copyObject(
+	ctx context.Context,
+	srcObject string, dstObject string,
+	srcKey [32]byte, srcIV [12]byte,
+	dstKey [32]byte, dstIV [12]byte,
+) error {
+	rdRd, rdWr := io.Pipe()
+	wrRd, wrWr := io.Pipe()
+
+	eg, ectx := errgroup.WithContext(ctx)
+
+	eg.Go(func() error {
+		err := s.backend.ReadFile(ectx, wrWr, srcObject)
+		wrWr.CloseWithError(err)
+
+		return err
+	})
+
+	eg.Go(func() error {
+		return s.backend.WriteFile(ectx, rdRd, dstObject)
+	})
+
+	enc, err := NewEncrypter(rdWr, dstKey, dstIV)
+
+	if err != nil {
+		return fmt.Errorf("Failed to create destination encrypter: %w", err)
+	}
+
+	// Error can be ignored because best compression is a
+	// valid level
+	w, _ := gzip.NewWriterLevel(enc, gzip.BestCompression)
+
+	dec, err := NewDecrypter(wrRd, srcKey, srcIV)
+
+	if err != nil {
+		return fmt.Errorf("Failed to create source decrypter: %w", err)
+	}
+
+	r, err := gzip.NewReader(dec)
+
+	if err != nil {
+		return fmt.Errorf("Failed to create new GZIP reader: %w", err)
+	}
+
+	eg.Go(func() (e error) {
+		_, err = io.Copy(w, r)
+
+		if err != nil {
+			rdWr.CloseWithError(err)
+			return err
+		}
+
+		err = w.Close()
+
+		if err != nil {
+			rdWr.CloseWithError(err)
+			return err
+		}
+
+		err = enc.Close()
+
+		rdWr.CloseWithError(err)
+		return err
+	})
+
+	return eg.Wait()
+}
+
+func (s *FileStore) CopyNote(
+	ctx context.Context,
+	ogName, copyName string,
+	ownerId int64, ownerEnc *keys.SelectingEncrypter,
+	recvId int64, recvEnc *keys.SelectingEncrypter,
+	q *queries.Queries,
+) error {
+	nameHash := ownerEnc.GetDataHash([]byte(ogName))
+
+	info, err := q.GetNoteInfo(ctx, ownerId, nameHash)
+
+	if err != nil {
+		return fmt.Errorf("Failed to get note information: %w", err)
+	}
+
+	decKey, err := ownerEnc.DecryptData(info.Key, nil)
+
+	if err != nil {
+		return fmt.Errorf("Failed to get note decryption key: %w", err)
+	}
+
+	if len(decKey) != 32 {
+		return fmt.Errorf("Decryption key is of incorrect length")
+	}
+
+	if len(info.Iv) != 12 {
+		return fmt.Errorf("Decryption IV is of incorrect length")
+	}
+
+	var srcKey [32]byte
+	var srcIv [12]byte
+
+	copy(srcKey[:], decKey)
+	copy(srcIv[:], info.Iv)
+
+	var dstKey [32]byte
+	var dstIv [12]byte
+	var objectId [8]byte
+
+	rand.Read(dstKey[:])
+	rand.Read(dstIv[:])
+	rand.Read(objectId[:])
+
+	newEncName, newNameHash := recvEnc.EncryptData([]byte(copyName))
+	encKey := recvEnc.EncryptRawData(dstKey[:])
+
+	dstId := s.getNoteObjectId(objectId[:])
+	srcId := s.getNoteObjectId(info.ObjectID)
+
+	err = q.CreateNoteInfo(ctx, queries.CreateNoteInfoParams{
+		Key:      encKey,
+		Iv:       dstIv[:],
+		Owner:    recvId,
+		Name:     newEncName,
+		NameHash: newNameHash,
+		ObjectID: objectId[:],
+	})
+
+	if err != nil {
+		return fmt.Errorf("Failed to create new note: %w", err)
+	}
+
+	return s.copyObject(
+		ctx,
+		srcId, dstId,
+		srcKey, srcIv,
+		dstKey, dstIv,
+	)
+}
+
+func (s *FileStore) DeleteNote(
 	ctx context.Context,
 	fileName string,
 	userId int64, userEnc *keys.SelectingEncrypter,
@@ -600,7 +630,7 @@ func (s *S3FileStore) DeleteNote(
 	return nil
 }
 
-func (s *S3FileStore) DeletePlugin(
+func (s *FileStore) DeletePlugin(
 	ctx context.Context,
 	pluginName string,
 	userId int64, userEnc *keys.SelectingEncrypter,
@@ -629,12 +659,12 @@ func (s *S3FileStore) DeletePlugin(
 	return nil
 }
 
-func (s *S3FileStore) DirectDeleteNote(objectId []byte) {
+func (s *FileStore) DirectDeleteNote(objectId []byte) {
 	key := s.getNoteObjectId(objectId)
 	s.deleteChan <- key
 }
 
-func (s *S3FileStore) DirectDeletePlugin(objectId []byte) {
+func (s *FileStore) DirectDeletePlugin(objectId []byte) {
 	key := s.getPluginObjectId(objectId)
 	s.deleteChan <- key
 }

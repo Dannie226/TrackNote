@@ -40,7 +40,7 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 		return nil, fmt.Errorf("Failed to create google OIDC authenticator: %w", err)
 	}
 
-	strg := storage.NewFileStore(awsCfg, "tracknote-bucket")
+	strg := storage.NewFileStore(storage.NewS3Backend(awsCfg, "tracknote-bucket"))
 
 	mux.Handle("/account/basic/", http.StripPrefix("/account/basic", basicAuthenticator.GetHandler()))
 
@@ -62,6 +62,10 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 	mux.HandleFunc("POST /notes/unshare", routes.UnshareNote)
 	mux.HandleFunc("POST /notes/update_share", routes.UpdateNoteSharePermission)
 	mux.HandleFunc("GET /notes/shared_with/{filename}", routes.GetNoteSharedWith)
+
+	mux.HandleFunc("POST /notes/copy_owned", routes.CopyOwnedNote(strg))
+	mux.HandleFunc("POST /notes/copy_shared", routes.CopySharedNote(strg))
+	mux.HandleFunc("POST /notes/copy_public", routes.CopyPublicNote(strg))
 
 	mux.HandleFunc("POST /notes/upload", routes.UploadNoteFile(strg))
 	mux.HandleFunc("POST /notes/upload_shared", routes.UploadSharedNoteFile(strg))

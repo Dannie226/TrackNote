@@ -503,6 +503,7 @@ add_test(NAME SharedNotesTests COMMAND SharedNotesTests)
 
 add_executable(CloudNotesTests tests/CloudNotesTests.cpp)
 target_link_libraries(CloudNotesTests PRIVATE tracknote_account)
+target_include_directories(CloudNotesTests PRIVATE libraries/json/include)
 add_test(NAME CloudNotesTests COMMAND CloudNotesTests)
 
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)

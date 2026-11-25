@@ -51,7 +51,20 @@ struct SharedFetch {
     std::string error;
 };
 
+struct CopyUi {
+    enum class Kind { Local, Owned, Shared, Public } kind = Kind::Local;
+    bool open = false;
+    bool cloudNotice = false;
+    std::string sourceId, file, owner, folder;
+    char name[256] = "";
+    char publicLink[512] = "";
+    std::string error, notice;
+    std::future<std::string> task;
+    uint64_t session = 0;
+};
+
 struct LibraryUi {
+    CopyUi copying;
     LibraryQuery query;
     char search[128] = "";
     bool grid = true;
@@ -308,6 +321,7 @@ struct App {
 
     // Requests to the server, empty until the app signs in
     ServerClient server;
+    uint64_t sessionGeneration = 0;
     // A shared note on its way, opened once it's read
     std::future<NoteDownload> download;
     std::string downloadError;

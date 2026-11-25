@@ -42,3 +42,13 @@ std::string FetchOwnNote(const ServerClient& server, const std::string& name,
  */
 std::string DeleteCloudNote(const ServerClient& server,
                             const std::string& name);
+
+// Creates a new independent cloud note. Empty means success.
+std::string CopyOwnedNote(const ServerClient& server, const std::string& file,
+                          const std::string& copyName);
+std::string CopySharedNote(const ServerClient& server, const std::string& file,
+                           const std::string& owner, const std::string& copyName);
+std::string CopyPublicNote(const ServerClient& server, const std::string& publicId,
+                           const std::string& copyName);
+// Accepts a raw base64url ID or the link produced by PublicNoteLink.
+std::string ParsePublicNoteId(const std::string& input);

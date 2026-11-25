@@ -91,3 +91,39 @@ std::string UploadSharedNote(const ServerClient& server,
     return Upload(server, "/notes/upload_shared", name, bytes,
                   {"x-track-note-owner-email: " + EscapePathPart(ownerEmail)});
 }
+
+static std::string CopyRequest(const ServerClient& server, const std::string& path,
+                               const nlohmann::json& body) {
+    if (!server.Ready()) return "Sign in to copy notes in the cloud";
+    ServerResponse response;
+    return RequestError(server.post(path, body.dump(), response), response);
+}
+
+std::string CopyOwnedNote(const ServerClient& server, const std::string& file,
+                          const std::string& copyName) {
+    return CopyRequest(server, "/notes/copy_owned",
+                       {{"file_name", file}, {"copy_name", copyName}});
+}
+std::string CopySharedNote(const ServerClient& server, const std::string& file,
+                           const std::string& owner, const std::string& copyName) {
+    return CopyRequest(server, "/notes/copy_shared",
+                       {{"file_name", file}, {"owner", owner}, {"copy_name", copyName}});
+}
+std::string CopyPublicNote(const ServerClient& server, const std::string& publicId,
+                           const std::string& copyName) {
+    return CopyRequest(server, "/notes/copy_public",
+                       {{"public_id", publicId}, {"copy_name", copyName}});
+}
+std::string ParsePublicNoteId(const std::string& input) {
+    auto first = input.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) return "";
+    std::string id = input.substr(first, input.find_last_not_of(" \t\r\n") - first + 1);
+    const std::string prefix = "https://tracknoteapp.com/public/";
+    if (id.rfind(prefix, 0) == 0) id.erase(0, prefix.size());
+    if (id.empty()) return "";
+    for (unsigned char c : id) {
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+              (c >= '0' && c <= '9') || c == '-' || c == '_')) return "";
+    }
+    return id;
+}

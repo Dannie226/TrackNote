@@ -215,6 +215,7 @@ bool App::LogIn() {
                       sizeof(loginUi.password), session, loginUi.error)) {
         return false;
     }
+    ++sessionGeneration;
     server = SignedIn(session);
     accountUi.loginName = loginUi.username;
     accountUi.refresh = true;
@@ -232,6 +233,9 @@ void App::LogOut() {
     Wipe(accountUi.confirmPassword, sizeof(accountUi.confirmPassword));
     Wipe(accountUi.emailPassword, sizeof(accountUi.emailPassword));
     accountUi = AccountUi{};
+    ++sessionGeneration;
+    libraryUi.copying.open = false;
+    libraryUi.copying.notice.clear();
     server = {};
     accountUi.email.clear();
     accountUi.hasPassword = true;
@@ -256,6 +260,7 @@ void App::PollProviderLogin() {
     if (signedIn) {
         // The same setup as a password login, so sharing and the account
         // screen work for provider accounts too
+        ++sessionGeneration;
         server = SignedIn(session);
         accountUi.refresh = true;
         libraryUi.refreshShared = true;

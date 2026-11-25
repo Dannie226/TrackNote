@@ -4,11 +4,12 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"io"
-	mrand "math/rand"
 	"slices"
 	"testing"
 
 	"github.com/Dannie226/TrackNote/server/internal/storage"
+	testhelp "github.com/Dannie226/TrackNote/server/internal/test_help"
+	"github.com/stretchr/testify/require"
 )
 
 func setup(encOutput io.Writer, encInput io.Reader) (*storage.Encrypter, *storage.Decrypter, error) {
@@ -46,210 +47,115 @@ func setup(encOutput io.Writer, encInput io.Reader) (*storage.Encrypter, *storag
 }
 
 func TestBasic(t *testing.T) {
+	require := require.New(t)
 	buf := bytes.NewBuffer(nil)
 
 	enc, dec, err := setup(buf, buf)
-
-	if err != nil {
-		t.Errorf("Got error during setup: %v\n", err)
-		return
-	}
+	require.Nil(err, "Failed to set up encrypt/decrypt")
 
 	_, err = enc.Write([]byte("Hello World!"))
-
-	if err != nil {
-		t.Errorf("Failed to write into encryptor: %v\n", err)
-		return
-	}
+	require.Nil(err, "Failed to write into encrypter")
 
 	err = enc.Close()
-
-	if err != nil {
-		t.Errorf("Failed to close encryptor: %v\n", err)
-		return
-	}
+	require.Nil(err, "Failed to close encrypter")
 
 	decInfo, err := io.ReadAll(dec)
+	require.Nil(err, "Failed to read info from decrypter")
 
-	if err != nil {
-		t.Errorf("Failed to read information from decryptor: %v\n", err)
-		return
-	}
-
-	if string(decInfo) != "Hello World!" {
-		t.Errorf("Full encryption/decryption failed: Expected \"Hello World\" got \"%s\"\n", string(decInfo))
-		return
-	}
+	require.Equalf(string(decInfo), "Hello World!", "Encryption or decryption failed: Expected \"Hello World!\" got \"%s\"", string(decInfo))
 }
 
 func TestPseudoRandomSmall(t *testing.T) {
+	require := require.New(t)
 	buf := bytes.NewBuffer(nil)
 
 	enc, dec, err := setup(buf, buf)
+	require.Nil(err, "Failed to set up encrypt/decrypt")
 
-	if err != nil {
-		t.Errorf("Got error during setup: %v\n", err)
-		return
-	}
-
-	s := mrand.NewSource(10)
-	rng := mrand.New(s)
+	rng := testhelp.NewCSPRNG(testhelp.GetTestKey(10))
 
 	infoBuf := bytes.NewBuffer(nil)
 
 	_, err = io.CopyN(io.MultiWriter(infoBuf, enc), rng, 16)
-
-	if err != nil {
-		t.Errorf("Failed to write pseudo random information into encryptor: %v\n", err)
-		return
-	}
+	require.Nil(err, "Failed to write into encrypter")
 
 	err = enc.Close()
-
-	if err != nil {
-		t.Errorf("Failed to close encryptor: %v\n", err)
-		return
-	}
+	require.Nil(err, "Failed to close encrypter")
 
 	decInfo, err := io.ReadAll(dec)
+	require.Nil(err, "Failed to read info from decrypter")
 
-	if err != nil {
-		t.Errorf("Failed to read information from decryptor: %v\n", err)
-		return
-	}
-
-	if !slices.Equal(infoBuf.Bytes(), decInfo) {
-		t.Errorf("Full pseudorandom encryption/decryption failed: Expected %v, got %v", infoBuf.Bytes(), decInfo)
-		return
-	}
+	require.True(slices.Equal(infoBuf.Bytes(), decInfo), "Encryption or decryption failed")
 }
 
 func TestPseudoRandomMedium(t *testing.T) {
+	require := require.New(t)
 	buf := bytes.NewBuffer(nil)
 
 	enc, dec, err := setup(buf, buf)
+	require.Nil(err, "Failed to set up encrypt/decrypt")
 
-	if err != nil {
-		t.Errorf("Got error during setup: %v\n", err)
-		return
-	}
-
-	s := mrand.NewSource(10)
-	rng := mrand.New(s)
+	rng := testhelp.NewCSPRNG(testhelp.GetTestKey(10))
 
 	infoBuf := bytes.NewBuffer(nil)
 
 	_, err = io.CopyN(io.MultiWriter(infoBuf, enc), rng, 4096)
-
-	if err != nil {
-		t.Errorf("Failed to write pseudo random information into encryptor: %v\n", err)
-		return
-	}
+	require.Nil(err, "Failed to write into encrypter")
 
 	err = enc.Close()
-
-	if err != nil {
-		t.Errorf("Failed to close encryptor: %v\n", err)
-		return
-	}
+	require.Nil(err, "Failed to close encrypter")
 
 	decInfo, err := io.ReadAll(dec)
+	require.Nil(err, "Failed to read info from decrypter")
 
-	if err != nil {
-		t.Errorf("Failed to read information from decryptor: %v\n", err)
-		return
-	}
-
-	if !slices.Equal(infoBuf.Bytes(), decInfo) {
-		t.Errorf("Full pseudorandom encryption/decryption failed")
-		return
-	}
+	require.True(slices.Equal(infoBuf.Bytes(), decInfo), "Encryption or decryption failed")
 }
 
 func TestPseudoRandomHuge(t *testing.T) {
+	require := require.New(t)
 	buf := bytes.NewBuffer(nil)
 
 	enc, dec, err := setup(buf, buf)
+	require.Nil(err, "Failed to set up encrypt/decrypt")
 
-	if err != nil {
-		t.Errorf("Got error during setup: %v\n", err)
-		return
-	}
-
-	s := mrand.NewSource(10)
-	rng := mrand.New(s)
+	rng := testhelp.NewCSPRNG(testhelp.GetTestKey(10))
 
 	infoBuf := bytes.NewBuffer(nil)
 
-	// Hits multiple chunks
-	_, err = io.CopyN(io.MultiWriter(infoBuf, enc), rng, 32*1024*1024)
-
-	if err != nil {
-		t.Errorf("Failed to write pseudo random information into encryptor: %v\n", err)
-		return
-	}
+	_, err = io.CopyN(io.MultiWriter(infoBuf, enc), rng, 32*storage.MB)
+	require.Nil(err, "Failed to write into encrypter")
 
 	err = enc.Close()
-
-	if err != nil {
-		t.Errorf("Failed to close encryptor: %v\n", err)
-		return
-	}
+	require.Nil(err, "Failed to close encrypter")
 
 	decInfo, err := io.ReadAll(dec)
+	require.Nil(err, "Failed to read info from decrypter")
 
-	if err != nil {
-		t.Errorf("Failed to read information from decryptor: %v\n", err)
-		return
-	}
-
-	if !slices.Equal(infoBuf.Bytes(), decInfo) {
-		t.Errorf("Full pseudorandom encryption/decryption failed")
-		return
-	}
+	require.True(slices.Equal(infoBuf.Bytes(), decInfo), "Encryption or decryption failed")
 }
 
 func TestDecryptionFail(t *testing.T) {
+	require := require.New(t)
 	buf := bytes.NewBuffer(nil)
 
 	enc, dec, err := setup(buf, buf)
+	require.Nil(err, "Failed to set up encrypt/decrypt")
 
-	if err != nil {
-		t.Errorf("Got error during setup: %v\n", err)
-		return
-	}
-
-	s := mrand.NewSource(10)
-	rng := mrand.New(s)
+	rng := testhelp.NewCSPRNG(testhelp.GetTestKey(10))
 
 	infoBuf := bytes.NewBuffer(nil)
 
-	_, err = io.CopyN(io.MultiWriter(infoBuf, enc), rng, 16)
-
-	if err != nil {
-		t.Errorf("Failed to write pseudo random information into encryptor: %v\n", err)
-		return
-	}
+	_, err = io.CopyN(io.MultiWriter(infoBuf, enc), rng, 32*storage.MB)
+	require.Nil(err, "Failed to write into encrypter")
 
 	err = enc.Close()
-
-	if err != nil {
-		t.Errorf("Failed to close encryptor: %v\n", err)
-		return
-	}
+	require.Nil(err, "Failed to close encrypter")
 
 	// Change a piece of data
 	buf.Bytes()[5]++
 
 	decInfo, err := io.ReadAll(dec)
 
-	if err == nil {
-		t.Errorf("Decryption should have failed\n")
-		return
-	}
-
-	if len(decInfo) != 0 {
-		t.Errorf("Decryption failure should read nothing out")
-		return
-	}
+	require.NotNil(err, "Decryption should have failed")
+	require.Equal(len(decInfo), 0, "Decryption failure should read nothing")
 }

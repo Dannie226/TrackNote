@@ -239,7 +239,7 @@ func GetDeletePage(w http.ResponseWriter, r *http.Request) {
 </html>`))
 }
 
-func DeleteAccount(storage *storage.S3FileStore) http.HandlerFunc {
+func DeleteAccount(storage *storage.FileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
 		manager := middleware.GetKeyManager(r.Context())

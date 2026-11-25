@@ -64,6 +64,7 @@ create table plugins (
     unique (owner, name)
 );
 
+create extension pg_trgm;
 create index plugin_name_search on plugins using GIN(name gin_trgm_ops);
 
 create table upload_tokens (

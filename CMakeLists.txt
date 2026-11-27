@@ -81,6 +81,10 @@ add_executable(TrackNote
     src/files/import/FileImporter.cpp
     src/files/import/ImportController.cpp
 
+    # Documentation code
+    src/docs/suffix.cpp
+    src/docs/highlight.cpp
+
     # Lets plugins draw on the open note
     src/plugins/CanvasPluginHost.cpp
 )

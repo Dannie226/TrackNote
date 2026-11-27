@@ -73,6 +73,8 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 	mux.HandleFunc("GET /notes/get_note/{filename}", routes.GetNoteFile(strg))
 	mux.HandleFunc("GET /notes/get_shared/{owner}/{filename}", routes.GetSharedNoteFile(strg))
 
+	mux.HandleFunc("POST /notes/rename", routes.RenameNoteFile)
+
 	mux.HandleFunc("POST /notes/delete", routes.DeleteNoteFile(strg))
 
 	mux.HandleFunc("GET /notes/list_accessible", routes.GetAccessibleNotes)

@@ -555,6 +555,67 @@ func CopyPublicNote(storage *storage.FileStore) http.HandlerFunc {
 	}
 }
 
+type renameInfo struct {
+	FileName string `json:"file_name"`
+	NewName  string `json:"new_name"`
+}
+
+func RenameNoteFile(w http.ResponseWriter, r *http.Request) {
+	logger := middleware.GetLogger(r.Context())
+	userId := middleware.GetUserID(r.Context())
+	userSel := middleware.GetUserSelector(r.Context())
+
+	buf, err := io.ReadAll(r.Body)
+
+	if err != nil {
+		logger.Error("Failed to read request body", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	info := renameInfo{}
+
+	err = json.Unmarshal(buf, &info)
+
+	if err != nil {
+		logger.Error("Failed to unmarshal rename request", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	q, tx := middleware.GetQueries(r.Context())
+
+	nameHash := userSel.GetDataHash([]byte(info.FileName))
+
+	noteId, err := q.GetNoteID(r.Context(), userId, nameHash)
+
+	if err != nil {
+		logger.Error("Failed to get note id", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	newName, newHash := userSel.EncryptData([]byte(info.NewName))
+
+	err = q.SetNoteName(r.Context(), newName, newHash, noteId)
+
+	if err != nil {
+		logger.Error("Failed to update note name", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	err = tx.Commit(r.Context())
+
+	if err != nil {
+		logger.Error("Failed to commit name update", "error", err)
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusOK)
+}
+
 type deleteInfo struct {
 	FileName string `json:"file_name"`
 }

@@ -506,6 +506,14 @@ target_link_libraries(CloudNotesTests PRIVATE tracknote_account)
 target_include_directories(CloudNotesTests PRIVATE libraries/json/include)
 add_test(NAME CloudNotesTests COMMAND CloudNotesTests)
 
+add_executable(SubstringTests)
+target_sources(SubstringTests PRIVATE
+    tests/SubstringTests.cpp
+    src/docs/suffix.cpp
+)
+target_include_directories(SubstringTests PRIVATE src)
+add_test(NAME SubstringTests COMMAND SubstringTests)
+
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         target_sources(TrackNote PRIVATE
                 src/LinuxDrawing/LinuxDrawingBackend.hpp

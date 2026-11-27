@@ -37,3 +37,9 @@ imgui.ini
 
 # Server build
 /server/tracknote_server
+
+# Android app
+/TrackNoteMobileInput/*
+!/TrackNoteMobileInput/app/
+/TrackNoteMobileInput/app/*
+!/TrackNoteMobileInput/app/src/

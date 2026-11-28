@@ -50,7 +50,8 @@ public:
     // This is intended to be used in combination with the
     // substring search (i.e. thats why the length around
     // all the indices is the same)
-    void HighlightText(std::vector<size_t> indices, size_t length);
+    void HighlightText(std::vector<size_t> indices, size_t length,
+                       size_t selected);
 
     // Sets the window scroll to look at the given index
     // Again, intended to be used in combination with the

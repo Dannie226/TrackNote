@@ -367,7 +367,7 @@ void FindSubstring(std::string_view search, const std::string& str,
                    std::vector<size_t>& indices) {
     auto l = std::lower_bound(suffixArray.begin(), suffixArray.end(), search,
 
-                              [str](size_t i, const std::string& search) {
+                              [str](size_t i, std::string_view search) {
                                   std::string_view v(str);
                                   v = v.substr(i, search.size());
                                   return v < search;
@@ -375,7 +375,7 @@ void FindSubstring(std::string_view search, const std::string& str,
 
     auto u = std::upper_bound(suffixArray.begin(), suffixArray.end(), search,
 
-                              [str](const std::string& search, size_t i) {
+                              [str](std::string_view search, size_t i) {
                                   std::string_view v(str);
                                   v = v.substr(i, search.size());
                                   return search < v;

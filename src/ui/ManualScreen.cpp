@@ -1,0 +1,356 @@
+#include "./App.hpp"
+#include "abstrack/ui/HotkeyEditor.hpp"
+#include "imgui.h"
+#include "ui/Icons.hpp"
+#include "ui/Theme.hpp"
+
+#include "../docs/suffix.hpp"
+
+#include <cstring>
+#include <fstream>
+
+static bool manualSetup = false;
+
+static constexpr float kSidebarWidth = 210.0f;
+static constexpr float kHeaderHeight = 88.0f;
+
+static void BeginStaticWindow(const char* label, const ImVec2& size,
+                              const ImVec2& pos, bool* p_open = nullptr,
+                              ImGuiWindowFlags flags = 0) {
+    flags |= ImGuiWindowFlags_NoMove;
+    flags |= ImGuiWindowFlags_NoResize;
+    flags |= ImGuiWindowFlags_NoTitleBar;
+
+    ImGui::Begin(label, p_open, flags);
+    ImGui::SetWindowSize(size, ImGuiCond_Always);
+    ImGui::SetWindowPos(pos, ImGuiCond_Always);
+}
+
+static void LoadManualFile(ManualUi& ui, const std::string& filename,
+                           abstrack::HotkeyEditor& hotkeys) {
+    std::ifstream manualFile{TRACKNOTE_ASSETS "/manuals/" + filename};
+
+    if (!manualFile.is_open()) {
+        return;
+    }
+
+    ManualUi::LineType type;
+    std::string line;
+
+    std::vector<std::pair<ManualUi::LineType, size_t>> viewIndices;
+    size_t startIndex = 0;
+
+    size_t lineNum = 0;
+
+    // Read full file and do some line parsing for line
+    // type (header vs. normal text) + an extra for hotkeys
+    while (std::getline(manualFile, line)) {
+        lineNum++;
+
+        if (line.size() == 0) {
+            if (startIndex == ui.text.size()) {
+                continue;
+            }
+
+            viewIndices.emplace_back(type, startIndex);
+            startIndex = ui.text.size();
+
+            continue;
+        }
+
+        size_t lineOffset = 0;
+        if (line.find("### ") == 0) {
+            type = ManualUi::Header3;
+            lineOffset = 4;
+        } else if (line.find("## ") == 0) {
+            type = ManualUi::Header2;
+            lineOffset = 3;
+        } else if (line.find("# ") == 0) {
+            type = ManualUi::Header1;
+            lineOffset = 2;
+        } else {
+            type = ManualUi::NormalText;
+            lineOffset = 0;
+        }
+
+        size_t subIndex = 0;
+
+        // Surround keybind substitutions with $
+
+        while (subIndex = line.find('$', lineOffset),
+               subIndex != std::string::npos) {
+            // Append text up to keybind
+            ui.text.append(line.begin() + lineOffset, line.begin() + subIndex);
+
+            // Go past $ for parsing the keybind
+            subIndex++;
+
+            // Find keybind end
+            size_t keyEndIndex = line.find('$', subIndex);
+
+            if (keyEndIndex == std::string::npos) {
+                std::string e;
+                e += "Manual File invalid format: Line Number: ";
+                e += std::to_string(lineNum);
+                e += ". Keybind names must be surrounded on both sides by $";
+
+                throw std::runtime_error(e);
+            }
+
+            // Extract keybind name
+            std::string name(line.begin() + subIndex,
+                             line.begin() + keyEndIndex);
+
+            // Match keybind name
+            int shortcutId = 0;
+            if (name == "drawing_mode") {
+                shortcutId = ShortcutId::kShortcutDrawingMode;
+            } else if (name == "cue") {
+                shortcutId = ShortcutId::kShortcutCue;
+            } else if (name == "draw") {
+                shortcutId = ShortcutId::kShortcutDraw;
+            } else if (name == "pen") {
+                shortcutId = ShortcutId::kShortcutPen;
+            } else if (name == "eraser") {
+                shortcutId = ShortcutId::kShortcutEraser;
+            } else if (name == "trackpad_area") {
+                shortcutId = ShortcutId::kShortcutTrackpadArea;
+            } else if (name == "text") {
+                shortcutId = ShortcutId::kShortcutText;
+            } else if (name == "prev_page") {
+                shortcutId = ShortcutId::kShortcutPreviousPage;
+            } else if (name == "next_page") {
+                shortcutId = ShortcutId::kShortcutNextPage;
+            } else {
+                std::string e;
+                e += "Unknown shortcut name: ";
+                e += name;
+
+                throw std::runtime_error(e);
+            }
+
+            // Get keybind chord
+            std::string keyChord = ShortcutName(hotkeys, shortcutId);
+
+            // append keybind
+            ui.text.append(keyChord);
+
+            // Go past the ending $ and continue looking
+            keyEndIndex++;
+            lineOffset = keyEndIndex;
+        }
+
+        // No more things to parse for the line, append the rest
+        ui.text.append(line.begin() + lineOffset, line.end());
+    }
+
+    if (startIndex != ui.text.size()) {
+        viewIndices.emplace_back(type, startIndex);
+    }
+
+    for (size_t i = 0; i < viewIndices.size(); i++) {
+        auto v = viewIndices[i];
+        size_t start = v.second;
+        size_t end;
+
+        if (i == viewIndices.size() - 1) {
+            end = ui.text.size();
+        } else {
+            end = viewIndices[i + 1].second;
+        }
+
+        std::string_view view(ui.text.data() + start, end - start);
+        ui.lines.push_back(ManualUi::LineEntry{v.first, view});
+    }
+
+    ComputeSuffixArray(ui.text, ui.suffixArray);
+}
+
+static void RenderManualPage(ManualUi& ui, Fonts& fonts, ImVec2& contentSize,
+                             ImVec2& windowPos) {
+    BeginStaticWindow("##manual-page", contentSize, windowPos);
+
+    if (ImGui::Button("Clear highlight")) {
+        ui.highlighter.Clear();
+    }
+
+    bool needsUpdate = ui.highlighter.InfoNeedsUpdate();
+
+    for (auto& l : ui.lines) {
+        float setSize;
+
+        // Push font for whatever type it is
+        switch (l.type) {
+        case ManualUi::Header1:
+            ImGui::PushFont(fonts.heading, 28);
+            break;
+
+        case ManualUi::Header2:
+            ImGui::PushFont(fonts.heading, 24);
+            break;
+
+        case ManualUi::Header3:
+            ImGui::PushFont(fonts.body, 20);
+            break;
+
+        case ManualUi::NormalText:
+            ImGui::PushFont(fonts.body, 18);
+            break;
+        }
+
+        if (needsUpdate) {
+            ui.highlighter.AddHighlightInfo(l.line);
+        }
+
+        // Formatting gets skipped so this is fine to do
+        // I just need to cast the size because format strings
+        // expect the size to be passed in as an int.
+        // This does, in fact, limit me to 2GB lines... I think
+        // I will be fine...
+        ImGui::TextWrapped("%.*s", (int)l.line.size(), l.line.data());
+
+        // A font always gets pushed, so make sure to always pop it.
+        ImGui::PopFont();
+    }
+
+    if (ui.searchIndices.size() > 0) {
+        ui.highlighter.HighlightText(ui.searchIndices, ui.searchLen,
+                                     ui.searchIndex);
+    }
+
+    if (ui.shouldScroll) {
+        ui.highlighter.ScrollToIndex(ui.searchIndices[ui.searchIndex]);
+    }
+
+    ui.shouldScroll = false;
+
+    ImGui::End();
+}
+
+static void RenderHeader(App& app, ManualUi& ui, ImVec2& contentSize,
+                         ImVec2& windowPos) {
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, Palette::HeaderBg);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(32, 24));
+    BeginStaticWindow("##manual-header", ImVec2(contentSize.x, kHeaderHeight),
+                      windowPos, nullptr,
+                      ImGuiWindowFlags_NoScrollbar |
+                          ImGuiWindowFlags_NoScrollWithMouse);
+
+    ImGui::PushFont(app.fonts.heading);
+    ImGui::Text("TrackNote Manual");
+    ImGui::PopFont();
+
+    ImGui::PushFont(app.fonts.body);
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::TextMuted);
+    ImGui::Text("One stop shop for all information TrackNote");
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
+    ImGui::End();
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
+
+    contentSize.y -= kHeaderHeight;
+    windowPos.y += kHeaderHeight;
+}
+
+static void RenderSearchBar(ManualUi& ui, ImVec2& contentSize,
+                            ImVec2& windowPos) {
+    BeginStaticWindow("##manual-search-window", ImVec2(contentSize.x, 0.0),
+                      windowPos);
+    ImGui::AlignTextToFramePadding();
+    ImGui::Text("Search");
+    ImGui::SameLine();
+
+    if (ui.shouldFocusSearch) {
+        ImGui::SetKeyboardFocusHere();
+        memset(ui.searchBuf, 0, sizeof(ui.searchBuf));
+    }
+
+    ui.shouldFocusSearch = false;
+
+    bool updated = ImGui::InputText("##manual-search", ui.searchBuf,
+                                    IM_COUNTOF(ui.searchBuf));
+
+    ImGui::SameLine();
+    if (ImGui::Button("Clear Search")) {
+        ui.searchLen = 0;
+        memset(ui.searchBuf, 0, sizeof(ui.searchBuf));
+        ui.searchIndices.clear();
+    }
+
+    std::string_view search{ui.searchBuf};
+
+    if (search.size() > 0) {
+        if (updated) {
+            FindSubstring(search, ui.text, ui.suffixArray, ui.searchIndices);
+            ui.searchIndex = 0;
+        }
+
+        ImGui::SameLine();
+        bool nextButton = ImGui::Button(Icon::SeekDown);
+        bool nextKey = ImGui::IsKeyPressed(ImGuiKey_Enter);
+
+        ImGui::SameLine();
+        bool prevButton = ImGui::Button(Icon::SeekUp);
+        bool prevKey =
+            ImGui::IsKeyChordPressed(ImGuiKey_Enter | ImGuiMod_Shift);
+
+        if ((prevKey || prevButton) && ui.searchIndices.size() > 0) {
+            if (ui.searchIndex > 0) {
+                ui.searchIndex--;
+            } else {
+                ui.searchIndex = ui.searchIndices.size() - 1;
+            }
+
+            ui.shouldScroll = true;
+        } else if ((nextButton || nextKey) && ui.searchIndices.size() > 0) {
+            if (ui.searchIndex < ui.searchIndices.size() - 1) {
+                ui.searchIndex++;
+            } else {
+                ui.searchIndex = 0;
+            }
+
+            ui.shouldScroll = true;
+        }
+
+        if (ui.searchIndices.size() > 0) {
+            ImGui::SameLine();
+            ImGui::AlignTextToFramePadding();
+
+            unsigned int t = ui.searchIndices.size();
+            unsigned int c = ui.searchIndex + 1;
+
+            ImGui::Text("%u/%u", c, t);
+        }
+    }
+
+    ui.searchLen = search.size();
+
+    ImVec2 s = ImGui::GetWindowSize();
+    ImGui::End();
+
+    contentSize.y -= s.y;
+    windowPos.y += s.y;
+}
+
+void DrawManualScreen(App& app) {
+    DrawSidebar(app, kSidebarWidth);
+    if (!manualSetup) {
+        LoadManualFile(app.manualUi, "test_manual.man", app.editorUi.shortcuts);
+        manualSetup = true;
+    }
+
+    ImVec2 contentSize = ImGui::GetIO().DisplaySize;
+    ImVec2 windowPos;
+    windowPos.x = kSidebarWidth;
+    contentSize.x -= kSidebarWidth;
+
+    bool searchBind = ImGui::IsKeyChordPressed(ImGuiKey_F | ImGuiMod_Ctrl);
+
+    app.manualUi.shouldFocusSearch = searchBind;
+
+    RenderHeader(app, app.manualUi, contentSize, windowPos);
+    RenderSearchBar(app.manualUi, contentSize, windowPos);
+
+    RenderManualPage(app.manualUi, app.fonts, contentSize, windowPos);
+}

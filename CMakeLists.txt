@@ -40,6 +40,7 @@ add_executable(TrackNote
     src/ui/MarketplaceScreen.cpp
     src/ui/PluginsScreen.cpp
     src/ui/PluginCommandsWindow.cpp
+    src/ui/ManualScreen.cpp
     src/ui/OpenFolder.cpp
     src/ui/SettingsScreen.cpp
     src/ui/ShareDialog.cpp
@@ -86,7 +87,6 @@ add_executable(TrackNote
     # Documentation code
     src/docs/suffix.cpp
     src/docs/highlight.cpp
-    src/docs/renderer.cpp
 
     # Lets plugins draw on the open note
     src/plugins/CanvasPluginHost.cpp

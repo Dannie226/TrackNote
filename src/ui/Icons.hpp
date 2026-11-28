@@ -54,7 +54,10 @@ inline constexpr const char* Package = "\xee\x84\xa9";      // package
 inline constexpr const char* Users = "\xee\x86\xa4";        // users
 inline constexpr const char* SortAsc = "\xee\x81\x8c"; // arrow-up-narrow-wide
 inline constexpr const char* SortDesc =
-    "\xee\x81\x87"; // arrow-down-wide-narrow
+    "\xee\x81\x87";                                   // arrow-down-wide-narrow
+inline constexpr const char* Manual = "\xee\x9a\xab"; // book-search
+inline constexpr const char* SeekUp = "\xee\x81\xb0"; // chevron-up
+inline constexpr const char* SeekDown = "\xee\x81\xad"; // chevron-down
 
 // Glyph range to merge into the text fonts
 inline constexpr unsigned short kFirst = 0xE047;

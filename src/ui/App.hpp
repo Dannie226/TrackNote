@@ -1,19 +1,20 @@
 #pragma once
 
 #include "abstrack/Launcher.hpp"
-#include "auth/Auth.hpp"
 #include "account/Collaboration.hpp"
+#include "auth/Auth.hpp"
 #include "auth/CollaborationSession.hpp"
 #include "auth/ProviderLogin.hpp"
+#include "docs/highlight.hpp"
 #include "editor/Canvas.hpp"
 #include "files/export/ExportController.hpp"
 #include "files/import/ImportController.hpp"
 #include "input/InputManager.h"
 #include "library/Library.hpp"
+#include "market/PluginListing.hpp"
 #include "plugins/CanvasPluginHost.hpp"
 #include "plugins/PluginImporter.hpp"
 #include "plugins/PluginRuntime.hpp"
-#include "market/PluginListing.hpp"
 #include "server/Server.hpp"
 #include "tools/ColorOptions.hpp"
 #include "ui/CommentsUi.hpp"
@@ -30,14 +31,23 @@
 #include <set>
 #include <string>
 
-enum class Screen : uint8_t { Login, Library, Editor, Marketplace, Plugins, Settings };
+enum class Screen : uint8_t {
+    Login,
+    Library,
+    Editor,
+    Marketplace,
+    Plugins,
+    Manual,
+    Settings
+};
 
 struct LoginUi {
     char username[64] = "";
     char password[64] = "";
     std::string error;
-    std::string notice;       // good news, like "confirmation email sent"
-    bool registering = false; // the card creates an account instead of logging in
+    std::string notice; // good news, like "confirmation email sent"
+    bool registering =
+        false; // the card creates an account instead of logging in
     // provider icons loaded on the first frame. 0 if a
     // logo couldn't be loaded.
     uint32_t providerIcons[static_cast<int>(OAuthProvider::Count)] = {};
@@ -116,7 +126,13 @@ struct EditorUi {
     bool collaborationInitialized = false;
     bool collaborationReplayNeeded = false;
     std::future<std::pair<std::string, std::string>> collaborationDownload;
-    enum class CollaborationSave { Idle, DrainLocal, Pause, DrainServer, Upload };
+    enum class CollaborationSave {
+        Idle,
+        DrainLocal,
+        Pause,
+        DrainServer,
+        Upload
+    };
     CollaborationSave collaborationSave = CollaborationSave::Idle;
     std::future<std::string> collaborationPauseTask;
     std::future<CollaborationUpload> collaborationUploadTask;
@@ -130,7 +146,8 @@ struct EditorUi {
     bool collaborationLeaving = false;
     bool collaborationLeaveToLibrary = false;
     bool collaborationBusy() const {
-        return collaborationTask.valid() || collaborationDownload.valid() || collaborationLeaving ||
+        return collaborationTask.valid() || collaborationDownload.valid() ||
+               collaborationLeaving ||
                collaborationSave != CollaborationSave::Idle;
     }
     std::future<std::string> collaborationTask;
@@ -201,19 +218,18 @@ struct EditorUi {
 
     CommentUi comments; // placing, reading and listing comments
 
-    bool showLayers = true;       // the Pages and layers window
+    bool showLayers = true; // the Pages and layers window
 
     bool showPluginCommands = false; // the Plugin commands window
     char pluginFilter[64] = "";
-    std::string pluginError; // why the last plugin command failed
-    double pageToastUntil = 0;    // show "Page N of M" until this time
-    int stripPage = -1; // page the previews were scrolled to last frame
-    bool quickView = false; // every page at once
-    char jumpTo[8] = "";    // a page number typed in quick view
-    bool readMode = false;  // the pad only reads: one finger drags the view
+    std::string pluginError;   // why the last plugin command failed
+    double pageToastUntil = 0; // show "Page N of M" until this time
+    int stripPage = -1;        // page the previews were scrolled to last frame
+    bool quickView = false;    // every page at once
+    char jumpTo[8] = "";       // a page number typed in quick view
+    bool readMode = false;     // the pad only reads: one finger drags the view
     bool mousePanning = false; // a middle button drag is moving the view
     std::string jumpError;
-
 };
 
 struct PluginDownload {
@@ -275,6 +291,33 @@ struct PluginsUi {
     bool shareFailed = false;
 };
 
+struct ManualUi {
+    enum LineType { Header1, Header2, Header3, NormalText };
+
+    struct LineEntry {
+        LineType type;
+        std::string_view line;
+    };
+
+    std::vector<LineEntry> lines;
+    std::string text;
+    std::vector<size_t> suffixArray;
+    std::vector<size_t> searchIndices;
+    size_t searchLen;
+    char searchBuf[256];
+    size_t searchIndex = 0;
+    bool shouldScroll = false;
+    bool shouldFocusSearch = false;
+
+    TextHighlighter highlighter;
+    //     std::vector<LineEntry> lines;
+    //     std::string text;
+    //     std::vector<size_t> suffixArray;
+    //     TextHighlighter highlighter;
+
+    ManualUi() { memset(searchBuf, 0, sizeof(searchBuf)); }
+};
+
 // What the server said about the account
 struct AccountFetch {
     std::string email;
@@ -326,7 +369,7 @@ struct AccountUi {
     std::string passwordStatus;
     bool passwordError = false;
     std::future<std::string> passwordSending; // why it failed, if it did
-    char deleteConfirm[128] = ""; // the email, typed again
+    char deleteConfirm[128] = "";             // the email, typed again
     std::string deleteStatus;
     bool deleteError = false;
     std::future<std::string> deleteSending; // why it failed, if it did
@@ -355,6 +398,7 @@ struct App {
     EditorUi editorUi;
     MarketplaceUi marketplaceUi;
     PluginsUi pluginsUi;
+    ManualUi manualUi;
     AccountUi accountUi;
 
     // Requests to the server, empty until the app signs in
@@ -455,7 +499,7 @@ struct App {
      */
     bool UseNotesFolder(const std::string& path);
     void UseSampleNotes();
-    
+
     /*
      * Creates an account from the login fields. On success loginUi.notice
      * says what to do next and the card goes back to logging in. Returns
@@ -527,6 +571,7 @@ void DrawLibraryScreen(App& app);
 void DrawEditorScreen(App& app);
 void DrawMarketplaceScreen(App& app);
 void DrawPluginsScreen(App& app);
+void DrawManualScreen(App& app);
 
 /*
  * How many plugins need a look: running ones that have logged errors,

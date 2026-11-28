@@ -120,6 +120,10 @@ void DrawSidebar(App& app, float width) {
                 "Installed Plugins", app.screen == Screen::Plugins, true)) {
         app.screen = Screen::Plugins;
     }
+    if (NavItem(app, itemWidth, "##nav-manual", Icon::Manual, "Manual",
+                app.screen == Screen::Manual, true)) {
+        app.screen = Screen::Manual;
+    }
     // A red count when plugins have errors or aren't running
     int attention = PluginsNeedingAttention(app);
     if (attention > 0) {
@@ -153,10 +157,9 @@ void DrawSidebar(App& app, float width) {
     }
     bool settings = app.screen == Screen::Settings;
     bool hovered = ImGui::IsItemHovered();
-    draw->AddRectFilled(ImVec2(origin.x, footerY),
-                        ImVec2(origin.x + width, origin.y + height),
-                        settings || hovered ? Palette::SidebarActive
-                                            : Palette::SidebarBg);
+    draw->AddRectFilled(
+        ImVec2(origin.x, footerY), ImVec2(origin.x + width, origin.y + height),
+        settings || hovered ? Palette::SidebarActive : Palette::SidebarBg);
     draw->AddLine(ImVec2(origin.x + 20, footerY),
                   ImVec2(origin.x + width - 20, footerY),
                   Palette::SidebarActive);

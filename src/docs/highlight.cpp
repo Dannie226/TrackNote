@@ -61,6 +61,7 @@ void TextHighlighter::AddHighlightInfo(std::string_view s, float wrapWidth) {
         head += len;
 
         while (head < s.length() && (s[head] == ' ' || s[head] == '\n')) {
+            glyphInfo.push_back(GlyphInfo{0, glyphPos, ImVec2(0, lineHeight)});
             head++;
         }
     }
@@ -71,8 +72,8 @@ void TextHighlighter::AddHighlightInfo(std::string_view s, float wrapWidth) {
 // This is intended to be used in combination with the
 // substring search (i.e. thats why the length around
 // all the indices is the same)
-void TextHighlighter::HighlightText(std::vector<size_t> indices,
-                                    size_t length) {
+void TextHighlighter::HighlightText(std::vector<size_t> indices, size_t length,
+                                    size_t selected) {
     // Just don't highlight anything ig
     if (length == 0) {
         return;
@@ -83,6 +84,8 @@ void TextHighlighter::HighlightText(std::vector<size_t> indices,
     boxOffset.y -= ImGui::GetScrollY();
 
     ImDrawList* drawList = ImGui::GetWindowDrawList();
+
+    size_t j = 0;
 
     for (auto i : indices) {
         size_t boxLen = length;
@@ -113,11 +116,15 @@ void TextHighlighter::HighlightText(std::vector<size_t> indices,
                 highlightMax.x += info.size.x;
             }
 
-            drawList->AddRectFilled(highlightMin, highlightMax,
-                                    ImColor(255, 255, 128));
+            ImColor highlightColor = j == selected ? ImColor(128, 128, 0, 128)
+                                                   : ImColor(255, 255, 0, 128);
+
+            drawList->AddRectFilled(highlightMin, highlightMax, highlightColor);
 
             boxLen -= len;
             i += len;
+
+            j++;
         }
     }
 }
@@ -130,30 +137,28 @@ void TextHighlighter::ScrollToIndex(size_t index) {
         return;
     }
 
-    ImRect r;
-
-    // Scroll takes in a screenspace coord, therefore I
-    // need to offset the box properly
-    ImVec2 boxOffset = ImGui::GetWindowPos();
-    boxOffset.y -= ImGui::GetScrollY();
-
     GlyphInfo i = glyphInfo[index];
 
-    // Just box the first character and
-    // scroll to it. It isn't perfect,
-    // but should be good enough
-    r.Min = i.pos;
-    r.Min.x += boxOffset.x;
-    r.Min.y += boxOffset.y;
+    i.pos.y -= i.size.y / 2;
+    i.pos.y -= ImGui::GetWindowSize().y / 2;
 
-    r.Max = r.Min;
-    r.Max.x += i.pos.x;
-    r.Max.y += i.pos.y;
+    ImGui::SetScrollY(ImGui::GetCurrentWindow(), i.pos.y);
 
-    // Scroll to move the glyph to the center of the window
-    // Should be fine... probably...
-    ImGui::ScrollToRect(ImGui::GetCurrentWindow(), r,
-                        ImGuiScrollFlags_AlwaysCenterY);
+    // // Just box the first character and
+    // // scroll to it. It isn't perfect,
+    // // but should be good enough
+    // r.Min = i.pos;
+    // r.Min.x += boxOffset.x;
+    // r.Min.y += boxOffset.y;
+    //
+    // r.Max = r.Min;
+    // r.Max.x += i.pos.x;
+    // r.Max.y += i.pos.y;
+    //
+    // // Scroll to move the glyph to the center of the window
+    // // Should be fine... probably...
+    // ImGui::ScrollToRect(ImGui::GetCurrentWindow(), r,
+    //                     ImGuiScrollFlags_AlwaysCenterY);
 }
 
 void TextHighlighter::Clear() {

@@ -362,7 +362,7 @@ void ComputeSuffixArray(const std::string& s,
     SAIS(s.data(), suffixArray, 256, sizeof(char), 0);
 }
 
-void FindSubstring(const std::string& search, const std::string& str,
+void FindSubstring(std::string_view search, const std::string& str,
                    const std::vector<size_t>& suffixArray,
                    std::vector<size_t>& indices) {
     auto l = std::lower_bound(suffixArray.begin(), suffixArray.end(), search,

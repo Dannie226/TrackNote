@@ -371,6 +371,12 @@ bool FileParser::ReadSegment(UndoTree& tree) {
     SharedRef<UndoTree::Node> root;
     std::queue<TreeInfo> nodes;
     uint64_t nextItemId = 1;
+    auto reserveIds = [&](const auto& reserve, const Action& action) -> void {
+        if (action.itemId < (uint64_t{1} << 62))
+            nextItemId = std::max(nextItemId, action.itemId + 1);
+        if (const auto* group = std::get_if<GroupData>(&action.data))
+            for (const auto& child : group->actions) reserve(reserve, child);
+    };
 
     std::vector<Vector2> strokeData;
     uint16_t type = 0;
@@ -428,7 +434,7 @@ bool FileParser::ReadSegment(UndoTree& tree) {
         n->nextAction = nextAction;
         n->redoIndex = redoIndex;
         // New items must not reuse an id already in the tree
-        nextItemId = std::max(nextItemId, n->action->itemId + 1);
+        reserveIds(reserveIds, *n->action);
 
         n->children.reserve(numChildren);
 

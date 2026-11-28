@@ -2,6 +2,8 @@
 
 #include "abstrack/Launcher.hpp"
 #include "auth/Auth.hpp"
+#include "account/Collaboration.hpp"
+#include "auth/CollaborationSession.hpp"
 #include "auth/ProviderLogin.hpp"
 #include "editor/Canvas.hpp"
 #include "files/export/ExportController.hpp"
@@ -105,6 +107,42 @@ struct TextEdit {
 
 // What the editor toolbar controls
 struct EditorUi {
+    // The collaboration connection is scoped to the open editor.
+    std::unique_ptr<CollaborationSession> collaboration;
+    std::unique_ptr<Canvas> collaborationBase;
+    std::vector<std::string> collaborationShown;
+    size_t collaborationSavedChunks = 0;
+    bool collaborationResetPending = false;
+    bool collaborationInitialized = false;
+    bool collaborationReplayNeeded = false;
+    std::future<std::pair<std::string, std::string>> collaborationDownload;
+    enum class CollaborationSave { Idle, DrainLocal, Pause, DrainServer, Upload };
+    CollaborationSave collaborationSave = CollaborationSave::Idle;
+    std::future<std::string> collaborationPauseTask;
+    std::future<CollaborationUpload> collaborationUploadTask;
+    ServerClient collaborationSaveClient;
+    std::unique_ptr<Canvas> collaborationSaveSnapshot;
+    size_t collaborationSaveBoundary = 0;
+    std::shared_ptr<uint64_t> collaborationPauseCount;
+    std::chrono::steady_clock::time_point collaborationDeadline;
+    bool collaborationSaveAndEnd = false;
+    bool collaborationSaveAndExit = false;
+    bool collaborationLeaving = false;
+    bool collaborationLeaveToLibrary = false;
+    bool collaborationBusy() const {
+        return collaborationTask.valid() || collaborationDownload.valid() || collaborationLeaving ||
+               collaborationSave != CollaborationSave::Idle;
+    }
+    std::future<std::string> collaborationTask;
+    std::string collaborationFile;
+    std::string collaborationOwner;
+    std::string collaborationError;
+    bool collaborationOwned = false;
+    bool collaborationStarting = false;
+    bool collaborationEnding = false;
+    bool collaborationExit = false;
+    bool collaborationConfirmExit = false;
+    std::set<std::string> collaborationRejoin;
     Tool tool = Tool::Pen;
     Color color = Color(0x1F2937);
     float width = 4.0f;
@@ -353,6 +391,17 @@ struct App {
      * the library has read it
      */
     void OpenNote(const std::string& id);
+    void BeginCollaboration();
+    void ConnectCollaboration();
+    void CloseCollaboration();
+    bool SaveCollaboration(bool end = false, bool exit = false);
+    void UpdateCollaborationSave();
+    void FinishCollaborationSave(std::string error);
+    void LeaveEditor();
+    void BindCollaborationChanges();
+    void UnbindCollaborationChanges();
+    void EndEditorCollaboration(bool exitNote);
+    void UpdateEditorCollaboration();
 
     /*
      * Removes a note from this device, and what's open of it. A copy in

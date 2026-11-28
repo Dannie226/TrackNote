@@ -8,6 +8,7 @@
 #include "../undo/Tree.hpp"
 
 #include <map>
+#include <functional>
 #include <optional>
 #include <vector>
 #include <string>
@@ -30,6 +31,7 @@ struct Layer {
     std::string name;
     bool visible = true;
     std::vector<Stroke> strokes;
+    uint64_t collaborationId = 0;
 };
 
 // Typed text on a page, in world coordinates. Text wraps at width
@@ -48,6 +50,7 @@ struct Page {
     std::vector<Layer> layers;
     int activeLayer = 0;
     std::vector<TextBox> textBoxes;
+    uint64_t collaborationId = 0;
 
 };
 
@@ -70,6 +73,29 @@ Stroke MakeShapeStroke(const ShapeParams& params);
  */
 class Canvas {
 public:
+    struct StructureChange {
+        enum class Kind { AddPage, DeletePage, AddLayer, DeleteLayer, MoveLayer,
+                          SetLayerVisibility } kind;
+        int page = 0;
+        int index = 0;
+        int destination = 0;
+        bool visible = true;
+        uint64_t pageId = 0, layerId = 0, destinationId = 0;
+    };
+    using StructureObserver = std::function<void(const StructureChange&)>;
+    // Called after a structural edit, not for navigation or replay.
+    // Observers must not mutate this canvas reentrantly.
+    void SetStructureObserver(StructureObserver observer) { structureObserver = std::move(observer); }
+    // Applies a validated remote structural change without reporting it as
+    // local input. Returns false if the target does not exist.
+    bool ApplyRemoteStructure(const StructureChange& change);
+    void ApplyRemoteHistory(UndoTree::ChangeKind kind, Action action);
+    void CopyDocumentFrom(const Canvas& source, bool preserveView = false);
+    bool HasUnfinishedEdit() const { return drawing || shaping || moving || !erasing.empty(); }
+    void UseCollaborationIds(bool enabled) {
+        tree.UseCollaborationIds(enabled);
+        commentBoard.UseCollaborationIds(enabled);
+    }
     void BeginStroke(Tool tool, Color color, float width, InputPoint point,
                      Camera& cam, Vector2 canvasSize);
     void AddPoint(InputPoint point, Camera& cam, Vector2 canvasSize);
@@ -110,6 +136,10 @@ public:
      * Rebuilds the strokes from the tree's current path
      */
     void Replay();
+    void CaptureLayout();
+    void InitializeCollaborationLayout();
+    int FindPage(uint64_t id) const;
+    int FindLayer(int page, uint64_t id) const;
 
     /*
      * Saved means the tree is at the change it was at when last saved,
@@ -119,9 +149,10 @@ public:
     void MarkSaved() {
         saved = tree.GetCurrent();
         commentBoard.MarkSaved();
+        savedStructure = structureRevision;
     }
     bool IsSaved() const {
-        return tree.GetCurrent() == saved && commentBoard.IsSaved();
+        return tree.GetCurrent() == saved && commentBoard.IsSaved() && structureRevision == savedStructure;
     }
 
     /*
@@ -178,9 +209,9 @@ public:
     void addLayer();
     void deleteLayer(int i);
     void moveLayer(int i, int dir);
+    void setLayerVisible(int i, bool visible);
     void setActiveLayer(int i);
     int activeLayer() const { return pages[curPage].activeLayer; }
-    std::vector<Layer>& layers() { return pages[curPage].layers; }
     const std::vector<Layer>& layers() const { return pages[curPage].layers; }
 
 
@@ -210,11 +241,18 @@ public:
     void EndGroup();
 
 private:
+    StructureObserver structureObserver;
+    void ShiftPageLocations(int page);
+    void ShiftLayerLocations(int page, int index, int destination = -1);
+    void NotifyStructure(StructureChange change);
+    uint64_t structureRevision = 0, savedStructure = 0;
     // Adds to the undo tree, or to the open group
     void Record(Action action);
     // Adds the last placed shape to the undo tree
     void RecordShape();
     // Take an action off the canvas or put it back
+    Stroke* FindStroke(uint64_t id);
+    Action InvertAction(const Action& action) const;
     void UndoAction(const Action& a);
     void RedoAction(const Action& a);
     void Remove(uint64_t id);
@@ -255,6 +293,7 @@ private:
     int pasteCount = 1;
     bool lassoing = false;
     bool moving = false;
+    Vector2 selectionDelta;
     InputPoint lastPtr{};
     InputPoint anchor{0,0};
     bool anchorSet = false;

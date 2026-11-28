@@ -26,6 +26,8 @@ add_executable(TrackNote
     src/main.cpp
     src/auth/Auth.cpp
     src/auth/Http.cpp
+    src/auth/DuplexStream.cpp
+    src/auth/CollaborationSession.cpp
     src/auth/ProviderLogin.cpp
     src/auth/Session.cpp
     src/ui/App.cpp
@@ -477,6 +479,10 @@ add_test(NAME PluginTransferTests COMMAND PluginTransferTests)
 # Account checks done before anything goes to the server
 add_library(tracknote_account STATIC
     src/account/Account.cpp
+    src/account/Collaboration.cpp
+    src/account/CollaborationLog.cpp
+    src/account/CollaborationProtocol.cpp
+    src/account/CollaborationEvents.cpp
     src/account/Sharing.cpp
     src/account/SharedNotes.cpp
     src/account/CloudNotes.cpp
@@ -505,6 +511,26 @@ add_executable(CloudNotesTests tests/CloudNotesTests.cpp)
 target_link_libraries(CloudNotesTests PRIVATE tracknote_account)
 target_include_directories(CloudNotesTests PRIVATE libraries/json/include)
 add_test(NAME CloudNotesTests COMMAND CloudNotesTests)
+
+add_executable(CollaborationLogTests tests/CollaborationLogTests.cpp)
+target_link_libraries(CollaborationLogTests PRIVATE tracknote_account)
+add_test(NAME CollaborationLogTests COMMAND CollaborationLogTests)
+
+add_executable(CollaborationProtocolTests tests/CollaborationProtocolTests.cpp)
+target_link_libraries(CollaborationProtocolTests PRIVATE tracknote_account)
+target_include_directories(CollaborationProtocolTests PRIVATE libraries/json/include)
+add_test(NAME CollaborationProtocolTests COMMAND CollaborationProtocolTests)
+
+add_executable(CollaborationSessionTests
+    tests/CollaborationSessionTests.cpp
+    src/auth/CollaborationSession.cpp
+    src/auth/DuplexStream.cpp
+    src/auth/Http.cpp
+    src/auth/Session.cpp
+)
+target_link_libraries(CollaborationSessionTests PRIVATE tracknote_account tracknote_tools tracknote_oidc CURL::libcurl)
+target_include_directories(CollaborationSessionTests PRIVATE libraries/json/include)
+add_test(NAME CollaborationSessionTests COMMAND CollaborationSessionTests)
 
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         target_sources(TrackNote PRIVATE

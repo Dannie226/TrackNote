@@ -83,7 +83,7 @@ static void WriteTextBox(std::ostream& output, const TextBoxState& box) {
 }
 
 void WriteAction(std::ostream& output, const Action& action,
-                 const std::vector<Vector2>& strokePoints) {
+                 std::vector<Vector2>& strokePoints) {
     switch (action.data.index()) {
     case 0:
         write_u16(output, 0x0000);
@@ -98,8 +98,6 @@ void WriteAction(std::ostream& output, const Action& action,
         write_u32(output, action.pageNumber);
         write_u32(output, action.layerNumber);
 
-        auto off = output.tellp();
-
         const StrokeData& d = std::get<StrokeData>(action.data);
 
         write_u64(output, strokePoints.size() * sizeof(Vector2));
@@ -107,6 +105,7 @@ void WriteAction(std::ostream& output, const Action& action,
         write_f64(output, d.strokeWidth);
         write_color(output, d.strokeColor);
         write_u8(output, (uint8_t)d.strokeType);
+        strokePoints.insert(strokePoints.end(), d.points.begin(), d.points.end());
 
         return;
     }
@@ -285,13 +284,6 @@ void FileWriter::AddSegment(const UndoTree& tree) {
             }
 
             WriteAction(tmp, *(data.node->action), points);
-
-            if (std::holds_alternative<StrokeData>(data.node->action->data)) {
-                const StrokeData& d =
-                    std::get<StrokeData>(data.node->action->data);
-
-                points.insert(points.end(), d.points.begin(), d.points.end());
-            }
 
             write_u64(tmp, data.node->nextAction);
             write_u64(tmp, data.node->redoIndex);

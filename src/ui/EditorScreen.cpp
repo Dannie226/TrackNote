@@ -1591,10 +1591,11 @@ static void DrawUndoButtons(EditorUi& ui, Canvas& canvas) {
 // new name, Escape drops it
 static void DrawTitle(App& app, const NoteSummary& note) {
     EditorUi& ui = app.editorUi;
-    if (app.library.IsOnServer(note.id)) {
+    if (app.library.IsOnServer(note.id) || ui.collaboration || ui.collaborationBusy()) {
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(note.title.c_str());
-        ImGui::SetItemTooltip("Shared by %s", note.owner.name.c_str());
+        if (app.library.IsOnServer(note.id))
+            ImGui::SetItemTooltip("Shared by %s", note.owner.name.c_str());
         return;
     }
     if (!ui.renaming) {
@@ -2167,10 +2168,13 @@ static void DrawPagesWindow(EditorUi& ui, Canvas& canvas,
     ImGui::Separator();
     ImGui::TextDisabled("Layers (top first)");
 
-    std::vector<Layer>& layers = canvas.layers();
+    const std::vector<Layer>& layers = canvas.layers();
     for (int i = static_cast<int>(layers.size()) - 1; i >= 0; i--) {
         ImGui::PushID(i);
-        ImGui::Checkbox("##visible", &layers[i].visible);
+        bool visible = layers[i].visible;
+        ImGui::BeginDisabled(viewOnly);
+        if (ImGui::Checkbox("##visible", &visible)) canvas.setLayerVisible(i, visible);
+        ImGui::EndDisabled();
         ImGui::SameLine();
         if (ImGui::Selectable(layers[i].name.c_str(), i == canvas.activeLayer())) {
             canvas.setActiveLayer(i);
@@ -2228,22 +2232,57 @@ void DrawEditorScreen(App& app) {
     EditorUi& ui = app.editorUi;
     const NoteSummary* note = app.library.FindNote(app.openNoteId);
     if (ImGui::Button("< Library") || !note) {
-        ui.exporter.Cancel();
-        ui.importer.Cancel();
-        ui.comments.Reset();
-        app.screen = Screen::Library;
-        return;
+        if (ui.collaborationBusy()) return;
+        StopEditingText(ui);
+        if (ui.collaborationOwned && note) {
+            ui.collaborationConfirmExit = true;
+            ImGui::OpenPopup("End collaboration?");
+        } else {
+            if (ui.collaboration) {
+                if (auto* canvas = app.OpenCanvas()) {
+                    canvas->EndStroke();
+                    canvas->EndShape();
+                    canvas->EndErase();
+                }
+                app.EndEditorCollaboration(true);
+            } else app.LeaveEditor();
+            return;
+        }
     }
     ImGui::SameLine();
     DrawTitle(app, *note);
     // The rename can move the note, so it's looked up again
     note = app.library.FindNote(app.openNoteId);
-    if (!app.library.IsOnServer(note->id)) {
+    if (!app.library.IsOnServer(note->id) && !ui.collaboration && !ui.collaborationBusy()) {
         DrawNoteTags(app.library, ui, *note);
     }
 
     Canvas& canvas = ui.canvases[note->id];
-    bool viewOnly = app.library.IsOnServer(note->id) && note->viewOnly;
+    bool viewOnly = (app.library.IsOnServer(note->id) && note->viewOnly) ||
+                    ui.collaborationBusy() ||
+                    (ui.collaboration && (!ui.collaborationInitialized || !ui.collaboration->Connected() || !ui.collaborationError.empty()));
+
+    if (ImGui::BeginPopupModal("End collaboration?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        const bool dirty = !canvas.IsSaved() || (ui.collaboration && ui.collaboration->HasPending());
+        ImGui::TextUnformatted(dirty ? "Save the collaboration changes before ending?"
+                                     : "End this collaboration?");
+        if (dirty) {
+            ImGui::BeginDisabled(!ui.collaboration || !ui.collaboration->Connected() ||
+                                 !ui.collaborationError.empty());
+            if (ImGui::Button("Save and end") && app.SaveCollaboration(true, ui.collaborationConfirmExit))
+                ImGui::CloseCurrentPopup();
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+        }
+        if (ImGui::Button(dirty ? (ui.collaborationConfirmExit ? "Discard and exit" : "End without saving")
+                                : "End collaboration")) {
+            app.EndEditorCollaboration(ui.collaborationConfirmExit);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
 
     // The canvas is drawn at framebuffer resolution, so PDFs and SVGs are
     // rendered at that scale to stay sharp
@@ -2253,7 +2292,7 @@ void DrawEditorScreen(App& app) {
     PageTarget pageTarget{canvas.curPageIndex(),
                           [&canvas]() { return canvas.appendPage(); }};
     // Files dropped on a view only note are thrown away
-    if (viewOnly) {
+    if (viewOnly || ui.collaboration) {
         ui.importer.Cancel();
     } else {
         ui.importer.ImportQueued(note->id, ui.canvasRect, pageTarget);
@@ -2272,11 +2311,68 @@ void DrawEditorScreen(App& app) {
     ImGui::SetCursorPosX(
         std::max(ImGui::GetCursorPosX(), right - ui.headerWidth));
     ImGui::BeginGroup();
+    if (app.server.Ready() &&
+        (app.library.IsOnServer(note->id) || app.library.IsInCloud(note->id))) {
+        ImGui::BeginDisabled(ui.collaborationBusy());
+        if (ui.collaboration || ui.collaborationOwned) {
+            if (ImGui::Button(ui.collaborationOwned ? "End collaboration" : "Leave collaboration")) {
+                if (ui.collaborationOwned) {
+                    StopEditingText(ui);
+                    ui.collaborationConfirmExit = false;
+                    ImGui::OpenPopup("End collaboration?");
+                } else {
+                    StopEditingText(ui);
+                    canvas.EndStroke();
+                    canvas.EndShape();
+                    canvas.EndErase();
+                    app.EndEditorCollaboration(false);
+                }
+            }
+        } else if (ImGui::Button(app.library.IsOnServer(note->id) ? "Join collaboration" : "Start collaboration")) {
+            StopEditingText(ui);
+            app.BeginCollaboration();
+        }
+        ImGui::EndDisabled();
+        if (ui.collaboration && ui.collaborationError.empty()) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s", ui.collaborationLeaving ? "Sending final edits..." :
+                                ui.collaborationInitialized ? "Connected" : "Connecting...");
+        }
+        if (!ui.collaborationError.empty()) {
+            ImGui::SameLine();
+            ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error), "Session error");
+            ImGui::SetItemTooltip("%s", ui.collaborationError.c_str());
+        }
+        ImGui::SameLine();
+    }
     DrawShareButton(app, *note);
     ImGui::SameLine();
-    DrawSaveButton(app, *note, canvas);
+    if (ui.collaboration) {
+        if (ui.collaborationOwned) {
+            auto saving = ui.collaborationSave != EditorUi::CollaborationSave::Idle;
+            bool disabled = viewOnly || saving;
+            ImGui::BeginDisabled(disabled);
+            bool save = SavePressed(saving ? "Saving..." : "Save collaboration", "Save the shared note");
+            ImGui::EndDisabled();
+            if (save && !disabled) {
+                StopEditingText(ui);
+                app.SaveCollaboration();
+            }
+            if (!ui.saveError.empty()) {
+                ImGui::SameLine();
+                ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error), "Save failed");
+                ImGui::SetItemTooltip("%s", ui.saveError.c_str());
+            }
+        } else {
+            ImGui::TextDisabled("Only the owner can save");
+        }
+    } else {
+        ImGui::BeginDisabled(ui.collaborationBusy());
+        DrawSaveButton(app, *note, canvas);
+        ImGui::EndDisabled();
+    }
     ImGui::SameLine();
-    if (!viewOnly) {
+    if (!viewOnly && !ui.collaboration) {
         DrawImportMenu(ui.importer, note->id, ui.canvasRect, pageTarget,
                        ui.importPath, sizeof(ui.importPath));
         ImGui::SameLine();

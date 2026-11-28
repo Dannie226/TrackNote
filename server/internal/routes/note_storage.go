@@ -447,6 +447,29 @@ func CopySharedNote(storage *storage.FileStore) http.HandlerFunc {
 			return
 		}
 
+		nameHash := ownerSel.GetDataHash([]byte(info.FileName))
+
+		noteId, err := q.GetNoteID(r.Context(), ownerId, nameHash)
+
+		if err != nil {
+			logger.Error("Failed to get note id", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		// If the perm doesn't exist, then the query will
+		// return no rows, and an error, so I don't actually
+		// need the permissions returned, just that they are there.
+		// You should be able to copy a note you only have share
+		// access to.
+		_, err = q.GetSharePermission(r.Context(), copierId, noteId)
+
+		if err != nil {
+			logger.Error("Failed to get note permission", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
 		err = storage.CopyNote(
 			r.Context(),
 			info.FileName, info.CopyName,

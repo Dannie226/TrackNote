@@ -4,6 +4,7 @@
 // library or closes the app: whether autosave takes care of them, or the
 // save prompt asks. App::LeaveEditor and App::RequestQuit follow these
 
+#include "editor/Autosave.hpp"
 #include "settings/AppSettings.hpp"
 
 #include <string>
@@ -48,3 +49,12 @@ LeaveAction ActionAfterFailedSave(const SaveSetup& setup);
 // The notes the save prompt asks about, in the order given. After Save,
 // it's called again so the notes that saved drop off
 std::vector<std::string> NotesToAsk(const std::vector<NoteSaveState>& notes);
+
+/*
+ * Whether a note needs its recovery copy written: it has unsaved changes,
+ * its copy isn't a crash's waiting to be offered (held), and the note has
+ * changed since its copy was last written (written is null if it hasn't
+ * got one this run)
+ */
+bool NeedsRecoveryCopy(const NoteVersion& current, bool saved, bool held,
+                       const NoteVersion* written);

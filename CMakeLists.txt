@@ -369,6 +369,14 @@ target_link_libraries(RecoveryStoreTests PRIVATE tracknote_recovery
                       tracknote_library)
 add_test(NAME RecoveryStoreTests COMMAND RecoveryStoreTests)
 
+add_executable(RestoreRulesTests
+    tests/RestoreRulesTests.cpp
+    src/abstrack/ui/Hotkeys.cpp
+)
+target_link_libraries(RestoreRulesTests PRIVATE tracknote_recovery
+                      tracknote_tools)
+add_test(NAME RestoreRulesTests COMMAND RestoreRulesTests)
+
 # Plugin manifests (see PluginFormat.md). No Lua or UI code, so tests
 # can link it without a window
 add_library(tracknote_plugins STATIC

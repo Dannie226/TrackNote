@@ -39,6 +39,14 @@ LeaveAction ActionAfterFailedSave(const SaveSetup& setup) {
                                                 : LeaveAction::Leave;
 }
 
+bool NeedsRecoveryCopy(const NoteVersion& current, bool saved, bool held,
+                       const NoteVersion* written) {
+    if (saved || held) {
+        return false;
+    }
+    return !written || *written != current;
+}
+
 std::vector<std::string> NotesToAsk(const std::vector<NoteSaveState>& notes) {
     std::vector<std::string> ids;
     for (const NoteSaveState& note : notes) {

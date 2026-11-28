@@ -616,12 +616,10 @@ void App::UpdateAutosave() {
 bool App::NeedsRecoveryCopy(const std::string& id,
                             const Canvas& canvas) const {
     // A held copy is a crash's, so writing over it would lose it
-    if (canvas.IsSaved() || recoveryHeld.count(id) > 0) {
-        return false;
-    }
     auto written = recoveryWritten.find(id);
-    return written == recoveryWritten.end() ||
-           written->second != VersionOf(canvas);
+    return ::NeedsRecoveryCopy(
+        VersionOf(canvas), canvas.IsSaved(), recoveryHeld.count(id) > 0,
+        written == recoveryWritten.end() ? nullptr : &written->second);
 }
 
 bool App::WriteRecoveryCopy(const std::string& id) {

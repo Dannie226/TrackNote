@@ -57,7 +57,7 @@ void Read(const json& object, const char* key, T& out) {
     try {
         out = value->get<T>();
     } catch (const json::exception&) {
-        // A wrong type keeps the default
+        // wrong type keeps the default
     }
 }
 

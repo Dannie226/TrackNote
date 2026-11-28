@@ -5,6 +5,16 @@
 
 namespace fs = std::filesystem;
 
+// "C:/Notes/", "C:\Notes" and "C:/x/../Notes" all as "C:\Notes", for a
+// folder that isn't there to ask the file system about
+static fs::path Normal(const fs::path& path) {
+    fs::path normal = path.lexically_normal();
+    if (!normal.has_filename() && normal != normal.root_path()) {
+        normal = normal.parent_path();
+    }
+    return normal;
+}
+
 RestoreKind HowToRestore(const RecoveryCopy& copy,
                          const RestoreContext& context) {
     // A shared note's only copy is the owner's, so it goes back into
@@ -68,5 +78,5 @@ bool SameFolder(const std::string& a, const std::string& b) {
     if (!error) {
         return same;
     }
-    return left.lexically_normal() == right.lexically_normal();
+    return Normal(left) == Normal(right);
 }

@@ -28,7 +28,6 @@ struct RecoveryCopy {
  */
 class RecoveryStore {
 public:
-    // Empty: there's nowhere to keep copies, and every call does nothing
     explicit RecoveryStore(std::string folder = "");
 
     const std::string& Folder() const { return folder; }

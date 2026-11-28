@@ -86,6 +86,7 @@ add_executable(TrackNote
     # Documentation code
     src/docs/suffix.cpp
     src/docs/highlight.cpp
+    src/docs/renderer.cpp
 
     # Lets plugins draw on the open note
     src/plugins/CanvasPluginHost.cpp
@@ -543,7 +544,6 @@ add_executable(CollaborationSessionTests
 target_link_libraries(CollaborationSessionTests PRIVATE tracknote_account tracknote_tools tracknote_oidc CURL::libcurl)
 target_include_directories(CollaborationSessionTests PRIVATE libraries/json/include)
 add_test(NAME CollaborationSessionTests COMMAND CollaborationSessionTests)
->>>>>>> main
 
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         target_sources(TrackNote PRIVATE

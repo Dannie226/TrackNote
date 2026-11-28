@@ -8,6 +8,7 @@
 #include "./Widgets.hpp"
 #include "./editor/Canvas.hpp"
 #include "./editor/PageJump.hpp"
+#include "editor/ViewZoom.hpp"
 
 #include "ui/ExportMenu.hpp"
 #include "ui/ImageTexture.hpp"
@@ -647,6 +648,37 @@ static void ZoomStep(EditorUi& ui, Vector2 canvas, int direction) {
     ui.camera.ZoomAbout(Vector2(0, 0), factor);
 }
 
+/*
+ * How long after a finger leaves the touchpad its wheel turns are still
+ * ignored
+ */
+constexpr double kPadWheelQuiet = 1.0;
+
+/*
+ * The mouse wheel zooms about the pointer, so the part of the note under
+ * it stays under it. Only over the canvas, and not while the touchpad is
+ * in use: its gestures already pan and zoom the view
+ */
+static void HandleWheelZoom(EditorUi& ui, const InputManager& input,
+                            ImVec2 min, Vector2 canvas, bool overCanvas) {
+    float x, y;
+    double time = ImGui::GetTime();
+    if (input.padFinger(x, y)) {
+        ui.padTouchedAt = time;
+    }
+    float notches = ImGui::GetIO().MouseWheel;
+    if (notches == 0.0f || !overCanvas || canvas.x <= 0 || canvas.y <= 0 ||
+        (ui.padTouchedAt >= 0 && time - ui.padTouchedAt < kPadWheelQuiet)) {
+        return;
+    }
+    ImVec2 mouse = ImGui::GetMousePos();
+    Vector2 pivot =
+        CanvasPixelToLocal(Vector2(mouse.x - min.x, mouse.y - min.y), canvas);
+    double zoom = canvas.x / ui.camera.GetSize().x;
+    double factor = ClampZoomFactor(WheelZoomFactor(notches), zoom, kMaxZoom);
+    ui.camera.ZoomAbout(pivot, factor);
+}
+
 // The zoom keys from the Shortcuts tab
 static void HandleZoomKeys(EditorUi& ui, Vector2 canvas) {
     if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutZoomIn)) {
@@ -1055,6 +1087,7 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
 
     OnViewDelta(ui, canvas, input.viewDelta(), dSize);
     HandleZoomKeys(ui, dSize);
+    HandleWheelZoom(ui, input, min, dSize, overCanvas);
     CommentUi& comments = ui.comments;
     bool exporting = ui.exporter.IsCapturing();
     for (const BrushEvent& event : input.events()) {

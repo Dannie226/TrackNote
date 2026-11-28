@@ -211,6 +211,9 @@ struct EditorUi {
     char jumpTo[8] = "";    // a page number typed in quick view
     bool readMode = false;  // the pad only reads: one finger drags the view
     bool mousePanning = false; // a middle button drag is moving the view
+    // When a finger was last on the touchpad, ImGui seconds. The pad's own
+    // scroll comes in as wheel turns too, so the wheel waits after it
+    double padTouchedAt = -1.0;
     std::string jumpError;
 
 };

@@ -17,11 +17,309 @@
 #include "imgui.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cfloat>
+#include <chrono>
 #include <functional>
 #include <cmath>
-#include <optional>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <limits>
 #include <limits.h>
+#include <optional>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "../../packaging/AppPaths.hpp"
+#include "ml/GlyphImage.hpp"
+#include "ml/NoteIndex.h"
+#include "ml/StrokeExport.h"
+#include "ml/TextIndex.h"
+
+// ---------------------------------------------------------------------------
+// Handwriting recognition: test window, sample recording, page conversion
+// ---------------------------------------------------------------------------
+
+// A stroke as plain points, the type the glyph renderer takes. Spelled out
+// here so this file never uses the name Polyline, which Windows also uses
+using GlyphStroke = std::vector<std::pair<float, float>>;
+
+// The lassoed strokes as plain points
+static std::vector<GlyphStroke> LassoedPoints(Canvas& canvas) {
+    std::vector<GlyphStroke> out;
+    const std::vector<Stroke>& all = canvas.GetStrokes();
+    for (int i : canvas.selection()) {
+        if (i < 0 || i >= static_cast<int>(all.size())) continue;
+        GlyphStroke line;
+        for (const InputPoint& p : all[i].input) line.push_back({p.x, p.y});
+        out.push_back(line);
+    }
+    return out;
+}
+
+// Draws the lassoed strokes into a 28 by 28 picture. False if nothing is lassoed
+static bool BuildGlyph(Canvas& canvas, std::vector<unsigned char>& img) {
+    std::vector<GlyphStroke> strokes = LassoedPoints(canvas);
+    if (strokes.empty()) return false;
+    img = RenderGlyph(strokes);
+    return true;
+}
+
+// Keeps the picture and its label. This is the training data for later
+static void SaveSample(const std::vector<unsigned char>& img, char label) {
+    std::filesystem::create_directories("ml/data/samples");
+    auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
+    std::string name = std::string("ml/data/samples/") +
+                       static_cast<char>(std::tolower(static_cast<unsigned char>(label))) +
+                       "_" + std::to_string(stamp) + ".raw";
+    std::ofstream(name, std::ios::binary)
+        .write(reinterpret_cast<const char*>(img.data()), img.size());
+}
+
+static void TestRecognize(Canvas& canvas, const char* expected, std::string& result) {
+    std::vector<unsigned char> img;
+    if (!BuildGlyph(canvas, img)) {
+        result = "Lasso a letter first";
+        return;
+    }
+    if (expected[0]) SaveSample(img, expected[0]);
+
+    std::ofstream("glyph.raw", std::ios::binary)
+        .write(reinterpret_cast<const char*>(img.data()), img.size());
+
+    int code = std::system(
+        ".venv\\Scripts\\python.exe src\\ml\\recognition.py assets\\models\\letters.tflite glyph.raw > result.txt 2> error.txt");
+
+    std::ifstream in("result.txt");
+    std::string text((std::istreambuf_iterator<char>(in)),
+                     std::istreambuf_iterator<char>());
+
+    std::istringstream parse(text);
+    std::string letter;
+    float confidence = 0;
+    if (code != 0 || !(parse >> letter >> confidence)) {
+        std::ifstream err("error.txt");
+        std::string errText((std::istreambuf_iterator<char>(err)),
+                            std::istreambuf_iterator<char>());
+        std::string shown = errText.empty() ? text : errText;
+        if (shown.size() > 300) shown = shown.substr(shown.size() - 300);
+        result = "Failed (code " + std::to_string(code) + "): " + shown;
+        return;
+    }
+
+    result = letter + "  (" + std::to_string(int(confidence * 100)) + "%)";
+    if (expected[0]) {
+        std::ofstream("results.csv", std::ios::app)
+            << static_cast<char>(std::tolower(static_cast<unsigned char>(expected[0])))
+            << "," << letter << "," << confidence << "\n";
+    }
+}
+
+// Not used by a button right now. Keeps a lassoed word as a picture
+static void SaveWordSample(Canvas& canvas, const char* label, std::string& message) {
+    std::string word;
+    for (const char* c = label; *c; c++)
+        if (std::isalpha(static_cast<unsigned char>(*c)))
+            word += static_cast<char>(std::tolower(static_cast<unsigned char>(*c)));
+    if (word.empty()) { message = "Type the word first (letters only)"; return; }
+
+    std::vector<GlyphStroke> strokes = LassoedPoints(canvas);
+    if (strokes.empty()) { message = "Lasso the word first"; return; }
+
+    std::vector<unsigned char> img = RenderWord(strokes);
+    std::filesystem::create_directories("ml/data/words");
+    auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
+    std::string name = "ml/data/words/" + word + "_" + std::to_string(stamp) + ".raw";
+    std::ofstream(name, std::ios::binary)
+        .write(reinterpret_cast<const char*>(img.data()), img.size());
+    message = "Saved \"" + word + "\"";
+}
+
+// File names can't hold characters like * or ?, so symbols get a spelled-out name
+static std::string LabelName(const std::string& text) {
+    static const std::pair<char, const char*> names[] = {
+        {'#', "hash"}, {'*', "star"}, {'(', "lparen"}, {')', "rparen"},
+        {'[', "lbracket"}, {']', "rbracket"}, {'>', "gt"}, {'`', "backtick"},
+        {'+', "plus"}, {'/', "slash"}, {'!', "bang"}, {'?', "question"},
+        {'-', "dash"}, {'_', "underscore"}, {'.', "dot"}, {',', "comma"}, {'=', "equals"}};
+    if (text.size() == 1 && !std::isalnum(static_cast<unsigned char>(text[0]))) {
+        for (const auto& [c, name] : names)
+            if (c == text[0]) return name;
+        return "";
+    }
+    std::string out;
+    for (char c : text)
+        if (std::isalnum(static_cast<unsigned char>(c)))
+            out += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return out;
+}
+
+static void SaveStrokeSample(Canvas& canvas, const char* label, std::string& message) {
+    std::string name = LabelName(label);
+    if (name.empty()) { message = "Type what you wrote first"; return; }
+    std::vector<const Stroke*> strokes = LassoedStrokes(canvas);
+    if (strokes.empty()) { message = "Lasso it first"; return; }
+
+    std::filesystem::create_directories("ml/data/strokes");
+    auto stamp = std::chrono::system_clock::now().time_since_epoch().count();
+    std::string path = "ml/data/strokes/" + name + "_" + std::to_string(stamp) + ".json";
+    message = WriteStrokesJson(strokes, path) ? "Saved " + name : "Couldn't write the file";
+}
+
+// The Find window's state. It reads the same stored text as the search window
+struct FindState {
+    bool open = false;
+    bool focusBox = false;
+    char query[96] = "";
+    std::string loadedNote;      // which note's text is loaded
+    int loadedGeneration = -1;   // and which version of it, so new indexing is picked up
+    std::string message;
+    std::vector<PageIndex> pages;
+    std::vector<Match> matches;
+    int current = -1;
+};
+static FindState gFind;
+
+static void ConvertPage(Canvas& canvas, const std::string& noteId, std::string& text) {
+    text.clear();
+    int page = canvas.curPageIndex();
+    std::string error = textindex::IndexPage(canvas, page, noteId);
+    if (!error.empty()) { text = error; return; }
+    text = textindex::ReadFile(textindex::DirFor(noteId) / ("page" + std::to_string(page) + ".txt"));
+}
+
+// ---------------------------------------------------------------------------
+// Handwriting to LaTeX
+// ---------------------------------------------------------------------------
+
+// One converted expression. The result sits in a text box beside the handwriting
+struct Conversion {
+    Canvas* canvas;
+    int page;
+    std::string latex;
+    std::string boxText;   // how the text box finds itself again
+    size_t strokeCount;    // strokes on the page then, to tell if more was drawn since
+    Canvas::RemovedStrokes removed;   // the handwriting that was replaced
+};
+static std::vector<Conversion> gConversions;
+static std::string gLatexError;
+
+static std::string ReadSmall(const char* path) {
+    std::ifstream in(path, std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    while (!text.empty() && (text.back() == '\n' || text.back() == '\r' || text.back() == ' '))
+        text.pop_back();
+    return text;
+}
+
+// Reads the lassoed handwriting as a math expression and swaps it for the LaTeX, as a
+// Markdown text box where the handwriting was. On failure the page is left alone
+static void ConvertToLatex(Canvas& canvas) {
+    gLatexError.clear();
+    std::vector<const Stroke*> strokes = LassoedStrokes(canvas);
+    Rect area;
+    if (strokes.empty() || !canvas.selectionBounds(area)) {
+        gLatexError = "Lasso an expression first";
+        return;
+    }
+    if (!WriteStrokesJson(strokes, "latex_strokes.json")) {
+        gLatexError = "Couldn't write the strokes";
+        return;
+    }
+    std::remove("latex_result.tex");
+    int code = std::system(".venv\\Scripts\\python.exe src\\ml\\latex.py latex_strokes.json latex_result.tex 2> latex_error.txt");
+    std::string latex = ReadSmall("latex_result.tex");
+    if (code != 0 || latex.empty()) {
+        std::string why = ReadSmall("latex_error.txt");
+        if (why.size() > 200) why = why.substr(why.size() - 200);
+        gLatexError = why.empty() ? "The handwriting could not be recognized" : why;
+        return;   // nothing was changed, so the handwriting is exactly as it was
+    }
+
+    int page = canvas.curPageIndex();
+    float height = std::max(area.y1 - area.y0, 1.0f);
+    float size = std::clamp(height * 0.6f, 12.0f, 60.0f);
+    // In backticks so Markdown leaves the backslashes and underscores alone
+    std::string text = "`" + latex + "`";
+    float width = std::max(area.x1 - area.x0, size * 0.6f * static_cast<float>(text.size()));
+
+    // The handwriting is taken out and kept, and the text takes its place
+    Canvas::RemovedStrokes removed = canvas.TakeSelection();
+    std::vector<TextBox>& boxes = canvas.TextBoxes(page);
+    boxes.push_back({area.x0, area.y0 + (height - size) / 2, width, size, text});
+    gConversions.push_back({&canvas, page, latex, text, canvas.GetStrokes().size(),
+                            std::move(removed)});
+}
+
+// Undo takes back the newest conversion, if nothing was drawn after it: the text goes
+// and the handwriting comes back. True when it did, so the normal undo is skipped
+static bool UndoConversion(Canvas& canvas) {
+    if (gConversions.empty() || gConversions.back().canvas != &canvas) return false;
+    Conversion c = gConversions.back();
+    if (c.page != canvas.curPageIndex() || c.strokeCount != canvas.GetStrokes().size())
+        return false;
+    gConversions.pop_back();
+    std::vector<TextBox>& boxes = canvas.TextBoxes(c.page);
+    for (size_t i = boxes.size(); i-- > 0;) {
+        if (boxes[i].text == c.boxText) { boxes.erase(boxes.begin() + i); break; }
+    }
+    canvas.PutBack(c.removed);   // the handwriting comes back
+    return true;
+}
+
+static void DrawLatexWindow(Canvas& canvas) {
+    ImGui::Begin("LaTeX");
+    ImGui::TextUnformatted("Lasso an expression, then convert it. It is replaced by its LaTeX");
+    if (ImGui::Button("Convert to LaTeX")) ConvertToLatex(canvas);
+    if (!gLatexError.empty())
+        ImGui::TextColored(ImVec4(0.86f, 0.2f, 0.2f, 1), "%s. Your handwriting was kept.",
+                           gLatexError.c_str());
+    ImGui::Separator();
+    bool any = false;
+    for (size_t i = 0; i < gConversions.size(); i++) {
+        const Conversion& c = gConversions[i];
+        if (c.canvas != &canvas || c.page != canvas.curPageIndex()) continue;
+        any = true;
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::TextWrapped("%s", c.latex.c_str());
+        if (ImGui::SmallButton("Copy LaTeX")) ImGui::SetClipboardText(c.latex.c_str());
+        ImGui::PopID();
+    }
+    if (!any) ImGui::TextDisabled("No conversions on this page");
+    ImGui::End();
+}
+
+static void DrawRecognitionTest(Canvas& canvas, const std::string& noteId) {
+    static char expected[2] = "";
+    static std::string result;
+    ImGui::Begin("Recognition test");
+    ImGui::TextUnformatted("Lasso one letter, type what it is, then press the button");
+    ImGui::SetNextItemWidth(60);
+    ImGui::InputText("Expected letter", expected, sizeof(expected));
+    if (ImGui::Button("Test recognize")) TestRecognize(canvas, expected, result);
+    ImGui::TextWrapped("Model says: %s", result.c_str());
+
+    ImGui::Separator();
+    static char sampleLabel[32] = "";
+    static std::string sampleMessage, pageText;
+    ImGui::TextUnformatted("Lasso a word, type what it is, then press the button");
+    ImGui::SetNextItemWidth(160);
+    ImGui::InputText("What you wrote", sampleLabel, sizeof(sampleLabel));
+    if (ImGui::Button("Save stroke sample")) SaveStrokeSample(canvas, sampleLabel, sampleMessage);
+    ImGui::TextWrapped("%s", sampleMessage.c_str());
+    if (ImGui::Button("Convert page")) ConvertPage(canvas, noteId, pageText);
+    ImGui::TextWrapped("%s", pageText.c_str());
+    ImGui::End();
+}
+
+// ---------------------------------------------------------------------------
+// The editor
+// ---------------------------------------------------------------------------
 
 static ImU32 ToImColor(Color color, uint8_t alpha) {
     return IM_COL32(color.r, color.g, color.b, alpha);
@@ -72,6 +370,8 @@ static int ToolShortcut(Tool tool) {
         return kShortcutPen;
     case Tool::Eraser:
         return kShortcutEraser;
+    case Tool::Lasso:
+        return kShortcutLasso;
     case Tool::Text:
         return kShortcutText;
     default:
@@ -142,10 +442,7 @@ static void DrawToolButtons(EditorUi& ui, const Canvas& canvas, bool idle) {
     DrawCommentsButton(ui, canvas);
     ImGui::SameLine();
     if (ImGui::Button("Pages / Layers")) {
-
-        ui.showLayers = !ui.showLayers;bool showLayers = true;       // the Pages and layers window
-        double pageToastUntil = 0;    // show "Page N of M" until this time
-
+        ui.showLayers = !ui.showLayers;
     }
 
     ImGui::SetNextItemWidth(140.0f);
@@ -569,7 +866,7 @@ static void OnPageSwipe(EditorUi& ui, Canvas& note, int direction) {
     ui.pageToastUntil = ImGui::GetTime() + 1.2;
 }
 
-/* 
+/*
  * Dragging with middle mouse button pans view.
  */
 static void HandleMousePan(EditorUi& ui, Vector2 canvas, bool overCanvas) {
@@ -697,8 +994,6 @@ static bool TextToolOn(const EditorUi& ui) {
     return ui.tool == Tool::Text && !ui.shapeTool && !ui.selectTool;
 }
 
-// Leaves the text box being typed in, as one undo step. An empty one is
-// removed
 static void StopEditingText(EditorUi& ui) {
     TextEdit& edit = ui.textEdit;
     if (edit.index < 0) {
@@ -885,7 +1180,7 @@ static int TextBoxAt(const Fonts& fonts, const std::vector<TextBox>& boxes,
         if (mouse.x >= frame.Min().x && mouse.x <= frame.Max().x &&
             mouse.y >= frame.Min().y && mouse.y <= frame.Max().y) {
             return i;
-        }
+            }
     }
     return -1;
 }
@@ -961,8 +1256,147 @@ static void HandleTextClick(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
                      "");
 }
 
-// A view only note can be looked through but not changed: the pad and
-// mouse only move the view, like read mode
+// ---------------------------------------------------------------------------
+// Find in the open note: snap the camera to the handwriting that matches
+// ---------------------------------------------------------------------------
+
+// Centers the camera on a match and zooms so it's easy to read
+static void SnapTo(EditorUi& ui, Canvas& canvas, const Match& m) {
+    if (m.page != canvas.curPageIndex()) canvas.goToPage(m.page);
+    Vector2 px = ui.cameraCanvas;                      // the canvas size in pixels
+    if (px.x <= 0 || px.y <= 0) return;
+    double aspect = px.x / px.y;
+    double boxW = m.x1 - m.x0, boxH = m.y1 - m.y0;
+    double visibleW = std::max(boxW * 4.0, boxH * 4.0 * aspect);
+    visibleW = std::clamp(visibleW, px.x / 4.0, px.x * 4.0);   // at most 4x in or out
+    ui.camera.SetRotation(0.0);
+    ui.camera.SetSize(Vector2(visibleW, visibleW / aspect));
+    ui.camera.SetPosition(Vector2((m.x0 + m.x1) / 2.0, (m.y0 + m.y1) / 2.0));
+}
+
+static void RunSearch(EditorUi& ui, Canvas& canvas, bool snap) {
+    FindState& f = gFind;
+    f.matches = FindMatches(f.pages, f.query);
+    f.current = f.matches.empty() ? -1 : 0;
+    if (snap && f.current >= 0) SnapTo(ui, canvas, f.matches[0]);
+}
+
+static void StepMatch(EditorUi& ui, Canvas& canvas, int direction) {
+    FindState& f = gFind;
+    if (f.matches.empty()) return;
+    int n = static_cast<int>(f.matches.size());
+    f.current = ((f.current + direction) % n + n) % n;
+    SnapTo(ui, canvas, f.matches[f.current]);
+}
+
+// A yellow box over every match on this page, stronger on the current one
+static void DrawFindHighlights(ImDrawList* draw,
+                               const std::function<ImVec2(float, float)>& project, int page) {
+    const FindState& f = gFind;
+    if (!f.open) return;
+    for (int i = 0; i < static_cast<int>(f.matches.size()); i++) {
+        const Match& m = f.matches[i];
+        if (m.page != page) continue;
+        bool current = i == f.current;
+        const float pad = 6.0f;   // world units
+        ImVec2 p[4] = {project(m.x0 - pad, m.y0 - pad), project(m.x1 + pad, m.y0 - pad),
+                       project(m.x1 + pad, m.y1 + pad), project(m.x0 - pad, m.y1 + pad)};
+        draw->AddConvexPolyFilled(p, 4, current ? IM_COL32(255, 214, 0, 110) : IM_COL32(255, 214, 0, 55));
+        draw->AddPolyline(p, 4, current ? IM_COL32(230, 150, 0, 255) : IM_COL32(230, 170, 0, 140),
+                          ImDrawFlags_Closed, current ? 2.5f : 1.0f);
+    }
+}
+
+static void DrawFindWindow(EditorUi& ui, Canvas& canvas, const std::string& noteId) {
+    FindState& f = gFind;
+    if (!f.open) return;
+
+    // Reads the stored text again when the note changes or anything was indexed
+    if (f.loadedNote != noteId || f.loadedGeneration != textindex::Generation()) {
+        f.loadedNote = noteId;
+        f.loadedGeneration = textindex::Generation();
+        f.pages = LoadNoteIndex(textindex::DirFor(noteId));
+        RunSearch(ui, canvas, false);
+    }
+
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x + vp->WorkSize.x - 380, vp->WorkPos.y + 110),
+                            ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(360, 0), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Find in note", &f.open)) {
+        ImGui::End();
+        return;
+    }
+
+    if (f.focusBox) { ImGui::SetKeyboardFocusHere(); f.focusBox = false; }
+    ImGui::SetNextItemWidth(-1);
+    bool edited = ImGui::InputTextWithHint("##find", "Word or phrase", f.query, sizeof(f.query));
+    // Enter takes the focus off a one line box, so it's seen as the box being left
+    bool enter = ImGui::IsItemDeactivated() &&
+                 (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter));
+    if (edited) RunSearch(ui, canvas, true);
+    if (enter) { StepMatch(ui, canvas, +1); f.focusBox = true; }
+
+    ImGui::Text("Indexed pages: %d", static_cast<int>(f.pages.size()));
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Index this page")) {
+        f.message = textindex::IndexPage(canvas, canvas.curPageIndex(), noteId);
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Index all")) {
+        f.message.clear();
+        for (int i = 0; i < canvas.pageCount() && f.message.empty(); i++)
+            f.message = textindex::IndexPage(canvas, i, noteId);
+        if (f.message.empty()) textindex::ForgetPagesFrom(noteId, canvas.pageCount());
+    }
+    if (!f.message.empty()) ImGui::TextWrapped("%s", f.message.c_str());
+    ImGui::Separator();
+
+    if (f.matches.empty()) {
+        if (f.pages.empty()) ImGui::TextDisabled("Nothing indexed yet. Press \"Index this page\".");
+        else if (!f.query[0]) ImGui::TextDisabled("Type a word to find it.");
+        else ImGui::TextDisabled("No match.");
+        ImGui::End();
+        return;
+    }
+
+    const Match& m = f.matches[f.current];
+    ImGui::Text("Match %d of %d, page %d", f.current + 1, static_cast<int>(f.matches.size()), m.page + 1);
+    ImGui::SameLine();
+    if (ImGui::SmallButton("<")) StepMatch(ui, canvas, -1);
+    ImGui::SameLine();
+    if (ImGui::SmallButton(">")) StepMatch(ui, canvas, +1);
+
+    // What the model's first choices spell here, since a match may not be its first choice
+    ImGui::Text("Read as \"%s\"   confidence %d%%", m.read.c_str(),
+                static_cast<int>(std::lround(m.confidence * 100)));
+
+    // For each letter, what the model thought it might be. The typed letter is highlighted
+    float rows = std::min(8.0f, static_cast<float>(m.chars.size()));
+    ImVec4 accent = ImGui::ColorConvertU32ToFloat4(Palette::Accent);
+    if (ImGui::BeginChild("##confidence", ImVec2(0, rows * ImGui::GetTextLineHeightWithSpacing() + 8),
+                          ImGuiChildFlags_None)) {
+        for (const MatchChar& mc : m.chars) {
+            ImGui::Text("%c", mc.wanted);
+            for (int g = 0; g < 3; g++) {
+                if (mc.guess[g].empty()) continue;
+                ImGui::SameLine(40.0f + g * 90.0f);
+                bool wanted = mc.guess[g].size() == 1 &&
+                              std::tolower(static_cast<unsigned char>(mc.guess[g][0])) == mc.wanted;
+                ImGui::TextColored(wanted ? accent : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled),
+                                   "%s %d%%", mc.guess[g].c_str(),
+                                   static_cast<int>(std::lround(mc.conf[g] * 100)));
+            }
+        }
+    }
+    ImGui::EndChild();
+    ImGui::End();
+}
+
+// ---------------------------------------------------------------------------
+// The canvas
+// ---------------------------------------------------------------------------
+
 static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
                        const std::string& noteId, InputManager& input,
                        int64_t now, bool viewOnly) {
@@ -1013,16 +1447,8 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
                                abstrack::HotkeyHeld(ui.shortcuts,
                                                     kShortcutDraw));
     input.update({size.x, size.y, ui.trackpad, keyDraws, ui.trackpadArea,
-                  ui.trackpadRotation, readMode},
+                  ui.trackpadRotation, ui.readMode},
                  !ImGui::IsItemHovered());
-
-    static int n = 0;
-    if (++n % 30 == 0) {
-        const ViewDelta& d = input.viewDelta();
-        printf("abs=%d pad=%d dx=%.2f scale=%.3f rot=%.3f\n",
-                (int)ui.trackpad, (int)input.trackpad().found,
-                d.dx, d.scale, d.rotation);
-    }
 
     OnViewDelta(ui, canvas, input.viewDelta(), dSize);
     CommentUi& comments = ui.comments;
@@ -1171,6 +1597,35 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
                     ui.importer.Select(noteId, canvas.curPageIndex(), x, y);
                 }
             }
+        } else if (ImGui::IsItemActive() && edit.resizing != 0) {
+            // The side follows the pointer and the other one stays. From
+            // then on the box keeps its width instead of fitting its text
+            TextBox& box = boxes[edit.selected];
+            TextFrame frame = FrameOf(fonts, box, toScreen(box.x, box.y), zoom);
+            float dx = ImGui::GetIO().MouseDelta.x * edit.resizing;
+            float width = std::max(frame.size.x + dx, box.size * zoom * 2);
+            if (edit.resizing < 0) {
+                float right = frame.text.x + frame.size.x;
+                Vector2 left =
+                    toWorld(right - width - min.x, frame.text.y - min.y);
+                box.x = static_cast<float>(left.x);
+                box.y = static_cast<float>(left.y);
+            }
+            box.width = width / zoom;
+            box.fixedWidth = true;
+            ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+            // A handle of the selected box resizes it
+            edit.resizing = handle;
+            if (handle == 0) {
+                edit.noteId = noteId;
+                edit.page = canvas.curPageIndex();
+                edit.selected = TextBoxAt(fonts, boxes, mouse, toScreen, zoom);
+                if (edit.selected >= 0) {
+                    ui.importer.ClearSelection(noteId);
+                } else {
+                    ui.importer.Select(noteId, canvas.curPageIndex(), x, y);
+                }
+            }
             if (edit.selected >= 0) {
                 edit.before = boxes[edit.selected];
             }
@@ -1304,6 +1759,11 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
         // Comments are notes about the note, so they're not exported
         DrawCommentMarkers(draw, ui.camera, ui.canvasRect, canvas, comments,
                            now);
+    }
+
+    // Yellow boxes over the handwriting that Find matched
+    if (!capturing) {
+        DrawFindHighlights(draw, toScreen, canvas.curPageIndex());
     }
 
     if (!capturing && !ui.shapeTool && ui.tool == Tool::Lasso) {
@@ -1581,7 +2041,8 @@ static void DrawUndoButtons(EditorUi& ui, Canvas& canvas) {
         LeaveTextBoxes(ui);
     }
     if (idle && undo) {
-        canvas.Undo();
+        // A conversion is taken back first, then the normal undo
+        if (!UndoConversion(canvas)) canvas.Undo();
     } else if (idle && redo) {
         canvas.Redo();
     }
@@ -1808,7 +2269,9 @@ static void DrawTrackingAppButton(TrackingAppLauncher& trackingApp) {
     }
 }
 
-
+// ---------------------------------------------------------------------------
+// Pages and layers
+// ---------------------------------------------------------------------------
 
 // Pages like sheets in a notebook, and layers stacked on the current page.
 // Drawing, erasing and selecting only touch the active layer
@@ -2224,6 +2687,99 @@ static void DrawPagesWindow(EditorUi& ui, Canvas& canvas,
     ImGui::End();
 }
 
+// ---------------------------------------------------------------------------
+// Search across notes and related notes
+// ---------------------------------------------------------------------------
+
+static bool gTextWindowOpen = true;
+
+static void DrawTextWindow(App& app, Canvas& canvas, const NoteSummary& note) {
+    if (!gTextWindowOpen) return;
+    ImGui::SetNextWindowSize(ImVec2(340, 0), ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Search and related notes", &gTextWindowOpen)) { ImGui::End(); return; }
+
+    static char query[96] = "";
+    static std::string message;
+    std::string openId;
+    int openPage = 0;
+
+    if (ImGui::Button("Index this page"))
+        message = textindex::IndexPage(canvas, canvas.curPageIndex(), note.id);
+    ImGui::SameLine();
+    if (ImGui::Button("Index all pages")) {
+        message.clear();
+        for (int i = 0; i < canvas.pageCount() && message.empty(); i++)
+            message = textindex::IndexPage(canvas, i, note.id);
+        if (message.empty()) textindex::ForgetPagesFrom(note.id, canvas.pageCount());
+    }
+    if (!message.empty()) ImGui::TextWrapped("%s", message.c_str());
+
+    ImGui::Separator();
+    ImGui::SetNextItemWidth(-1);
+    ImGui::InputTextWithHint("##notesearch", "Search the handwriting in all notes", query, sizeof(query));
+    if (query[0]) {
+        static std::string lastQuery;
+        static int lastGeneration = -1;
+        static std::vector<textindex::Hit> hits;
+        if (lastQuery != query || lastGeneration != textindex::Generation()) {
+            hits = textindex::Search(query);
+            lastQuery = query;
+            lastGeneration = textindex::Generation();
+        }
+        if (hits.empty()) ImGui::TextDisabled("No note has that text.");
+        for (int i = 0; i < static_cast<int>(hits.size()); i++) {
+            const NoteSummary* n = app.library.FindNote(hits[i].noteId);
+            if (!n) continue;
+            ImGui::PushID(i);
+            std::string label = n->title + "  (page " + std::to_string(hits[i].page + 1) + ")";
+            if (ImGui::Selectable(label.c_str())) { openId = hits[i].noteId; openPage = hits[i].page; }
+            ImGui::TextDisabled("read as \"%s\"   %d%%   %d match%s", hits[i].read.c_str(),
+                                static_cast<int>(hits[i].confidence * 100 + 0.5f), hits[i].count,
+                                hits[i].count == 1 ? "" : "es");
+            ImGui::PopID();
+        }
+    }
+
+    ImGui::Separator();
+    ImGui::TextUnformatted("Related notes");
+    static std::string relatedFor;
+    static int relatedGeneration = -1;
+    static size_t relatedTags = 0;
+    static std::vector<textindex::Related> related;
+    if (relatedFor != note.id || relatedGeneration != textindex::Generation() || relatedTags != note.tags.size()) {
+        related = textindex::RelatedTo(note.id, [&](const std::string& id) {
+            std::set<std::string> out;
+            if (const NoteSummary* n = app.library.FindNote(id)) textindex::TagWords(n->tags, out);
+            return out;
+        });
+        relatedFor = note.id;
+        relatedGeneration = textindex::Generation();
+        relatedTags = note.tags.size();
+    }
+    if (related.empty()) ImGui::TextDisabled("None yet. Index this note and another one that shares a topic.");
+    for (int i = 0; i < static_cast<int>(related.size()); i++) {
+        const NoteSummary* n = app.library.FindNote(related[i].noteId);
+        if (!n) continue;
+        ImGui::PushID(1000 + i);
+        if (ImGui::Selectable(n->title.c_str())) { openId = related[i].noteId; openPage = 0; }
+        std::string shared;
+        for (const std::string& w : related[i].shared) shared += (shared.empty() ? "" : ", ") + w;
+        ImGui::TextDisabled("shares: %s", shared.c_str());
+        ImGui::PopID();
+    }
+    ImGui::End();
+
+    if (!openId.empty()) {
+        app.OpenNote(openId);
+        Canvas& other = app.editorUi.canvases[openId];
+        if (openPage < other.pageCount()) other.goToPage(openPage);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The editor screen
+// ---------------------------------------------------------------------------
+
 void DrawEditorScreen(App& app) {
     EditorUi& ui = app.editorUi;
     const NoteSummary* note = app.library.FindNote(app.openNoteId);
@@ -2297,6 +2853,16 @@ void DrawEditorScreen(App& app) {
         ui.showPluginCommands = !ui.showPluginCommands;
     }
     ImGui::SetItemTooltip("Commands from installed plugins");
+    ImGui::SameLine();
+    if (ImGui::Button("Find")) {
+        gFind.open = !gFind.open;
+        gFind.focusBox = gFind.open;
+    }
+    ImGui::SetItemTooltip("Find handwriting in this note and jump to it (Ctrl+F)");
+    ImGui::SameLine();
+    // Not called "Text", which is the name of the text tool's button
+    if (ImGui::Button("Handwriting")) gTextWindowOpen = !gTextWindowOpen;
+    ImGui::SetItemTooltip("Search the handwriting in every note, and see related notes");
     ImGui::EndGroup();
     ui.headerWidth = ImGui::GetItemRectSize().x;
 
@@ -2317,6 +2883,12 @@ void DrawEditorScreen(App& app) {
         DrawColorButtons(ui, canvas);
     }
     ImGui::Separator();
+
+    // Ctrl+F opens Find from any tool
+    if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_F)) {
+        gFind.open = true;
+        gFind.focusBox = true;
+    }
 
     // TODO: load and render strokes through StrokeDrawer and save them
     // in the note file
@@ -2351,6 +2923,12 @@ void DrawEditorScreen(App& app) {
         }
         DrawPagesWindow(ui, canvas, note->id, viewOnly);
         DrawQuickView(ui, app.fonts, canvas, note->id);
+        if (!viewOnly) {
+            DrawFindWindow(ui, canvas, note->id);
+            DrawRecognitionTest(canvas, note->id);
+            DrawLatexWindow(canvas);
+            DrawTextWindow(app, canvas, *note);
+        }
         DrawTrackpadAreaWindow(ui, app.input);
         DrawShortcutsWindow(ui.shortcuts, ui.drawKey, ui.showShortcuts);
         if (!viewOnly) {

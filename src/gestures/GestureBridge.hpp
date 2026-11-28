@@ -120,7 +120,7 @@ public:
 
     void Reset();
 
-    /* 
+    /*
      * Temporary lockout when drawing. Call every frame when drawing
      */
     void Lockout(double time) {

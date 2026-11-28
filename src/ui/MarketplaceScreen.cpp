@@ -91,6 +91,8 @@ static bool IsInstalled(App& app, const PluginListing& listing) {
 static void DrawGetButton(App& app, const PluginListing& listing,
                           const char* label, float height) {
     bool installed = IsInstalled(app, listing);
+    ImGui::PushID(listing.id.c_str());
+    ImGui::BeginDisabled(installed);
     bool busy = app.marketplaceUi.downloading.valid();
     if (busy && app.marketplaceUi.downloadingId == listing.id) {
         label = "Installing...";

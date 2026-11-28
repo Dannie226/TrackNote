@@ -406,7 +406,7 @@ struct App {
      */
     bool UseNotesFolder(const std::string& path);
     void UseSampleNotes();
-    
+
     /*
      * Creates an account from the login fields. On success loginUi.notice
      * says what to do next and the card goes back to logging in. Returns

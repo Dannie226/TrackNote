@@ -15,6 +15,8 @@
 #include "ui/App.hpp"
 #include "ui/ScreenCapture.hpp"
 
+#include "../packaging/AppPaths.hpp"
+
 // Files dropped on the window are placed in the open note on the next frame
 static void OnDrop(GLFWwindow* window, int count, const char** paths) {
     App* app = static_cast<App*>(glfwGetWindowUserPointer(window));
@@ -86,19 +88,30 @@ int main(int argc, char** argv) {
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    static std::string iniPath = (AppPaths::DataDir() / "imgui.ini").string();
+    ImGui::GetIO().IniFilename = iniPath.c_str();
     ImGui::StyleColorsLight();
     ImGui::GetStyle().FontSizeBase = 15.0f;
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init(glslVersion);
 
-    // Optional argument: the folder to load notes from
-    App app(argc > 1 ? argv[1] : "");
+    // Optional argument: the folder to load notes from. Otherwise a notes
+    // folder in the app's data folder, made on first run
+    std::filesystem::path notesDir =
+        argc > 1 ? std::filesystem::path(argv[1])
+                 : AppPaths::DataDir() / "notes";
+    std::error_code ec;
+    std::filesystem::create_directories(notesDir, ec);
+
+    App app(notesDir.string());
     app.input.addBackend(std::make_unique<GlfwMouseBackend>(window));
 
 #ifdef TRACK_WINDOWS
     WindowsTouchpadReader touchpadReader;
     HWND hwnd = glfwGetWin32Window(window);
-    touchpadReader.Register(hwnd);
+    if (!touchpadReader.Register(hwnd)) {
+        fprintf(stderr, "Touchpad register failed: %lu\n", GetLastError());
+    }
     SetWindowSubclass(hwnd, TouchpadSubclass, 1, (DWORD_PTR)&touchpadReader);
     app.input.addBackend(
         std::make_unique<WindowsTouchpadBackend>(touchpadReader));

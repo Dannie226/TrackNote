@@ -1,4 +1,5 @@
 #include "abstrack/Launcher.hpp"
+#include "../../packaging/AppPaths.hpp"
 
 #include <filesystem>
 #include <cstdlib>
@@ -88,8 +89,17 @@ bool TrackingAppLauncher::Open() {
     const std::filesystem::path path =
         MacBundle::ExecutableDir() / "AbsTrackGui";
 #else
+    // Running from the build folder: where CMake built it
     std::filesystem::path path =
         std::filesystem::u8path(TRACKNOTE_ABSTRACK_APP);
+#ifdef _WIN32
+    // Installed: AbsTrackGui.exe sits next to TrackNote.exe
+    std::error_code beside;
+    std::filesystem::path installed = AppPaths::ExeDir() / "AbsTrackGui.exe";
+    if (std::filesystem::exists(installed, beside)) {
+        path = installed;
+    }
+#endif
     if (const char* appdir = std::getenv("APPDIR"))
         path = std::filesystem::path(appdir) / "usr/libexec/abstrack/AbsTrackGui";
 #endif

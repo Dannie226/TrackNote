@@ -1,7 +1,11 @@
 cmake_minimum_required(VERSION 3.20)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-set(CMAKE_BUILD_TYPE DEBUG)
+# set(CMAKE_BUILD_TYPE DEBUG)
+
+if (NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release)
+endif()
 
 # Oldest macOS the app runs on. Set before project(), ignored elsewhere
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Oldest macOS to run on")
@@ -83,6 +87,14 @@ add_executable(TrackNote
 
     # Lets plugins draw on the open note
     src/plugins/CanvasPluginHost.cpp
+
+        src/ml/GlyphImage.cpp
+
+        ../packaging/AppPaths.cpp
+        src/ml/StrokeExport.h
+        src/ml/NoteIndex.h
+        src/ml/TextIndex.h
+
 )
 # MT's DrawingController isn't built into the app. Its Stroke and Color
 # share names with the app's, and two types with one name crash at runtime
@@ -220,7 +232,8 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_executable(abstrack_linux_poll
         src/abstrack/tracking/linux_poll/poll.c
         src/abstrack/tracking/linux_poll/device.c
-        src/abstrack/tracking/linux_poll/write.c)
+        src/abstrack/tracking/linux_poll/write.c
+    )
     set_target_properties(abstrack_linux_poll PROPERTIES
         OUTPUT_NAME linux_poll
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/abstrack")
@@ -391,7 +404,7 @@ target_compile_definitions(ExamplePluginsTests PRIVATE
 )
 add_test(NAME ExamplePluginsTests COMMAND ExamplePluginsTests)
 set_tests_properties(ExamplePluginsTests PROPERTIES TIMEOUT 60)
-# 
+#
 # add_executable(LibraryTests tests/LibraryTests.cpp)
 # target_link_libraries(LibraryTests PRIVATE tracknote_library)
 # add_test(NAME LibraryTests COMMAND LibraryTests)
@@ -541,6 +554,18 @@ elseif (CMAKE_SYSTEM_NAME STREQUAL Windows)
                 comctl32
                 shell32 # ShellExecuteW, for Open folder
         )
+        if (MINGW)
+            # So users don't need the compiler's runtime DLLs
+            target_link_options(TrackNote PRIVATE -static-libgcc -static-libstdc++ -static)
+            target_link_options(AbsTrackGui PRIVATE -static-libgcc -static-libstdc++ -static)
+        endif()
+
+        install(TARGETS TrackNote AbsTrackGui RUNTIME DESTINATION .)
+        if (TARGET pdfium)
+            install(FILES "${PDFium_DIR}/bin/pdfium.dll" DESTINATION .)
+        endif()
+        install(DIRECTORY assets/ DESTINATION assets)
+        install(FILES libraries/LICENSES.md DESTINATION .)
 elseif (CMAKE_SYSTEM_NAME STREQUAL Darwin)
     target_sources(TrackNote PRIVATE
         src/MacTrackpad/MacTouchpadBackend.cpp

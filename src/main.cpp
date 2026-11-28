@@ -120,6 +120,9 @@ int main(int argc, char** argv) {
     while (!glfwWindowShouldClose(window)) {
 
         glfwPollEvents();
+        // Gives the touchpad back to the system if the editor wasn't open
+        // last frame
+        app.input.endFrame();
 
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();

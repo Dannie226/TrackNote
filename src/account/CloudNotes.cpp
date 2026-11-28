@@ -57,6 +57,12 @@ std::string UploadNote(const ServerClient& server, const std::string& name,
     return Upload(server, "/notes/upload", name, bytes, {});
 }
 
+std::string UploadCollaborationNote(const ServerClient& server,
+                                    const std::string& name,
+                                    const std::string& bytes) {
+    return Upload(server, "/notes/collab/upload", name, bytes, {});
+}
+
 std::string FetchOwnNote(const ServerClient& server, const std::string& name,
                          std::string& bytes) {
     if (!server.Ready()) {

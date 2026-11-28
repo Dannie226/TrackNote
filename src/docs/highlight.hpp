@@ -2,7 +2,7 @@
 
 #include <cstddef>
 #include <imgui.h>
-#include <string>
+#include <string_view>
 #include <vector>
 
 struct GlyphInfo {
@@ -12,7 +12,7 @@ struct GlyphInfo {
     // Includes the current character
     size_t remLength;
 
-    // Position of the glyph on the screen
+    // Position of the glyph in the window
     ImVec2 pos;
 
     // Size of the glyph on the screen
@@ -43,7 +43,7 @@ public:
     // region is used as the width
     // Otherwise, make sure to set the wrap position alongside
     // this function
-    void AddHighlightInfo(const std::string& s, float wrapWidth = 0.0);
+    void AddHighlightInfo(std::string_view s, float wrapWidth = 0.0);
 
     // Draws a box around the indices
     // Does handle multiline boxes
@@ -57,8 +57,10 @@ public:
     // substring search
     void ScrollToIndex(size_t index);
 
+    // Clears the internal state of the highlighter
+    void Clear();
+
 private:
-    ImVec2 windowSize;
-    ImVec2 windowPos;
+    float windowWidth;
     std::vector<GlyphInfo> glyphInfo;
 };

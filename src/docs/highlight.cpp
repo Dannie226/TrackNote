@@ -5,22 +5,22 @@
 TextHighlighter::TextHighlighter() {}
 
 bool TextHighlighter::InfoNeedsUpdate() {
-    ImVec2 pos = ImGui::GetWindowPos();
     ImVec2 size = ImGui::GetWindowSize();
 
-    if (pos.x != windowPos.x || pos.y != windowPos.y ||
-        size.x != windowSize.x || size.y != windowSize.y) {
-        return false;
+    // Because the wrapping only happens on the X
+    // axis, that is the only parameter that matters.
+    // The rest is handled by a bit of math to move
+    // the boxes to the right screenspace location
+    if (size.x != windowWidth) {
+        windowWidth = size.x;
+        glyphInfo.clear();
+        return true;
     }
 
-    windowPos = pos;
-    windowSize = size;
-    glyphInfo.clear();
-
-    return true;
+    return false;
 }
 
-void TextHighlighter::AddHighlightInfo(const std::string& s, float wrapWidth) {
+void TextHighlighter::AddHighlightInfo(std::string_view s, float wrapWidth) {
     if (wrapWidth == 0.0) {
         wrapWidth = ImGui::GetContentRegionAvail().x;
     }
@@ -30,7 +30,7 @@ void TextHighlighter::AddHighlightInfo(const std::string& s, float wrapWidth) {
     ImFontBaked* baked = font->GetFontBaked(fontSize);
 
     float lineHeight = ImGui::GetTextLineHeight();
-    ImVec2 cursorPos = ImGui::GetCursorScreenPos();
+    ImVec2 cursorPos = ImGui::GetCursorPos();
 
     const char* end = s.data() + s.length();
     size_t head = 0;
@@ -78,6 +78,10 @@ void TextHighlighter::HighlightText(std::vector<size_t> indices,
         return;
     }
 
+    // Compute screenspace box offset
+    ImVec2 boxOffset = ImGui::GetWindowPos();
+    boxOffset.y -= ImGui::GetScrollY();
+
     ImDrawList* drawList = ImGui::GetWindowDrawList();
 
     for (auto i : indices) {
@@ -91,9 +95,15 @@ void TextHighlighter::HighlightText(std::vector<size_t> indices,
             GlyphInfo info = glyphInfo[i];
             size_t len = info.remLength < boxLen ? info.remLength : boxLen;
 
+            // Move box to the right screen position
+            // Doing the math manually means that the highlight
+            // info only needs to be reset on resize, not
+            // move or scroll
             ImVec2 highlightMin = info.pos;
+            highlightMin.x += boxOffset.x;
+            highlightMin.y += boxOffset.y;
 
-            ImVec2 highlightMax = info.pos;
+            ImVec2 highlightMax = highlightMin;
             highlightMax.x += info.size.x;
             highlightMax.y += info.size.y;
 
@@ -122,13 +132,21 @@ void TextHighlighter::ScrollToIndex(size_t index) {
 
     ImRect r;
 
+    // Scroll takes in a screenspace coord, therefore I
+    // need to offset the box properly
+    ImVec2 boxOffset = ImGui::GetWindowPos();
+    boxOffset.y -= ImGui::GetScrollY();
+
     GlyphInfo i = glyphInfo[index];
 
     // Just box the first character and
     // scroll to it. It isn't perfect,
-    // but should be more than good enough
+    // but should be good enough
     r.Min = i.pos;
-    r.Max = i.pos;
+    r.Min.x += boxOffset.x;
+    r.Min.y += boxOffset.y;
+
+    r.Max = r.Min;
     r.Max.x += i.pos.x;
     r.Max.y += i.pos.y;
 
@@ -136,4 +154,9 @@ void TextHighlighter::ScrollToIndex(size_t index) {
     // Should be fine... probably...
     ImGui::ScrollToRect(ImGui::GetCurrentWindow(), r,
                         ImGuiScrollFlags_AlwaysCenterY);
+}
+
+void TextHighlighter::Clear() {
+    glyphInfo.clear();
+    windowWidth = 0;
 }

@@ -83,6 +83,7 @@ type Note struct {
 	Name       []byte
 	ObjectID   []byte
 	LastUpdate time.Time
+	Collab     bool
 }
 
 type NoteSharedWith struct {

@@ -5,6 +5,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <climits>
 #include <filesystem>
 #include <fstream>
@@ -35,6 +36,16 @@ void Read(const json& object, const char* key, float& value) {
     auto it = object.find(key);
     if (it != object.end() && it->is_number()) {
         value = it->get<float>();
+    }
+}
+
+// A whole number from low to high. Out of range is pulled in, and a
+// fraction or another type keeps the value
+void Read(const json& object, const char* key, int& value, int low, int high) {
+    auto it = object.find(key);
+    if (it != object.end() && it->is_number_integer()) {
+        long long read = it->get<long long>();
+        value = static_cast<int>(std::clamp<long long>(read, low, high));
     }
 }
 
@@ -88,6 +99,7 @@ json ParseObject(const std::string& text) {
 bool operator==(const SavedSettings& a, const SavedSettings& b) {
     return a.app.autosaveLocal == b.app.autosaveLocal &&
            a.app.autosaveCloud == b.app.autosaveCloud &&
+           a.app.autosaveDelay == b.app.autosaveDelay &&
            a.app.promptOnExitToLibrary == b.app.promptOnExitToLibrary &&
            a.app.crashRecovery == b.app.crashRecovery &&
            a.drawKey == b.drawKey && a.trackpadArea == b.trackpadArea &&
@@ -105,6 +117,7 @@ std::string SettingsToJson(const SavedSettings& settings) {
         {"saving",
          {{"autosaveLocal", settings.app.autosaveLocal},
           {"autosaveCloud", settings.app.autosaveCloud},
+          {"autosaveDelay", settings.app.autosaveDelay},
           {"promptOnExitToLibrary", settings.app.promptOnExitToLibrary},
           {"crashRecovery", settings.app.crashRecovery}}},
         {"trackpad",
@@ -126,6 +139,8 @@ bool SettingsFromJson(const std::string& text, SavedSettings& settings) {
     if (saving != root.end() && saving->is_object()) {
         Read(*saving, "autosaveLocal", settings.app.autosaveLocal);
         Read(*saving, "autosaveCloud", settings.app.autosaveCloud);
+        Read(*saving, "autosaveDelay", settings.app.autosaveDelay,
+             kMinAutosaveDelay, kMaxAutosaveDelay);
         Read(*saving, "promptOnExitToLibrary",
              settings.app.promptOnExitToLibrary);
         Read(*saving, "crashRecovery", settings.app.crashRecovery);

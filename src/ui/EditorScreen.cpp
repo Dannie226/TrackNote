@@ -1810,8 +1810,9 @@ static void DrawSharedSaveButton(App& app, const NoteSummary& note,
                 "Unsaved changes");
             if (app.settings.autosaveCloud) {
                 ImGui::SetItemTooltip("They're saved to the owner's note "
-                                      "when you stop editing for a few "
-                                      "seconds, or press Save");
+                                      "when you stop editing for %d s, or "
+                                      "press Save",
+                                      app.settings.autosaveDelay);
             } else {
                 ImGui::SetItemTooltip("They're saved to the owner's note "
                                       "when you press Save");
@@ -1857,8 +1858,8 @@ static void DrawSaveButton(App& app, const NoteSummary& note,
                            "Unsaved changes");
         if (app.settings.autosaveLocal ||
             (app.settings.autosaveCloud && app.server.Ready())) {
-            ImGui::SetItemTooltip("Autosaves when you stop editing for a "
-                                  "few seconds");
+            ImGui::SetItemTooltip("Autosaves when you stop editing for %d s",
+                                  app.settings.autosaveDelay);
         }
     }
 

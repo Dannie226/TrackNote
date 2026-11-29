@@ -82,6 +82,7 @@ static void TestSettingsStartOff() {
     CHECK(!settings.autosaveCloud);
     CHECK(!settings.promptOnExitToLibrary);
     CHECK(settings.crashRecovery);
+    CHECK(settings.autosaveDelay == 3);
 }
 
 static bool Near(double a, double b) { return std::fabs(a - b) < 1e-9; }

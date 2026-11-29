@@ -971,6 +971,10 @@ void App::UpdateAutosave() {
     }
     double time = SteadySeconds();
     NoteVersion version = VersionOf(canvas->second);
+    // The interval from the Saving tab. Recovery copies keep the default,
+    // so a long interval still protects the work in between
+    ui.localAutosave.SetDelay(settings.autosaveDelay);
+    ui.cloudAutosave.SetDelay(settings.autosaveDelay);
     // A note that was just opened is as it is on disk and in the cloud,
     // so only changes made after this get saved
     if (ui.autosaveNoteId != openNoteId) {

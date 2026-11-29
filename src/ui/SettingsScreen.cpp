@@ -45,6 +45,21 @@ void DrawSavingSettings(App& app) {
                     : "Sign in to autosave to the cloud.");
     ImGui::EndDisabled();
 
+    // Only matters with an autosave on, but kept either way
+    ImGui::BeginDisabled(!settings.autosaveLocal && !settings.autosaveCloud);
+    ImGui::TextUnformatted("Autosave after you stop editing for");
+    ImGui::SetNextItemWidth(220);
+    ImGui::SliderInt("##autosave-delay", &settings.autosaveDelay,
+                     kMinAutosaveDelay, kMaxAutosaveDelay,
+                     settings.autosaveDelay == 1 ? "%d second" : "%d seconds",
+                     ImGuiSliderFlags_AlwaysClamp);
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::TextMuted);
+    ImGui::TextWrapped("Shorter saves more often. Longer waits for a "
+                       "real pause, so fewer saves land mid-thought.");
+    ImGui::PopStyleColor();
+    ImGui::EndDisabled();
+    ImGui::Dummy(ImVec2(0, 2));
+
     Option("Ask to save when going back to the library",
            &settings.promptOnExitToLibrary,
            "Asks to save, not save, or cancel when you leave a note with "

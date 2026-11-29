@@ -85,6 +85,24 @@ static void TestRetryAfterFailure() {
     CHECK(timer.Due(51.0 + kDelay, true));
 }
 
+// The interval setting changes the wait, even one already under way
+static void TestChangedDelay() {
+    AutosaveTimer timer;
+    CHECK(timer.Delay() == AutosaveTimer::kDefaultDelay);
+    timer.SetDelay(10.0);
+    timer.Reset(0.0, Version(0));
+    timer.Update(1.0, Version(1), false);
+    CHECK(!timer.Due(1.0 + kDelay, true));
+    CHECK(!timer.Due(10.9, true));
+    CHECK(timer.Due(11.0, true));
+
+    // Shortened mid wait: due as soon as the new length has passed
+    timer.Update(20.0, Version(2), false);
+    CHECK(!timer.Due(21.5, true));
+    timer.SetDelay(1.0);
+    CHECK(timer.Due(21.5, true));
+}
+
 // Opening another note starts over, with a failed save forgotten
 static void TestReset() {
     AutosaveTimer timer;
@@ -129,6 +147,7 @@ int main() {
     TestNotWhileSaving();
     TestRetryAfterFailure();
     TestReset();
+    TestChangedDelay();
     TestVersionOfCanvas();
     return CheckResult("AutosaveTests");
 }

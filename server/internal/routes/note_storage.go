@@ -51,9 +51,9 @@ func UploadNoteFile(storage *storage.FileStore) http.HandlerFunc {
 			return
 		}
 
-		// Note doesn't exist, therefore it cannot possibly be
+		// If note doesn't exist, it cannot possibly be
 		// collaborating
-		if err != nil {
+		if err == nil {
 			collab, err := q.GetNoteCollab(r.Context(), noteId)
 
 			if err != nil {

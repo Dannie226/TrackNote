@@ -1,15 +1,15 @@
 #include "./App.hpp"
 #include "abstrack/ui/HotkeyEditor.hpp"
 #include "imgui.h"
+#include "imgui_internal.h"
 #include "ui/Icons.hpp"
 #include "ui/Theme.hpp"
 
 #include "../docs/suffix.hpp"
 
 #include <cstring>
+#include <filesystem>
 #include <fstream>
-
-static bool manualSetup = false;
 
 static constexpr float kSidebarWidth = 210.0f;
 static constexpr float kHeaderHeight = 88.0f;
@@ -293,7 +293,8 @@ static void RenderSearchBar(ManualUi& ui, ImVec2& contentSize,
         ImGui::SameLine();
         bool prevButton = ImGui::Button(Icon::SeekUp);
         bool prevKey =
-            ImGui::IsKeyChordPressed(ImGuiKey_Enter | ImGuiMod_Shift);
+            ImGui::IsKeyChordPressed(ImGuiKey_Enter | ImGuiMod_Shift,
+                                     ImGuiInputFlags_Repeat, ImGuiKeyOwner_Any);
 
         if ((prevKey || prevButton) && ui.searchIndices.size() > 0) {
             if (ui.searchIndex > 0) {
@@ -333,11 +334,65 @@ static void RenderSearchBar(ManualUi& ui, ImVec2& contentSize,
     windowPos.y += s.y;
 }
 
+static void LoadManualNames(ManualUi& ui) {
+    std::filesystem::directory_iterator manuals(TRACKNOTE_ASSETS "/manuals");
+
+    for (auto& e : manuals) {
+        if (!e.is_regular_file()) {
+            continue;
+        }
+
+        if (e.path().extension() != ".man") {
+            continue;
+        }
+
+        ui.manuals.push_back(e.path().stem());
+    }
+}
+
+static void RenderManualSelector(ManualUi& manualUi,
+                                 abstrack::HotkeyEditor& hotkeys,
+                                 ImVec2& contentSize, ImVec2& windowPos) {
+    BeginStaticWindow("##manual-selector", contentSize, windowPos);
+
+    if (ImGui::Button("Reload Manuals")) {
+        manualUi.ClearManualDirectory();
+        ImGui::End();
+        return;
+    }
+
+    for (auto& n : manualUi.manuals) {
+        if (ImGui::Button(n.c_str())) {
+            manualUi.manualName.append(n);
+            LoadManualFile(manualUi, n + ".man", hotkeys);
+            ImGui::End();
+            return;
+        }
+    }
+
+    ImGui::End();
+}
+
+static bool RenderManualReturn(ManualUi& manualUi, ImVec2& contentSize,
+                               ImVec2& windowPos) {
+    BeginStaticWindow("##manual-return", ImVec2(contentSize.x, 0), windowPos);
+
+    bool r = ImGui::Button("Return");
+
+    ImVec2 s = ImGui::GetWindowSize();
+    ImGui::End();
+
+    contentSize.y -= s.y;
+    windowPos.y += s.y;
+
+    return r;
+}
+
 void DrawManualScreen(App& app) {
     DrawSidebar(app, kSidebarWidth);
-    if (!manualSetup) {
-        LoadManualFile(app.manualUi, "test_manual.man", app.editorUi.shortcuts);
-        manualSetup = true;
+
+    if (app.manualUi.manuals.size() == 0) {
+        LoadManualNames(app.manualUi);
     }
 
     ImVec2 contentSize = ImGui::GetIO().DisplaySize;
@@ -345,12 +400,21 @@ void DrawManualScreen(App& app) {
     windowPos.x = kSidebarWidth;
     contentSize.x -= kSidebarWidth;
 
-    bool searchBind = ImGui::IsKeyChordPressed(ImGuiKey_F | ImGuiMod_Ctrl);
-
-    app.manualUi.shouldFocusSearch = searchBind;
-
     RenderHeader(app, app.manualUi, contentSize, windowPos);
-    RenderSearchBar(app.manualUi, contentSize, windowPos);
 
-    RenderManualPage(app.manualUi, app.fonts, contentSize, windowPos);
+    if (app.manualUi.manualName.empty()) {
+        RenderManualSelector(app.manualUi, app.editorUi.shortcuts, contentSize,
+                             windowPos);
+    } else {
+        if (RenderManualReturn(app.manualUi, contentSize, windowPos)) {
+            app.manualUi.Clear();
+            return;
+        }
+
+        bool searchBind = ImGui::IsKeyChordPressed(ImGuiKey_F | ImGuiMod_Ctrl);
+
+        app.manualUi.shouldFocusSearch = searchBind;
+        RenderSearchBar(app.manualUi, contentSize, windowPos);
+        RenderManualPage(app.manualUi, app.fonts, contentSize, windowPos);
+    }
 }

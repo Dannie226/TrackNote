@@ -308,6 +308,8 @@ struct ManualUi {
     size_t searchIndex = 0;
     bool shouldScroll = false;
     bool shouldFocusSearch = false;
+    std::vector<std::string> manuals;
+    std::string manualName;
 
     TextHighlighter highlighter;
     //     std::vector<LineEntry> lines;
@@ -316,6 +318,22 @@ struct ManualUi {
     //     TextHighlighter highlighter;
 
     ManualUi() { memset(searchBuf, 0, sizeof(searchBuf)); }
+
+    void Clear() {
+        lines.clear();
+        text.clear();
+        suffixArray.clear();
+        searchIndices.clear();
+        searchLen = 0;
+        memset(searchBuf, 0, sizeof(searchBuf));
+        searchIndex = 0;
+        shouldScroll = false;
+        shouldFocusSearch = false;
+        manualName.clear();
+        highlighter.Clear();
+    }
+
+    void ClearManualDirectory() { manuals.clear(); }
 };
 
 // What the server said about the account

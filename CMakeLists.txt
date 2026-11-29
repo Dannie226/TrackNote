@@ -175,6 +175,7 @@ target_link_libraries(TrackNote PRIVATE
         tracknote_plugin_runtime
         tracknote_account
         tracknote_settings
+        tracknote_templates
 )
 
 # Fonts are read from the source tree, so the app runs from any folder
@@ -348,6 +349,16 @@ add_executable(SettingsFileTests
 )
 target_link_libraries(SettingsFileTests PRIVATE tracknote_settings)
 add_test(NAME SettingsFileTests COMMAND SettingsFileTests)
+
+# Templates new notes start from, kept in the user folder. No UI code
+add_library(tracknote_templates STATIC
+    src/templates/Templates.cpp
+)
+target_include_directories(tracknote_templates PUBLIC src)
+target_link_libraries(tracknote_templates PUBLIC
+    tracknote_library
+    tracknote_settings
+)
 
 # Plugin manifests (see PluginFormat.md). No Lua or UI code, so tests
 # can link it without a window

@@ -158,6 +158,10 @@ ContentArea DrawSidebar(App& app) {
     if (!hasNote) {
         ui::Tooltip("Open a note from the library first");
     }
+    if (NavItem(app, itemWidth, "##nav-library", Icon::Library, "My Library",
+                app.screen == Screen::Library, true)) {
+        app.screen = Screen::Library;
+    }
     if (NavItem(app, itemWidth, "##nav-overlay", Icon::ScreenShare,
                 "Draw on Screen", app.overlayUi.show, true)) {
         app.overlayUi.Toggle();
@@ -166,10 +170,6 @@ ContentArea DrawSidebar(App& app) {
         "Draw over anything on your screen (" +
         ShortcutName(app.editorUi.shortcuts, kShortcutOverlay) + ")";
     ui::Tooltip(overlayTip.c_str());
-    if (NavItem(app, itemWidth, "##nav-library", Icon::Library, "My Library",
-                app.screen == Screen::Library, true)) {
-        app.screen = Screen::Library;
-    }
     if (NavItem(app, itemWidth, "##nav-market", Icon::Store, "Plugin Market",
                 app.screen == Screen::Marketplace, true)) {
         app.screen = Screen::Marketplace;

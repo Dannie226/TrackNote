@@ -170,10 +170,6 @@ static void RenderManualPage(ManualUi& ui, Fonts& fonts, ImVec2& contentSize,
                              ImVec2& windowPos) {
     BeginStaticWindow("##manual-page", contentSize, windowPos);
 
-    if (ImGui::Button("Clear highlight")) {
-        ui.highlighter.Clear();
-    }
-
     bool needsUpdate = ui.highlighter.InfoNeedsUpdate();
 
     for (auto& l : ui.lines) {
@@ -190,7 +186,7 @@ static void RenderManualPage(ManualUi& ui, Fonts& fonts, ImVec2& contentSize,
             break;
 
         case ManualUi::Header3:
-            ImGui::PushFont(fonts.body, 20);
+            ImGui::PushFont(fonts.heading, 20);
             break;
 
         case ManualUi::NormalText:

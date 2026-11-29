@@ -715,6 +715,8 @@ static void FinishDownload(App& app) {
             canvas->second.Replay();
             canvas->second.Comments().Load(std::move(comments));
             canvas->second.MarkSaved();
+            // The listing doesn't say how the owner's pages look
+            app.library.SetBackground(result.id, stored.background);
         } else {
             app.editorUi.canvases.erase(canvas);
             result.error = "the file couldn't be read";

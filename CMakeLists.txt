@@ -32,6 +32,7 @@ add_executable(TrackNote
     src/ui/LoginScreen.cpp
     src/ui/LibraryScreen.cpp
     src/ui/CanvasCue.cpp
+    src/ui/PageBackground.cpp
     src/ui/Theme.cpp
     src/ui/Widgets.cpp
     src/ui/Sidebar.cpp

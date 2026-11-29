@@ -12,6 +12,7 @@
 #include "ui/ExportMenu.hpp"
 #include "ui/ImageTexture.hpp"
 #include "ui/ImportMenu.hpp"
+#include "ui/PageBackground.hpp"
 #include "ui/TrackpadAreaWindow.hpp"
 
 #include "imgui.h"
@@ -1040,7 +1041,8 @@ static void HandleTextClick(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
 // mouse only move the view, like read mode
 static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
                        const std::string& noteId, InputManager& input,
-                       int64_t now, bool viewOnly) {
+                       int64_t now, bool viewOnly,
+                       PageBackground background) {
     ImVec2 min = ImGui::GetCursorScreenPos();
     ImVec2 size = ImGui::GetContentRegionAvail();
     ImVec2 max(min.x + size.x, min.y + size.y);
@@ -1366,6 +1368,16 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->PushClipRect(min, max, true);
     draw->AddRectFilled(min, max, IM_COL32_WHITE);
+    // The view can be turned, so the background covers all four corners
+    Rect seen = {FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX};
+    for (ImVec2 corner : {ImVec2(0, 0), ImVec2(size.x, 0), ImVec2(0, size.y),
+                          size}) {
+        Vector2 p = toWorld(corner.x, corner.y);
+        seen = {std::min(seen.x0, float(p.x)), std::min(seen.y0, float(p.y)),
+                std::max(seen.x1, float(p.x)), std::max(seen.y1, float(p.y))};
+    }
+    DrawPageBackground(draw, background, seen,
+                       float(dSize.x / ui.camera.GetSize().x), toScreen);
     // A PDF's later pages are only drawn once their page is shown
     ui.importer.RenderPage(noteId, canvas.curPageIndex());
     DrawImages(draw, toScreen, ui.importer.Images(noteId), canvas.curPageIndex(),
@@ -1911,6 +1923,26 @@ static void DrawSaveButton(App& app, const NoteSummary& note,
     }
 }
 
+// The paper behind the note's pages
+static void DrawPageMenu(App& app, const NoteSummary& note) {
+    ImGui::SameLine();
+    if (ImGui::Button("Page")) {
+        ImGui::OpenPopup("##page-menu");
+    }
+    ImGui::SetItemTooltip("Blank, lined, grid or dotted pages");
+    if (ImGui::BeginPopup("##page-menu")) {
+        for (PageBackground background :
+             {PageBackground::Blank, PageBackground::Lined,
+              PageBackground::Grid, PageBackground::Dotted}) {
+            if (ImGui::MenuItem(BackgroundName(background), nullptr,
+                                note.background == background)) {
+                app.library.SetBackground(note.id, background);
+            }
+        }
+        ImGui::EndPopup();
+    }
+}
+
 
 
 // Pages like sheets in a notebook, and layers stacked on the current page.
@@ -2110,7 +2142,8 @@ static void GoToPageFromQuickView(EditorUi& ui, Canvas& canvas, int page) {
 // Every page of the note in order, with its images, ink and text boxes.
 // Clicking one, or typing its number, goes there and closes quick view
 static void DrawQuickView(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
-                          const std::string& noteId) {
+                          const std::string& noteId,
+                          PageBackground background) {
     if (ui.quickView && !ImGui::IsPopupOpen("Quick view")) {
         ui.jumpTo[0] = '\0';
         ui.jumpError.clear();
@@ -2206,6 +2239,8 @@ static void DrawQuickView(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
             PreviewFit fit = FitPreview(page, ui.cameraCanvas, min, max);
             auto project = [&](float x, float y) { return fit.At(x, y); };
             draw->PushClipRect(min, max, true);
+            DrawPageBackground(draw, background, fit.frame, fit.scale,
+                               project);
             DrawImages(draw, project, images, i, -1, false);
             DrawPreviewStrokes(draw, fit, page);
             DrawTextBoxes(draw, fonts, project, fit.scale, page.textBoxes, -1,
@@ -2420,6 +2455,7 @@ void DrawEditorScreen(App& app) {
             DrawTools(ui, idle, false);
         }
         DrawViewButtons(ui, canvas);
+        DrawPageMenu(app, *note);
         if (!side) {
             DrawSizeSlider(ui, false);
             DrawColorButtons(ui, false);
@@ -2458,13 +2494,14 @@ void DrawEditorScreen(App& app) {
         DrawSideStrip(ui, idle);
     }
     ui.inputToOverlay = app.overlayUi.show;
-    DrawCanvas(ui, app.fonts, canvas, note->id, app.input, app.now, viewOnly);
+    DrawCanvas(ui, app.fonts, canvas, note->id, app.input, app.now, viewOnly,
+               note->background);
     if (!ui.exporter.IsCapturing()) {
         if (!viewOnly) {
             DrawShapeWindow(ui);
         }
         DrawPagesWindow(ui, canvas, note->id, viewOnly);
-        DrawQuickView(ui, app.fonts, canvas, note->id);
+        DrawQuickView(ui, app.fonts, canvas, note->id, note->background);
         DrawSettingsWindow(app);
         if (!viewOnly) {
             DrawUndoHistory(canvas, ui.showHistory,

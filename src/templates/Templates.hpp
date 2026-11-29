@@ -9,12 +9,14 @@
 /*
  * A note to start new notes from. The user's are note files in the
  * templates folder, named by the file, so a template keeps everything a
- * note does. Its preview is drawn from its pages
+ * note does. Built-in ones are drawn in code and can't be changed. Its
+ * preview is drawn from its pages
  */
 struct Template {
-    std::string id; // the file's name in the templates folder
+    std::string id; // the file's name, or a built-in's name
     std::string name;
     std::string category;
+    bool builtIn = false;
 };
 
 inline constexpr const char* kMyTemplates = "My Templates";
@@ -30,7 +32,7 @@ public:
     explicit TemplateStore(std::string folder) : folder(std::move(folder)) {}
 
     /*
-     * The user's templates, A to Z ignoring case
+     * The built-in templates, then the user's A to Z ignoring case
      */
     std::vector<Template> List() const;
 
@@ -42,7 +44,8 @@ public:
 
     /*
      * Saves a note's content as a template. Returns it, or one with an
-     * empty id if the name is blank, taken or can't be a file name
+     * empty id if the name is blank, taken (built-in names too) or can't
+     * be a file name
      */
     Template Save(const std::string& name, const NoteSummary& note,
                   const UndoTree& tree);

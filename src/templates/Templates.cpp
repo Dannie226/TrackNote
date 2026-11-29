@@ -163,3 +163,31 @@ Template TemplateStore::Save(const std::string& name, const NoteSummary& note,
     }
     return saved;
 }
+
+bool TemplateStore::Rename(Template& t, const std::string& name) {
+    std::string clean = CleanName(name);
+    if (t.builtIn || clean.empty()) {
+        return false;
+    }
+    for (const Template& other : List()) {
+        if (other.id != t.id && Lower(other.name) == Lower(clean)) {
+            return false;
+        }
+    }
+    std::string id = clean + kExtension;
+    std::error_code error;
+    fs::rename(fs::u8path(folder) / fs::u8path(t.id),
+               fs::u8path(folder) / fs::u8path(id), error);
+    if (error) {
+        return false;
+    }
+    t.id = id;
+    t.name = clean;
+    return true;
+}
+
+bool TemplateStore::Delete(const Template& t) {
+    std::error_code error;
+    return !t.builtIn &&
+           fs::remove(fs::u8path(folder) / fs::u8path(t.id), error);
+}

@@ -1923,13 +1923,20 @@ static void DrawSaveButton(App& app, const NoteSummary& note,
     }
 }
 
-// The paper behind the note's pages
-static void DrawPageMenu(App& app, const NoteSummary& note) {
+// The paper behind the note's pages, and saving it as a template
+static void DrawPageMenu(App& app, const NoteSummary& note, Canvas& canvas) {
     ImGui::SameLine();
     if (ImGui::Button("Page")) {
         ImGui::OpenPopup("##page-menu");
     }
-    ImGui::SetItemTooltip("Blank, lined, grid or dotted pages");
+    ImGui::SetItemTooltip("Blank, lined, grid or dotted pages, or save the "
+                          "note as a template");
+    const TemplatesUi& templates = app.templatesUi;
+    if (ImGui::GetTime() < templates.savedUntil) {
+        ImGui::SameLine();
+        MutedText(("Saved as template \"" + templates.saved + "\"").c_str());
+    }
+    bool save = false;
     if (ImGui::BeginPopup("##page-menu")) {
         for (PageBackground background :
              {PageBackground::Blank, PageBackground::Lined,
@@ -1939,8 +1946,17 @@ static void DrawPageMenu(App& app, const NoteSummary& note) {
                 app.library.SetBackground(note.id, background);
             }
         }
+        ImGui::Separator();
+        save = ImGui::MenuItem("Save as Template...");
         ImGui::EndPopup();
     }
+    // Opened out here, since a popup opened in the menu would close with it
+    if (save) {
+        // Text being typed goes in too
+        StopEditingText(app.editorUi);
+        OpenSaveTemplate(app, note.title);
+    }
+    DrawSaveTemplate(app, note, canvas.GetTree());
 }
 
 
@@ -2472,7 +2488,7 @@ void DrawEditorScreen(App& app) {
             DrawTools(ui, idle, false);
         }
         DrawViewButtons(ui, canvas);
-        DrawPageMenu(app, *note);
+        DrawPageMenu(app, *note, canvas);
         if (!side) {
             DrawSizeSlider(ui, false);
             DrawColorButtons(ui, false);

@@ -6,32 +6,100 @@
 #include "imgui.h"
 
 #include <algorithm>
+#include <cfloat>
+#include <cstdio>
 
 static const char* kPopup = "New Note##templates";
+static const char* kSavePopup = "Save as Template";
 static const char* kCategories[] = {"Basic", "Structured", kMyTemplates};
 // The part of a note a preview shows, about what the editor shows
 static const Vector2 kPreviewArea = Vector2(1088, 640);
 
-void OpenTemplatePicker(App& app) {
+static void LoadTemplates(App& app) {
     TemplatesUi& ui = app.templatesUi;
     ui.templates = app.templates.List();
     ui.previews.clear();
     ui.backgrounds.clear();
-    ui.error.clear();
+    ui.renaming.clear();
+    ui.deleting.clear();
     for (const Template& t : ui.templates) {
         NoteSummary note;
         app.templates.Load(t, note, ui.previews[t.id]);
         ui.backgrounds[t.id] = note.background;
     }
+}
+
+void OpenTemplatePicker(App& app) {
+    LoadTemplates(app);
+    app.templatesUi.error.clear();
     ImGui::OpenPopup(kPopup);
 }
 
+// Rename and Delete under one of the user's templates. Delete asks first
+static void DrawTemplateActions(App& app, const Template& t) {
+    TemplatesUi& ui = app.templatesUi;
+    if (ui.renaming == t.id) {
+        if (ui.focusName) {
+            ImGui::SetKeyboardFocusHere();
+            ui.focusName = false;
+        }
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (ImGui::InputText("##name", ui.name, sizeof(ui.name),
+                             ImGuiInputTextFlags_EnterReturnsTrue)) {
+            Template renamed = t;
+            if (app.templates.Rename(renamed, ui.name)) {
+                ui.reload = true;
+            } else {
+                ui.error = "That name is blank, taken or can't be a file name";
+            }
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            ui.renaming.clear();
+        }
+        return;
+    }
+    ImGui::TextUnformatted(t.name.c_str());
+    if (ui.deleting == t.id) {
+        if (ImGui::SmallButton("Delete it")) {
+            if (app.templates.Delete(t)) {
+                ui.reload = true;
+            } else {
+                ui.error = "Couldn't delete \"" + t.name + "\"";
+            }
+        }
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Keep")) {
+            ui.deleting.clear();
+        }
+        return;
+    }
+    if (ImGui::SmallButton("Rename")) {
+        ui.renaming = t.id;
+        ui.focusName = true;
+        ui.deleting.clear();
+        snprintf(ui.name, sizeof(ui.name), "%s", t.name.c_str());
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Delete")) {
+        ui.deleting = t.id;
+        ui.renaming.clear();
+    }
+}
+
 // A page-shaped preview, then the name. Returns true when clicked
-static bool DrawTemplateTile(TemplatesUi& ui, const Template& t,
-                             float width) {
+static bool DrawTemplateTile(App& app, const Template& t, float width) {
+    TemplatesUi& ui = app.templatesUi;
     float previewHeight = width * kPreviewArea.y / kPreviewArea.x * 0.8f;
+    // Padding, the preview, then a line of text, and the user's get
+    // their buttons under it
+    const ImGuiStyle& style = ImGui::GetStyle();
+    float height = 20 + previewHeight + style.ItemSpacing.y +
+                   ImGui::GetTextLineHeightWithSpacing();
+    if (!t.builtIn) {
+        height += ImGui::GetFrameHeightWithSpacing();
+    }
     ImGui::PushID(t.id.c_str());
-    ui::BeginTile("##tile", ImVec2(width, previewHeight + 56));
+    ui::BeginTile("##tile", ImVec2(width, height));
     ImVec2 min = ImGui::GetCursorScreenPos();
     ImVec2 size(ImGui::GetContentRegionAvail().x, previewHeight);
     ImVec2 max(min.x + size.x, min.y + size.y);
@@ -44,15 +112,20 @@ static bool DrawTemplateTile(TemplatesUi& ui, const Template& t,
                         ui.backgrounds[t.id]);
     }
     draw->AddRect(min, max, Palette::CardBorder, 4);
-    ImGui::TextUnformatted(t.name.c_str());
-    bool clicked = ui::EndTile();
+    if (t.builtIn) {
+        ImGui::TextUnformatted(t.name.c_str());
+    } else {
+        DrawTemplateActions(app, t);
+    }
+    // A click while renaming or deleting is for that, not to make a note
+    bool clicked = ui::EndTile() && ui.renaming.empty() && ui.deleting.empty();
     ImGui::PopID();
     return clicked;
 }
 
 // One category's templates in a grid as wide as the window
-static const Template* DrawCategory(TemplatesUi& ui,
-                                    const char* category) {
+static const Template* DrawCategory(App& app, const char* category) {
+    TemplatesUi& ui = app.templatesUi;
     ImGui::SeparatorText(category);
     std::vector<const Template*> shown;
     for (const Template& t : ui.templates) {
@@ -73,7 +146,7 @@ static const Template* DrawCategory(TemplatesUi& ui,
     if (ImGui::BeginTable(category, columns)) {
         for (const Template* t : shown) {
             ImGui::TableNextColumn();
-            if (DrawTemplateTile(ui, *t, ImGui::GetContentRegionAvail().x)) {
+            if (DrawTemplateTile(app, *t, ImGui::GetContentRegionAvail().x)) {
                 picked = t;
             }
         }
@@ -94,11 +167,13 @@ void DrawTemplatePicker(App& app) {
         return;
     }
     ImGui::TextDisabled("Pick a template to start the note from");
+    // Esc while renaming only stops the rename
+    bool renaming = !ui.renaming.empty();
     float footer = ImGui::GetFrameHeightWithSpacing() * 2;
     ImGui::BeginChild("##templates", ImVec2(0, -footer));
     const Template* picked = nullptr;
     for (const char* category : kCategories) {
-        if (const Template* t = DrawCategory(ui, category)) {
+        if (const Template* t = DrawCategory(app, category)) {
             picked = t;
         }
         ImGui::Spacing();
@@ -116,8 +191,59 @@ void DrawTemplatePicker(App& app) {
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
                            "%s", ui.error.c_str());
     }
+    if (ImGui::Button("Cancel") ||
+        (ImGui::IsKeyPressed(ImGuiKey_Escape) && !renaming)) {
+        ImGui::CloseCurrentPopup();
+    }
+    // After the grid, which points into the list
+    if (ui.reload) {
+        ui.reload = false;
+        ui.error.clear();
+        LoadTemplates(app);
+    }
+    ImGui::EndPopup();
+}
+
+void OpenSaveTemplate(App& app, const std::string& title) {
+    TemplatesUi& ui = app.templatesUi;
+    snprintf(ui.name, sizeof(ui.name), "%s", title.c_str());
+    ui.error.clear();
+    ImGui::OpenPopup(kSavePopup);
+}
+
+void DrawSaveTemplate(App& app, const NoteSummary& note,
+                      const UndoTree& tree) {
+    TemplatesUi& ui = app.templatesUi;
+    if (!ImGui::BeginPopupModal(kSavePopup, nullptr,
+                                ImGuiWindowFlags_AlwaysAutoResize |
+                                    ImGuiWindowFlags_NoSavedSettings)) {
+        return;
+    }
+    ImGui::TextUnformatted("New notes made from it start with this note's "
+                           "pages and background");
+    if (ImGui::IsWindowAppearing()) {
+        ImGui::SetKeyboardFocusHere();
+    }
+    ImGui::SetNextItemWidth(320);
+    bool enter = ImGui::InputText("Name", ui.name, sizeof(ui.name),
+                                  ImGuiInputTextFlags_EnterReturnsTrue);
+    if (ImGui::Button("Save") || enter) {
+        Template saved = app.templates.Save(ui.name, note, tree);
+        if (saved.id.empty()) {
+            ui.error = "That name is blank, taken or can't be a file name";
+        } else {
+            ui.saved = saved.name;
+            ui.savedUntil = ImGui::GetTime() + 4;
+            ImGui::CloseCurrentPopup();
+        }
+    }
+    ImGui::SameLine();
     if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
         ImGui::CloseCurrentPopup();
+    }
+    if (!ui.error.empty()) {
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
+                           "%s", ui.error.c_str());
     }
     ImGui::EndPopup();
 }

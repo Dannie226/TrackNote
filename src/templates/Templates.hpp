@@ -50,6 +50,13 @@ public:
     Template Save(const std::string& name, const NoteSummary& note,
                   const UndoTree& tree);
 
+    /*
+     * Only the user's own templates. Notes made from one keep their own
+     * copy of it. Rename takes the same names Save does
+     */
+    bool Rename(Template& t, const std::string& name);
+    bool Delete(const Template& t);
+
 private:
     std::string folder;
 };

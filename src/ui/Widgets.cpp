@@ -66,6 +66,37 @@ void EndCard() {
     ImGui::Dummy(ImVec2(0, 16));
 }
 
+bool BeginTile(const char* id, ImVec2 size) {
+    ImVec2 pos = ImGui::GetCursorScreenPos();
+    bool hovered =
+        ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
+        ImGui::IsMouseHoveringRect(pos, ImVec2(pos.x + size.x, pos.y + size.y));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, Palette::CardBg);
+    ImGui::PushStyleColor(ImGuiCol_Border,
+                          hovered ? Palette::Accent : Palette::CardBorder);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 10);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10, 10));
+    // The theme turns child borders off, and a tile needs its outline
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1);
+    // The wheel scrolls whatever the tiles are in
+    ImGui::BeginChild(id, size,
+                      ImGuiChildFlags_Borders |
+                          ImGuiChildFlags_AlwaysUseWindowPadding,
+                      ImGuiWindowFlags_NoScrollbar |
+                          ImGuiWindowFlags_NoScrollWithMouse);
+    return hovered;
+}
+
+bool EndTile() {
+    bool clicked = ImGui::IsWindowHovered() &&
+                   ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+                   !ImGui::IsAnyItemHovered();
+    ImGui::EndChild();
+    ImGui::PopStyleVar(3);
+    ImGui::PopStyleColor(2);
+    return clicked;
+}
+
 void ToolbarLabel(const char* text) {
     ImGui::PushStyleColor(ImGuiCol_Text, Palette::BarText);
     ImGui::TextUnformatted(text);

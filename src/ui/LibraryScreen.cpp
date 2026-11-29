@@ -109,11 +109,9 @@ static void DrawHeader(App& app, ImVec2 origin, float width) {
     right -= folderWidth + 12;
     ImGui::SetCursorScreenPos(ImVec2(right - newWidth, y));
     if (ui::Button("##new-note", app.fonts, Icon::FilePlus, "New Note", true)) {
-        std::string id = app.library.CreateNote(ui.query.folderId, app.now);
-        if (!id.empty()) {
-            app.OpenNote(id);
-        }
+        OpenTemplatePicker(app);
     }
+    DrawTemplatePicker(app);
 
     right -= newWidth + 12;
     float searchWidth = std::min(260.0f, std::max(140.0f, width * 0.22f));

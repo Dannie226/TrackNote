@@ -2026,10 +2026,27 @@ static void DrawPreviewStrokes(ImDrawList* draw, const PreviewFit& fit,
     }
 }
 
-static void DrawPagePreview(ImDrawList* draw, ImVec2 min, ImVec2 max,
-                            const Page& page, Vector2 canvasSize) {
+// Text is too small to read here, so each box is a bar about as long as
+// its text
+static void DrawPreviewText(ImDrawList* draw, const PreviewFit& fit,
+                            const Page& page) {
+    for (const TextBox& box : page.textBoxes) {
+        float length = std::min(box.width, box.size * 0.5f * box.text.size());
+        draw->AddRectFilled(fit.At(box.x, box.y + box.size * 0.25f),
+                            fit.At(box.x + length, box.y + box.size * 0.85f),
+                            IM_COL32(100, 116, 139, 160), 2);
+    }
+}
+
+void DrawPagePreview(ImDrawList* draw, ImVec2 min, ImVec2 max,
+                     const Page& page, Vector2 canvasSize,
+                     PageBackground background) {
     draw->PushClipRect(min, max, true);
-    DrawPreviewStrokes(draw, FitPreview(page, canvasSize, min, max), page);
+    PreviewFit fit = FitPreview(page, canvasSize, min, max);
+    DrawPageBackground(draw, background, fit.frame, fit.scale,
+                       [&](float x, float y) { return fit.At(x, y); });
+    DrawPreviewStrokes(draw, fit, page);
+    DrawPreviewText(draw, fit, page);
     draw->PopClipRect();
 }
 

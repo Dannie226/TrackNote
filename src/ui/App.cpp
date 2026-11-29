@@ -469,6 +469,20 @@ bool App::SaveOpenNote() {
     return true;
 }
 
+// A second note with the same title gets a number. If every title is
+// taken the note keeps its "Untitled Note" name. Returns its id
+static std::string NameNewNote(Library& library, const std::string& id,
+                               const std::string& title) {
+    for (int i = 1; i <= 9; i++) {
+        std::string tried = i == 1 ? title : title + " " + std::to_string(i);
+        std::string renamed = library.RenameNote(id, tried);
+        if (!renamed.empty()) {
+            return renamed;
+        }
+    }
+    return id;
+}
+
 // "Screen Drawing 2026-11-22 15.04". No colon, since titles are file names
 static std::string ScreenDrawingTitle(int64_t now) {
     std::time_t time = static_cast<std::time_t>(now);
@@ -498,17 +512,8 @@ bool App::SaveOverlayAsNote() {
         ui.saveMessage = "Couldn't make a note in your notes folder";
         return false;
     }
-    // Two saves in a minute get a number. If every title is taken the
-    // note keeps its "Untitled Note" name
     std::string title = ScreenDrawingTitle(now);
-    for (int i = 1; i <= 9; i++) {
-        std::string tried = i == 1 ? title : title + " " + std::to_string(i);
-        std::string renamed = library.RenameNote(id, tried);
-        if (!renamed.empty()) {
-            id = renamed;
-            break;
-        }
-    }
+    id = NameNewNote(library, id, title);
 
     // The editor shows the note's top-left canvas-sized area when it
     // opens, so the screen is fitted into the canvas as last drawn
@@ -532,6 +537,33 @@ bool App::SaveOverlayAsNote() {
         "Saved as \"" + (note ? note->title : title) + "\" in your library";
     ui.saveFailed = false;
     ui.savedNoteId = id;
+    return true;
+}
+
+bool App::NewNoteFromTemplate(const Template& t) {
+    std::string id = library.CreateNote(libraryUi.query.folderId, now);
+    if (id.empty()) {
+        return false;
+    }
+    // A blank note keeps the usual "Untitled Note"
+    if (t.builtIn && t.id == "Blank") {
+        OpenNote(id);
+        return true;
+    }
+    id = NameNewNote(library, id, t.name);
+    // The note gets a copy, so editing it leaves the template as it was
+    NoteSummary stored;
+    Canvas& canvas = editorUi.canvases[id];
+    if (!templates.Load(t, stored, canvas)) {
+        DeleteLocalNote(id);
+        return false;
+    }
+    library.SetBackground(id, stored.background);
+    // Sample notes can't be saved, so the note opens unsaved instead
+    if (library.SaveContent(id, canvas.GetTree(), {}, now)) {
+        canvas.MarkSaved();
+    }
+    OpenNote(id);
     return true;
 }
 

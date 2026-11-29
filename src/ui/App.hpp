@@ -17,10 +17,12 @@
 #include "server/Server.hpp"
 #include "settings/AppSettings.hpp"
 #include "settings/SettingsFile.hpp"
+#include "templates/Templates.hpp"
 #include "tools/ColorOptions.hpp"
 #include "ui/CommentsUi.hpp"
 #include "ui/ShareDialog.hpp"
 #include "ui/Shortcuts.hpp"
+#include "ui/TemplatePicker.hpp"
 #include "ui/Theme.hpp"
 
 #include <cstdint>
@@ -392,6 +394,9 @@ struct App {
     TrackingAppLauncher trackingApp;
     OverlayUi overlayUi;
 
+    TemplateStore templates{TemplatesFolder()};
+    TemplatesUi templatesUi;
+
     int64_t now = 0; // unix seconds, refreshed every frame
 
     // Installed plugins, loaded from pluginsFolder (PluginFormat.md).
@@ -445,6 +450,12 @@ struct App {
      * overlay. False, with overlayUi.saveMessage saying why, if it can't
      */
     bool SaveOverlayAsNote();
+
+    /*
+     * Makes a note from the template in the folder the library shows,
+     * named after it, and opens it. False if it can't be made
+     */
+    bool NewNoteFromTemplate(const Template& t);
 
     /*
      * Saves the open note to the cloud in the background, once signed in.
@@ -574,6 +585,14 @@ void DrawEditorScreen(App& app);
  */
 void DrawStrokes(ImDrawList* draw, ImVec2 min, const Camera& camera,
                  Vector2 canvasSize, const Canvas& canvas);
+
+/*
+ * A page fitted between min and max: its background, strokes, and a bar
+ * where each text box is. canvasSize is the part of the note it shows
+ */
+void DrawPagePreview(ImDrawList* draw, ImVec2 min, ImVec2 max,
+                     const Page& page, Vector2 canvasSize,
+                     PageBackground background = PageBackground::Blank);
 void DrawMarketplaceScreen(App& app);
 void DrawPluginsScreen(App& app);
 

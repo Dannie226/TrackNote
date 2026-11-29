@@ -22,6 +22,8 @@ struct TemplatesUi {
     bool focusName = false;
     std::string deleting; // the id of the one asking to be sure
     char name[128] = "";  // being typed, to save or rename
+    // Line counts picked on the tiles, kept while the app is open
+    std::map<std::string, int> lines;
     std::string saved;    // the last template saved from the editor
     double savedUntil = 0;
 };

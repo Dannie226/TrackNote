@@ -19,6 +19,12 @@ static const Vector2 kPreviewArea = Vector2(1088, 640);
 static void LoadTemplates(App& app) {
     TemplatesUi& ui = app.templatesUi;
     ui.templates = app.templates.List();
+    for (Template& t : ui.templates) {
+        auto picked = ui.lines.find(t.id);
+        if (t.lines > 0 && picked != ui.lines.end()) {
+            t.lines = picked->second;
+        }
+    }
     ui.previews.clear();
     ui.backgrounds.clear();
     ui.renaming.clear();
@@ -87,8 +93,23 @@ static void DrawTemplateActions(App& app, const Template& t) {
     }
 }
 
+// How many lines the notes area has, for templates like Cornell notes.
+// The preview is drawn again with the new count
+static void DrawLineCount(App& app, Template& t) {
+    TemplatesUi& ui = app.templatesUi;
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (ImGui::SliderInt("##lines", &t.lines, kMinLines, kMaxLines,
+                         "%d lines")) {
+        ui.lines[t.id] = t.lines;
+        ui.previews.erase(t.id);
+        NoteSummary note;
+        app.templates.Load(t, note, ui.previews[t.id]);
+    }
+    ImGui::SetItemTooltip("Lines in the notes area");
+}
+
 // A page-shaped preview, then the name. Returns true when clicked
-static bool DrawTemplateTile(App& app, const Template& t, float width) {
+static bool DrawTemplateTile(App& app, Template& t, float width) {
     TemplatesUi& ui = app.templatesUi;
     float previewHeight = width * kPreviewArea.y / kPreviewArea.x * 0.8f;
     // Padding, the preview, then a line of text, and the user's get
@@ -96,7 +117,7 @@ static bool DrawTemplateTile(App& app, const Template& t, float width) {
     const ImGuiStyle& style = ImGui::GetStyle();
     float height = 20 + previewHeight + style.ItemSpacing.y +
                    ImGui::GetTextLineHeightWithSpacing();
-    if (!t.builtIn) {
+    if (!t.builtIn || t.lines > 0) {
         height += ImGui::GetFrameHeightWithSpacing();
     }
     ImGui::PushID(t.id.c_str());
@@ -115,6 +136,9 @@ static bool DrawTemplateTile(App& app, const Template& t, float width) {
     draw->AddRect(min, max, Palette::CardBorder, 4);
     if (t.builtIn) {
         ImGui::TextUnformatted(t.name.c_str());
+        if (t.lines > 0) {
+            DrawLineCount(app, t);
+        }
     } else {
         DrawTemplateActions(app, t);
     }
@@ -128,8 +152,8 @@ static bool DrawTemplateTile(App& app, const Template& t, float width) {
 static const Template* DrawCategory(App& app, const char* category) {
     TemplatesUi& ui = app.templatesUi;
     ImGui::SeparatorText(category);
-    std::vector<const Template*> shown;
-    for (const Template& t : ui.templates) {
+    std::vector<Template*> shown;
+    for (Template& t : ui.templates) {
         if (t.category == category) {
             shown.push_back(&t);
         }
@@ -145,7 +169,7 @@ static const Template* DrawCategory(App& app, const char* category) {
                                   (kTileWidth + spacing)));
     const Template* picked = nullptr;
     if (ImGui::BeginTable(category, columns)) {
-        for (const Template* t : shown) {
+        for (Template* t : shown) {
             ImGui::TableNextColumn();
             if (DrawTemplateTile(app, *t, ImGui::GetContentRegionAvail().x)) {
                 picked = t;

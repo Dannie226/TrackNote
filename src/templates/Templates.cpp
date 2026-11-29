@@ -60,18 +60,20 @@ static void AddText(Canvas& canvas, float x, float y, const char* text) {
     canvas.RecordTextBox(0, box, typed);
 }
 
-// Cues on the left, notes on the right, a summary at the bottom
-static void DrawCornell(Canvas& canvas) {
+// Cues on the left, notes on the right, a summary at the bottom. The
+// notes area has that many of the background's lines
+static void DrawCornell(Canvas& canvas, int lines) {
+    float bottom = 64 + 32.0f * (lines + 1);
     AddText(canvas, 16, 8, "# Title");
     AddLine(canvas, 0, 64, kPageWidth, 64);
-    AddLine(canvas, 256, 64, 256, 544);
-    AddLine(canvas, 0, 544, kPageWidth, 544);
+    AddLine(canvas, 256, 64, 256, bottom);
+    AddLine(canvas, 0, bottom, kPageWidth, bottom);
     AddText(canvas, 16, 72, "**Cues**");
     AddText(canvas, 272, 72, "**Notes**");
-    AddText(canvas, 16, 552, "**Summary**");
+    AddText(canvas, 16, bottom + 8, "**Summary**");
 }
 
-static void DrawMeeting(Canvas& canvas) {
+static void DrawMeeting(Canvas& canvas, int) {
     AddText(canvas, 16, 8, "# Meeting Notes");
     AddLine(canvas, 0, 64, kPageWidth, 64);
     AddText(canvas, 16, 72, "**Date:**");
@@ -85,22 +87,23 @@ struct BuiltIn {
     const char* name;
     const char* category;
     PageBackground background;
-    void (*draw)(Canvas&);
+    void (*draw)(Canvas&, int lines);
+    int lines; // the default, 0 when it has no notes area to size
 };
 
 static const BuiltIn kBuiltIns[] = {
-    {"Blank", "Basic", PageBackground::Blank, nullptr},
-    {"Lined", "Basic", PageBackground::Lined, nullptr},
-    {"Grid", "Basic", PageBackground::Grid, nullptr},
-    {"Dotted", "Basic", PageBackground::Dotted, nullptr},
-    {"Cornell Notes", "Structured", PageBackground::Lined, DrawCornell},
-    {"Meeting Notes", "Structured", PageBackground::Lined, DrawMeeting},
+    {"Blank", "Basic", PageBackground::Blank, nullptr, 0},
+    {"Lined", "Basic", PageBackground::Lined, nullptr, 0},
+    {"Grid", "Basic", PageBackground::Grid, nullptr, 0},
+    {"Dotted", "Basic", PageBackground::Dotted, nullptr, 0},
+    {"Cornell Notes", "Structured", PageBackground::Lined, DrawCornell, 14},
+    {"Meeting Notes", "Structured", PageBackground::Lined, DrawMeeting, 0},
 };
 
 std::vector<Template> TemplateStore::List() const {
     std::vector<Template> list;
     for (const BuiltIn& b : kBuiltIns) {
-        list.push_back({b.name, b.name, b.category, true});
+        list.push_back({b.name, b.name, b.category, true, b.lines});
     }
     std::vector<Template> mine;
     std::error_code error;
@@ -127,7 +130,10 @@ bool TemplateStore::Load(const Template& t, NoteSummary& note,
             if (t.id == b.name) {
                 note.background = b.background;
                 if (b.draw) {
-                    b.draw(canvas);
+                    int lines = b.lines > 0 ? std::clamp(t.lines, kMinLines,
+                                                         kMaxLines)
+                                            : 0;
+                    b.draw(canvas, lines);
                 }
                 return true;
             }

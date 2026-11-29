@@ -17,9 +17,14 @@ struct Template {
     std::string name;
     std::string category;
     bool builtIn = false;
+    // Ruled lines in the notes area, for the built-ins that have one, like
+    // Cornell notes. 0 for the rest
+    int lines = 0;
 };
 
 inline constexpr const char* kMyTemplates = "My Templates";
+inline constexpr int kMinLines = 4;
+inline constexpr int kMaxLines = 40;
 
 /*
  * "templates" in the user's TrackNote folder, next to plugins and

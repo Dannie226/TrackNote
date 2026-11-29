@@ -77,6 +77,40 @@ static void TestBuiltIns() {
     CHECK(!store.Load({"Nope", "Nope", "Basic", true}, note, unknown));
 }
 
+// The y of the Cornell summary heading, the last text box
+static float SummaryY(const Canvas& canvas) {
+    return canvas.page(0).textBoxes.back().y;
+}
+
+// Cornell notes can have more or fewer lines between the two rules. The
+// summary moves down with them, and counts out of range are clamped
+static void TestCornellLineCount() {
+    TemplateStore store(FreshFolder("tracknote-templates-lines").string());
+    Template cornell = *Find(store.List(), "Cornell Notes");
+    CHECK(cornell.lines == 14);
+    CHECK(Find(store.List(), "Grid")->lines == 0);
+
+    NoteSummary note;
+    Canvas standard;
+    store.Load(cornell, note, standard);
+    CHECK(SummaryY(standard) == 64 + 32 * 15 + 8);
+
+    cornell.lines = 25;
+    Canvas longer;
+    store.Load(cornell, note, longer);
+    CHECK(SummaryY(longer) == 64 + 32 * 26 + 8);
+    CHECK(StrokeCount(longer) == 3);
+
+    cornell.lines = 1000;
+    Canvas most;
+    store.Load(cornell, note, most);
+    CHECK(SummaryY(most) == 64 + 32 * (kMaxLines + 1) + 8);
+    cornell.lines = 0;
+    Canvas fewest;
+    store.Load(cornell, note, fewest);
+    CHECK(SummaryY(fewest) == 64 + 32 * (kMinLines + 1) + 8);
+}
+
 // A note made from Cornell notes keeps its sections and headings once
 // it's saved and opened again
 static void TestBuiltInSurvivesSaving() {
@@ -241,6 +275,7 @@ static void TestSetBackgroundSaves() {
 int main() {
     TestBuiltIns();
     TestBuiltInSurvivesSaving();
+    TestCornellLineCount();
     TestSaveAndLoad();
     TestRenameAndDelete();
     TestNoteFromTemplate();

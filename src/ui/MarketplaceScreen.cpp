@@ -91,8 +91,6 @@ static bool IsInstalled(App& app, const PluginListing& listing) {
 static void DrawGetButton(App& app, const PluginListing& listing,
                           const char* label, float height) {
     bool installed = IsInstalled(app, listing);
-    ImGui::PushID(listing.id.c_str());
-    ImGui::BeginDisabled(installed);
     bool busy = app.marketplaceUi.downloading.valid();
     if (busy && app.marketplaceUi.downloadingId == listing.id) {
         label = "Installing...";
@@ -102,7 +100,7 @@ static void DrawGetButton(App& app, const PluginListing& listing,
     if (ui::Button("##get", app.fonts, installed ? Icon::Check : Icon::Download,
                    installed ? "Installed" : label, !installed, height)) {
         InstallPlugin(app, listing);
-    }
+                   }
     ImGui::EndDisabled();
     ImGui::PopID();
 }

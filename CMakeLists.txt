@@ -94,6 +94,7 @@ add_executable(TrackNote
         src/ml/StrokeExport.h
         src/ml/NoteIndex.h
         src/ml/TextIndex.h
+        src/ml/Speech.h
 
 )
 # MT's DrawingController isn't built into the app. Its Stroke and Color

@@ -38,6 +38,8 @@
 #include "../../packaging/AppPaths.hpp"
 #include "ml/GlyphImage.hpp"
 #include "ml/NoteIndex.h"
+#include "ml/Speech.h"
+#include "ml/PythonRunner.h"
 #include "ml/StrokeExport.h"
 #include "ml/TextIndex.h"
 
@@ -92,8 +94,10 @@ static void TestRecognize(Canvas& canvas, const char* expected, std::string& res
     std::ofstream("glyph.raw", std::ios::binary)
         .write(reinterpret_cast<const char*>(img.data()), img.size());
 
-    int code = std::system(
-        ".venv\\Scripts\\python.exe src\\ml\\recognition.py assets\\models\\letters.tflite glyph.raw > result.txt 2> error.txt");
+    int code = pyrun::Run(std::filesystem::path("src") / "ml" / "recognition.py",
+                          {pyrun::Quoted(std::filesystem::path("assets") / "models" / "letters.tflite"),
+                           "glyph.raw"},
+                          "result.txt", "error.txt");
 
     std::ifstream in("result.txt");
     std::string text((std::istreambuf_iterator<char>(in)),
@@ -232,7 +236,8 @@ static void ConvertToLatex(Canvas& canvas) {
         return;
     }
     std::remove("latex_result.tex");
-    int code = std::system(".venv\\Scripts\\python.exe src\\ml\\latex.py latex_strokes.json latex_result.tex 2> latex_error.txt");
+    int code = pyrun::Run(std::filesystem::path("src") / "ml" / "latex.py",
+                          {"latex_strokes.json", "latex_result.tex"}, {}, "latex_error.txt");
     std::string latex = ReadSmall("latex_result.tex");
     if (code != 0 || latex.empty()) {
         std::string why = ReadSmall("latex_error.txt");
@@ -291,6 +296,59 @@ static void DrawLatexWindow(Canvas& canvas) {
         ImGui::PopID();
     }
     if (!any) ImGui::TextDisabled("No conversions on this page");
+    ImGui::End();
+}
+
+// ---------------------------------------------------------------------------
+// Read aloud
+// ---------------------------------------------------------------------------
+
+// The text of one page as stored by the indexer: handwriting as read, plus typed text
+static std::string PageSpeechText(Canvas& canvas, int page, const std::string& noteId,
+                                  std::string& error) {
+    error = textindex::IndexPage(canvas, page, noteId);
+    if (!error.empty()) return "";
+    return textindex::ReadFile(textindex::DirFor(noteId) / ("page" + std::to_string(page) + ".txt"));
+}
+
+static void DrawReadAloudWindow(Canvas& canvas, const std::string& noteId) {
+    static int speed = 1;            // index into speech::Speeds(), 1x to begin with
+    static std::string message;
+    const auto& speeds = speech::Speeds();
+
+    ImGui::Begin("Read aloud");
+    bool speaking = speech::IsSpeaking();
+
+    auto read = [&](bool wholeNote) {
+        std::string text, error;
+        int first = wholeNote ? 0 : canvas.curPageIndex();
+        int last = wholeNote ? canvas.pageCount() - 1 : first;
+        for (int p = first; p <= last && error.empty(); p++) {
+            std::string page = PageSpeechText(canvas, p, noteId, error);
+            if (!page.empty()) text += page + "\n";
+        }
+        message = error.empty() ? speech::Speak(text, speeds[speed].factor) : error;
+    };
+
+    if (ImGui::Button(speaking ? "Restart page" : "Read page")) read(false);
+    ImGui::SameLine();
+    if (ImGui::Button("Read whole note")) read(true);
+    ImGui::SameLine();
+    if (ImGui::Button("Stop")) { speech::Stop(); message.clear(); }
+
+    ImGui::TextUnformatted("Speed");
+    for (int i = 0; i < static_cast<int>(speeds.size()); i++) {
+        ImGui::SameLine();
+        if (ImGui::RadioButton(speeds[i].label, speed == i)) {
+            speed = i;
+            // A new speed takes hold from the start of what is being read
+            if (speaking) read(false);
+        }
+    }
+    if (speaking) ImGui::TextDisabled("Reading...");
+    if (!speaking && !speech::LastError().empty())
+        ImGui::TextColored(ImVec4(0.86f, 0.2f, 0.2f, 1), "%s", speech::LastError().c_str());
+    if (!message.empty()) ImGui::TextWrapped("%s", message.c_str());
     ImGui::End();
 }
 
@@ -2927,6 +2985,7 @@ void DrawEditorScreen(App& app) {
             DrawFindWindow(ui, canvas, note->id);
             DrawRecognitionTest(canvas, note->id);
             DrawLatexWindow(canvas);
+            DrawReadAloudWindow(canvas, note->id);
             DrawTextWindow(app, canvas, *note);
         }
         DrawTrackpadAreaWindow(ui, app.input);

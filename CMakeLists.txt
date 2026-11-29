@@ -468,6 +468,11 @@ add_executable(OverlayTests tests/OverlayTests.cpp)
 target_link_libraries(OverlayTests PRIVATE tracknote_library)
 add_test(NAME OverlayTests COMMAND OverlayTests)
 
+# Templates, making notes from them, and page backgrounds
+add_executable(TemplateTests tests/TemplateTests.cpp)
+target_link_libraries(TemplateTests PRIVATE tracknote_templates)
+add_test(NAME TemplateTests COMMAND TemplateTests)
+
 # When autosave decides the open note should be saved
 add_executable(AutosaveTests tests/AutosaveTests.cpp)
 target_link_libraries(AutosaveTests PRIVATE tracknote_tools)

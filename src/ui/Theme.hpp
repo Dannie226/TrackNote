@@ -72,6 +72,12 @@ struct ThemeSample {
 ThemeSample SampleTheme(ThemeKind theme);
 
 /*
+ * True in the dark theme, where note pages are dark too. Follows
+ * ApplyTheme, not SampleTheme
+ */
+bool DarkPages();
+
+/*
  * Grows or shrinks text, spacing and the team's own widgets together. 1
  * is the mockups' size
  */

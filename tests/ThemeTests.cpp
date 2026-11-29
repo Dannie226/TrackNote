@@ -2,6 +2,7 @@
 // screens and ImGui draw with, straight away, with no window needed
 
 #include "./Check.hpp"
+#include "ui/PageBackground.hpp"
 #include "ui/Theme.hpp"
 
 #include "imgui.h"
@@ -80,6 +81,51 @@ static void TestUiScaleKeepsTheme() {
     CHECK(ImGui::GetStyle().ItemSpacing.x == spacing);
 }
 
+static bool SameColor(Color a, Color b) {
+    return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a;
+}
+
+// Only the dark theme has dark pages, and switching back puts the white
+// page back. Showing a theme's colors in Appearance doesn't switch pages
+static void TestDarkPagesFollowTheTheme() {
+    ApplyTheme(ThemeKind::Light, kAccents[0]);
+    CHECK(!DarkPages());
+    CHECK(PaperColor() == IM_COL32_WHITE);
+    SampleTheme(ThemeKind::Dark);
+    CHECK(!DarkPages());
+
+    ApplyTheme(ThemeKind::Dark, kAccents[0]);
+    CHECK(DarkPages());
+    CHECK(PaperColor() != IM_COL32_WHITE);
+
+    ApplyTheme(ThemeKind::HighContrast, kAccents[0]);
+    CHECK(!DarkPages());
+    ApplyTheme(ThemeKind::Light, kAccents[0]);
+    CHECK(PaperColor() == IM_COL32_WHITE);
+}
+
+// On a dark page black ink shows white and white shows black, colors and
+// opacity stay, and a light page shows ink as drawn
+static void TestInkOnDarkPages() {
+    Color black(0, 0, 0);
+    CHECK(SameColor(ShownInk(black, true), Color(255, 255, 255)));
+    CHECK(SameColor(ShownInk(Color(255, 255, 255), true), black));
+    CHECK(SameColor(ShownInk(black, false), black));
+
+    // The default slate pen turns light, keeping its cool tint
+    Color slate = ShownInk(Color(0x1F2937), true);
+    CHECK(slate.r > 180 && slate.b > slate.r);
+
+    // The Cornell template's slate lines too
+    CHECK(ShownInk(Color(71, 85, 105), true).r > 140);
+
+    Color red(220, 38, 38);
+    CHECK(SameColor(ShownInk(red, true), red));
+    Color gray(128, 128, 128);
+    CHECK(SameColor(ShownInk(gray, true), gray));
+    CHECK(ShownInk(Color(0, 0, 0, 90), true).a == 90);
+}
+
 int main() {
     // The theme sets ImGui's style, which needs a context but no window
     ImGui::CreateContext();
@@ -87,6 +133,8 @@ int main() {
     TestAccentColorsControls();
     TestSampleKeepsTheTheme();
     TestUiScaleKeepsTheme();
+    TestDarkPagesFollowTheTheme();
+    TestInkOnDarkPages();
     ImGui::DestroyContext();
     return CheckResult("ThemeTests");
 }

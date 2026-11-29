@@ -581,10 +581,12 @@ void DrawEditorScreen(App& app);
 
 /*
  * The canvas's visible layers, bottom first, as camera sees them in a
- * canvasSize area whose top-left is min. Used by the screen overlay too
+ * canvasSize area whose top-left is min. Used by the screen overlay too.
+ * On a dark page, black and white ink are shown swapped (see ShownInk)
  */
 void DrawStrokes(ImDrawList* draw, ImVec2 min, const Camera& camera,
-                 Vector2 canvasSize, const Canvas& canvas);
+                 Vector2 canvasSize, const Canvas& canvas,
+                 bool darkPage = false);
 
 /*
  * A page fitted between min and max: its background, strokes, and a bar

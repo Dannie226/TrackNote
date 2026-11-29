@@ -252,6 +252,8 @@ void ApplyTheme(ThemeKind theme, ImU32 accent) {
     ApplyColors();
 }
 
+bool DarkPages() { return currentTheme == ThemeKind::Dark; }
+
 // Reads the theme's colors by setting it, then puts the current one back.
 // ImGui's colors aren't touched, so nothing on screen changes
 ThemeSample SampleTheme(ThemeKind theme) {

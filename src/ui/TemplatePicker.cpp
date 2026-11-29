@@ -1,6 +1,7 @@
 #include "ui/TemplatePicker.hpp"
 
 #include "ui/App.hpp"
+#include "ui/PageBackground.hpp"
 #include "ui/Widgets.hpp"
 
 #include "imgui.h"
@@ -105,7 +106,7 @@ static bool DrawTemplateTile(App& app, const Template& t, float width) {
     ImVec2 max(min.x + size.x, min.y + size.y);
     ImGui::Dummy(size);
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(min, max, IM_COL32_WHITE, 4);
+    draw->AddRectFilled(min, max, PaperColor(), 4);
     const Canvas& canvas = ui.previews[t.id];
     if (canvas.pageCount() > 0) {
         DrawPagePreview(draw, min, max, canvas.page(0), kPreviewArea,

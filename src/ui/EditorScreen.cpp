@@ -190,8 +190,10 @@ static bool Swatch(const char* id, Color color, bool selected) {
         draw->PathArcTo(center, kRadius, start, start + kPi / 2);
         draw->PathFillConvex(Palette::Rgb(0xC9C5BD));
     }
+    // As the ink will look on the page
+    Color shown = ShownInk(color, DarkPages());
     draw->AddCircleFilled(center, kRadius,
-                          IM_COL32(color.r, color.g, color.b, color.a));
+                          IM_COL32(shown.r, shown.g, shown.b, shown.a));
     draw->AddCircle(center, kRadius, Palette::Rgb(0x000000, 40));
     if (selected) {
         draw->AddCircle(center, kRadius + 3, Palette::Accent, 0, 2.0f);
@@ -314,8 +316,10 @@ static void DrawSideStrip(EditorUi& ui, bool idle) {
 }
 
 static void DrawStroke(ImDrawList* draw, ImVec2 origin, const Camera& camera,
-                       Vector2 canvasSize, const Stroke& stroke) {
+                       Vector2 canvasSize, const Stroke& stroke,
+                       bool darkPage) {
     const std::vector<InkPoint>& ink = stroke.ink;
+    Color shown = ShownInk(stroke.color, darkPage);
     ToolStyle style = GetToolStyle(stroke.tool);
 
     // Widths are in world units, so they grow and shrink with the zoom
@@ -340,16 +344,17 @@ static void DrawStroke(ImDrawList* draw, ImVec2 origin, const Camera& camera,
         if (shape.filled) {
             draw->AddConcavePolyFilled(
                 points.data(), static_cast<int>(points.size()),
-                ToImColor(shape.fillColor, shape.fillColor.a));
+                ToImColor(ShownInk(shape.fillColor, darkPage),
+                          shape.fillColor.a));
         }
         if (shape.borderWidth > 0.0f) {
             draw->AddPolyline(points.data(), static_cast<int>(points.size()),
-                              ToImColor(stroke.color, ink[0].alpha),
+                              ToImColor(shown, ink[0].alpha),
                               ImDrawFlags_Closed, ink[0].width * k);
         }
     } else if (ink.size() == 1) {
         // A dot takes the shape of the tool's tip, like the cue
-        ImU32 color = ToImColor(stroke.color, ink[0].alpha);
+        ImU32 color = ToImColor(shown, ink[0].alpha);
         float half = ink[0].width * k / 2;
         if (style.roundCaps) {
             draw->AddCircleFilled(at(ink[0]), half, color);
@@ -364,7 +369,7 @@ static void DrawStroke(ImDrawList* draw, ImVec2 origin, const Camera& camera,
         // them, so width changes leave a smooth edge instead of steps.
         // Circles round the joints. The brush is opaque, so overlaps
         // don't show
-        ImU32 color = ToImColor(stroke.color, ink[0].alpha);
+        ImU32 color = ToImColor(shown, ink[0].alpha);
         std::vector<ImVec2> left, right;
         for (size_t i = 0; i < ink.size(); i++) {
             const InkPoint& prev = ink[i > 0 ? i - 1 : i];
@@ -392,14 +397,14 @@ static void DrawStroke(ImDrawList* draw, ImVec2 origin, const Camera& camera,
             points.push_back(at(p));
         }
         draw->AddPolyline(points.data(), static_cast<int>(points.size()),
-                          ToImColor(stroke.color, ink[0].alpha / 2),
+                          ToImColor(shown, ink[0].alpha / 2),
                           ImDrawFlags_None, ink[0].width * k * 0.8f);
         for (const InkPoint& g : stroke.grain) {
             ImVec2 c = at(g);
             float half = g.width * k / 2;
             draw->AddRectFilled(ImVec2(c.x - half, c.y - half),
                                 ImVec2(c.x + half, c.y + half),
-                                ToImColor(stroke.color, g.alpha));
+                                ToImColor(shown, g.alpha));
         }
     } else {
         // One path, so see-through ink doesn't darken where segments meet
@@ -408,13 +413,13 @@ static void DrawStroke(ImDrawList* draw, ImVec2 origin, const Camera& camera,
             points.push_back(at(p));
         }
         draw->AddPolyline(points.data(), static_cast<int>(points.size()),
-                          ToImColor(stroke.color, ink[0].alpha),
+                          ToImColor(shown, ink[0].alpha),
                           ImDrawFlags_None, ink[0].width * k);
         if (style.roundCaps) {
             draw->AddCircleFilled(points.front(), ink[0].width * k / 2,
-                                  ToImColor(stroke.color, ink[0].alpha));
+                                  ToImColor(shown, ink[0].alpha));
             draw->AddCircleFilled(points.back(), ink.back().width * k / 2,
-                                  ToImColor(stroke.color, ink[0].alpha));
+                                  ToImColor(shown, ink[0].alpha));
         }
     }
 }
@@ -516,7 +521,7 @@ static void HandleBrush(EditorUi& ui, Canvas& note, BrushPhase phase,
 }
 
 void DrawStrokes(ImDrawList* draw, ImVec2 min, const Camera& camera,
-                 Vector2 canvasSize, const Canvas& canvas) {
+                 Vector2 canvasSize, const Canvas& canvas, bool darkPage) {
     // Bottom layer first. Highlighter goes first within a layer so it sits under the ink
     for (const Layer& layer : canvas.layers()) {
         if (!layer.visible) {
@@ -525,7 +530,8 @@ void DrawStrokes(ImDrawList* draw, ImVec2 min, const Camera& camera,
         for (bool under : {true, false}) {
             for (const Stroke& stroke : layer.strokes) {
                 if (GetToolStyle(stroke.tool).underInk == under) {
-                    DrawStroke(draw, min, camera, canvasSize, stroke);
+                    DrawStroke(draw, min, camera, canvasSize, stroke,
+                               darkPage);
                 }
             }
         }
@@ -1367,7 +1373,7 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
 
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->PushClipRect(min, max, true);
-    draw->AddRectFilled(min, max, IM_COL32_WHITE);
+    draw->AddRectFilled(min, max, PaperColor());
     // The view can be turned, so the background covers all four corners
     Rect seen = {FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX};
     for (ImVec2 corner : {ImVec2(0, 0), ImVec2(size.x, 0), ImVec2(0, size.y),
@@ -1388,13 +1394,13 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
         draw->AddRectFilled(
             min, max, IM_COL32(kCueColor.r, kCueColor.g, kCueColor.b, 16));
     }
-    DrawStrokes(draw, min, ui.camera, dSize, canvas);
+    DrawStrokes(draw, min, ui.camera, dSize, canvas, DarkPages());
     DrawTextBoxes(draw, fonts, toScreen, zoom,
                   canvas.TextBoxes(canvas.curPageIndex()), edit.index,
                   capturing ? -1 : edit.selected,
                   TextToolOn(ui) && !capturing && !viewOnly);
     if (!capturing) {
-        DrawStrokes(draw, min, ui.camera, dSize, ui.cueCanvas);
+        DrawStrokes(draw, min, ui.camera, dSize, ui.cueCanvas, DarkPages());
         // Comments are notes about the note, so they're not exported
         DrawCommentMarkers(draw, ui.camera, ui.canvasRect, canvas, comments,
                            now);
@@ -1411,7 +1417,8 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
             WithOpacity(placed.borderColor, GetOpacity(placed.borderColor) / 2);
         placed.fillColor =
             WithOpacity(placed.fillColor, GetOpacity(placed.fillColor) / 2);
-        DrawStroke(draw, min, ui.camera, dSize, MakeShapeStroke(placed));
+        DrawStroke(draw, min, ui.camera, dSize, MakeShapeStroke(placed),
+                   DarkPages());
     } else if (!ui.shapeTool && ui.tool == Tool::Eraser && at) {
         ImU32 ring = ui.showCue
                          ? IM_COL32(kCueColor.r, kCueColor.g, kCueColor.b, 255)
@@ -2024,7 +2031,8 @@ static void DrawPreviewStrokes(ImDrawList* draw, const PreviewFit& fit,
                 continue;
             }
             float width = std::max(stroke.ink[0].width * scale, 1.0f);
-            ImU32 color = ToImColor(stroke.color, stroke.ink[0].alpha);
+            ImU32 color = ToImColor(ShownInk(stroke.color, DarkPages()),
+                                    stroke.ink[0].alpha);
             if (stroke.ink.size() == 1) {
                 draw->AddCircleFilled(at(stroke.ink[0]), width / 2, color);
                 continue;
@@ -2099,7 +2107,7 @@ static void DrawPageStrip(EditorUi& ui, Canvas& canvas) {
         bool hovered = ImGui::IsItemHovered();
 
         // Pages are white paper in every theme, like the canvas
-        draw->AddRectFilled(min, max, add ? Palette::PreviewBg : IM_COL32_WHITE,
+        draw->AddRectFilled(min, max, add ? Palette::PreviewBg : PaperColor(),
                             3.0f);
         if (add) {
             ImVec2 center((min.x + max.x) / 2, (min.y + max.y) / 2);
@@ -2263,7 +2271,7 @@ static void DrawQuickView(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
             clicked = i;
         }
         bool hovered = ImGui::IsItemHovered();
-        draw->AddRectFilled(min, max, IM_COL32_WHITE, 4.0f);
+        draw->AddRectFilled(min, max, PaperColor(), 4.0f);
         // Only pages scrolled into view are drawn, so a long PDF isn't
         // rendered all at once
         if (ImGui::IsItemVisible()) {

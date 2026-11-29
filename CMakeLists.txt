@@ -509,7 +509,8 @@ add_test(NAME ShortcutsTests COMMAND ShortcutsTests)
 
 # Switching themes, the accent and the UI scale. ImGui only for its
 # style, so no window is needed. The fonts aren't loaded
-add_executable(ThemeTests tests/ThemeTests.cpp src/ui/Theme.cpp)
+add_executable(ThemeTests tests/ThemeTests.cpp src/ui/Theme.cpp
+    src/ui/PageBackground.cpp)
 if(APPLE)
     target_sources(ThemeTests PRIVATE src/MacBundle/BundlePaths.cpp)
 endif()
@@ -517,7 +518,7 @@ target_include_directories(ThemeTests PRIVATE src)
 target_compile_definitions(ThemeTests PRIVATE
     TRACKNOTE_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets"
 )
-target_link_libraries(ThemeTests PRIVATE imgui)
+target_link_libraries(ThemeTests PRIVATE imgui tracknote_tools)
 add_test(NAME ThemeTests COMMAND ThemeTests)
 
 # Markdown for text boxes. No UI code

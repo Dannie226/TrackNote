@@ -2076,7 +2076,8 @@ void DrawPagePreview(ImDrawList* draw, ImVec2 min, ImVec2 max,
 
 // One preview per page in a row that scrolls sideways, then a box that
 // adds a page. Clicking a preview goes to that page
-static void DrawPageStrip(EditorUi& ui, Canvas& canvas) {
+static void DrawPageStrip(EditorUi& ui, Canvas& canvas,
+                          PageBackground background) {
     constexpr float kThumbHeight = 48.0f;
     float aspect = ui.cameraCanvas.y > 0
                        ? static_cast<float>(ui.cameraCanvas.x /
@@ -2118,7 +2119,8 @@ static void DrawPageStrip(EditorUi& ui, Canvas& canvas) {
                           ImVec2(center.x, center.y + 8), Palette::TextMuted,
                           2.0f);
         } else {
-            DrawPagePreview(draw, min, max, canvas.page(i), ui.cameraCanvas);
+            DrawPagePreview(draw, min, max, canvas.page(i), ui.cameraCanvas,
+                            background);
         }
         if (current) {
             draw->AddRect(ImVec2(min.x - 2, min.y - 2),
@@ -2313,7 +2315,8 @@ static void DrawQuickView(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
 
 // A view only note can still be paged through and its layers hidden
 static void DrawPagesWindow(EditorUi& ui, Canvas& canvas,
-                            const std::string& noteId, bool viewOnly) {
+                            const std::string& noteId, bool viewOnly,
+                            PageBackground background) {
     if (!ui.showLayers) {
         return;
     }
@@ -2324,7 +2327,7 @@ static void DrawPagesWindow(EditorUi& ui, Canvas& canvas,
     }
 
     ImGui::Text("Page %d of %d", canvas.curPageIndex() + 1, canvas.pageCount());
-    DrawPageStrip(ui, canvas);
+    DrawPageStrip(ui, canvas, background);
     if (ImGui::Button("Prev")) {
         canvas.prevPage();
     }
@@ -2541,7 +2544,7 @@ void DrawEditorScreen(App& app) {
         if (!viewOnly) {
             DrawShapeWindow(ui);
         }
-        DrawPagesWindow(ui, canvas, note->id, viewOnly);
+        DrawPagesWindow(ui, canvas, note->id, viewOnly, note->background);
         DrawQuickView(ui, app.fonts, canvas, note->id, note->background);
         DrawSettingsWindow(app);
         if (!viewOnly) {

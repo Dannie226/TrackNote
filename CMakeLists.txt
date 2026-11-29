@@ -483,6 +483,10 @@ add_executable(AutosaveTests tests/AutosaveTests.cpp)
 target_link_libraries(AutosaveTests PRIVATE tracknote_tools)
 add_test(NAME AutosaveTests COMMAND AutosaveTests)
 
+add_executable(ViewZoomTests tests/ViewZoomTests.cpp)
+target_link_libraries(ViewZoomTests PRIVATE tracknote_tools)
+add_test(NAME ViewZoomTests COMMAND ViewZoomTests)
+
 add_executable(SaveRulesTests tests/SaveRulesTests.cpp)
 target_link_libraries(SaveRulesTests PRIVATE tracknote_tools)
 add_test(NAME SaveRulesTests COMMAND SaveRulesTests)

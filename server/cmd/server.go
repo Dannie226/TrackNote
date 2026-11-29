@@ -6,12 +6,13 @@ import (
 	"net/http"
 
 	"github.com/Dannie226/TrackNote/server/internal/auth"
-	"github.com/Dannie226/TrackNote/server/internal/email"
+	"github.com/Dannie226/TrackNote/server/internal/collab"
 	"github.com/Dannie226/TrackNote/server/internal/keys"
 	"github.com/Dannie226/TrackNote/server/internal/middleware"
 	"github.com/Dannie226/TrackNote/server/internal/routes"
 	"github.com/Dannie226/TrackNote/server/internal/storage"
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/ses"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -24,7 +25,7 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 		return nil, fmt.Errorf("Failed to get user selector: %w", err)
 	}
 
-	client := email.NewClient(cfg.Email)
+	client := ses.NewFromConfig(awsCfg)
 
 	basicAuthenticator := auth.NewBasicAuthenticator(userSelector, m, client)
 	googleOIDC, err := auth.NewOIDCAuthenticator(
@@ -40,7 +41,8 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 		return nil, fmt.Errorf("Failed to create google OIDC authenticator: %w", err)
 	}
 
-	strg := storage.NewFileStore(awsCfg, "tracknote-bucket")
+	strg := storage.NewFileStore(storage.NewS3Backend(awsCfg, "tracknote-bucket"))
+	hub := collab.NewCollabHub()
 
 	mux.Handle("/account/basic/", http.StripPrefix("/account/basic", basicAuthenticator.GetHandler()))
 
@@ -63,6 +65,10 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 	mux.HandleFunc("POST /notes/update_share", routes.UpdateNoteSharePermission)
 	mux.HandleFunc("GET /notes/shared_with/{filename}", routes.GetNoteSharedWith)
 
+	mux.HandleFunc("POST /notes/copy_owned", routes.CopyOwnedNote(strg))
+	mux.HandleFunc("POST /notes/copy_shared", routes.CopySharedNote(strg))
+	mux.HandleFunc("POST /notes/copy_public", routes.CopyPublicNote(strg))
+
 	mux.HandleFunc("POST /notes/upload", routes.UploadNoteFile(strg))
 	mux.HandleFunc("POST /notes/upload_shared", routes.UploadSharedNoteFile(strg))
 
@@ -79,6 +85,13 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 	mux.HandleFunc("GET /notes/public/{id}", routes.GetPublicNote(strg, m))
 	mux.HandleFunc("GET /notes/public_id/{filename}", routes.GetPublicID)
 
+	mux.HandleFunc("POST /notes/collab/pause", collab.PauseNoteUpdates(hub))
+	mux.HandleFunc("POST /notes/collab/resume", collab.ResumeNoteUpdates(hub))
+	mux.HandleFunc("POST /notes/collab/upload", collab.UploadNoteFile(strg, hub))
+	mux.HandleFunc("POST /notes/collab/start", collab.StartCollaboration(hub))
+	mux.HandleFunc("POST /notes/collab/end", collab.EndCollaboration(hub))
+	mux.HandleFunc("POST /notes/collab/join", collab.JoinCollaboration(hub))
+
 	mux.HandleFunc("POST /plugins/upload", routes.UploadPlugin(strg))
 	mux.HandleFunc("POST /plugins/delete", routes.DeletePlugin(strg))
 	mux.HandleFunc("GET /plugins/get/{owner}/{pluginname}", routes.GetPlugin(strg))
@@ -94,6 +107,8 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 			"/notes/upload":        true,
 			"/notes/upload_shared": true,
 			"/plugins/upload":      true,
+			"/notes/collab/join":   true,
+			"/notes/collab/upload": true,
 		}),
 		middleware.SqlMiddleware(pool),
 		middleware.AuthMiddleware([]string{

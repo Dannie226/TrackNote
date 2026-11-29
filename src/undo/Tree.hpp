@@ -3,10 +3,14 @@
 #include "../ref/SharedRef.hpp"
 #include "./Action.hpp"
 
+#include <functional>
+
 class FileParser;
 
 class UndoTree {
 public:
+    enum class ChangeKind { Add, Undo, Redo };
+    using ChangeObserver = std::function<void(ChangeKind, const Action&)>;
     struct Node {
     public:
         SharedRef<Action> action;
@@ -20,6 +24,25 @@ public:
             : action(std::move(MakeShared<Action>(std::move(a)))), redoIndex(0),
               nextAction(0), parentRef(parent) {}
     };
+
+    struct LayerLayout {
+        std::string name;
+        bool visible = true;
+        std::vector<uint64_t> strokes;
+        uint64_t id = 0;
+    };
+    struct PageLayout {
+        std::vector<LayerLayout> layers;
+        std::vector<uint64_t> textBoxes;
+        uint64_t id = 0;
+    };
+    struct ItemLocation {
+        uint64_t id;
+        int page;
+        int layer;
+    };
+    std::vector<PageLayout> layout;
+    std::vector<ItemLocation> layoutLocations;
 
     UndoTree();
     UndoTree(SharedRef<Node> root, SharedRef<Node> current,
@@ -35,6 +58,11 @@ public:
      */
     void AddAction(Action a);
 
+    // Invoked after a user-visible history operation. The action is only
+    // borrowed for the duration of the call. Observers must not mutate the
+    // tree reentrantly.
+    void SetChangeObserver(ChangeObserver observer) { changeObserver = std::move(observer); }
+
     /*
      * Get's an item ID for creating an action.
      * The intention is that you get an item id
@@ -43,7 +71,9 @@ public:
      * Moves should include the item id of the thing
      * being moved
      */
-    size_t GetItemID();
+    uint64_t GetItemID();
+    void UseCollaborationIds(bool enabled) { collaborationIds = enabled; }
+    SharedRef<Node> CopyFrom(const UndoTree& source, const SharedRef<Node>& saved);
 
     /*
      * Undoes an action, and returns the action that was undone
@@ -176,4 +206,6 @@ private:
     SharedRef<Node> current;
 
     uint64_t nextItemId;
+    ChangeObserver changeObserver;
+    bool collaborationIds = false;
 };

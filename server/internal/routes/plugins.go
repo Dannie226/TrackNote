@@ -11,7 +11,7 @@ import (
 	"github.com/Dannie226/TrackNote/server/internal/storage"
 )
 
-func UploadPlugin(storage *storage.S3FileStore) http.HandlerFunc {
+func UploadPlugin(storage *storage.FileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
 		userId := middleware.GetUserID(r.Context())
@@ -57,7 +57,7 @@ func UploadPlugin(storage *storage.S3FileStore) http.HandlerFunc {
 	}
 }
 
-func GetPlugin(storage *storage.S3FileStore) http.HandlerFunc {
+func GetPlugin(storage *storage.FileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
 		globalSel := middleware.GetGlobalSelector(r.Context())
@@ -109,14 +109,11 @@ func GetPlugin(storage *storage.S3FileStore) http.HandlerFunc {
 
 		w.Header().Add("x-track-note-plugin-checksum", base64.RawURLEncoding.EncodeToString(checksum))
 
-		written, err := storage.GetPlugin(r.Context(), w, pluginName, ownerId, ownerSel, q)
+		err = storage.GetPlugin(r.Context(), w, pluginName, ownerId, ownerSel, q)
 
 		if err != nil {
 			logger.Error("Failed to read note", "error", err)
-
-			if !written {
-				w.WriteHeader(http.StatusInternalServerError)
-			}
+			w.WriteHeader(http.StatusInternalServerError)
 
 			return
 		}
@@ -127,7 +124,7 @@ type deletePluginInfo struct {
 	PluginName string `json:"plugin_name"`
 }
 
-func DeletePlugin(storage *storage.S3FileStore) http.HandlerFunc {
+func DeletePlugin(storage *storage.FileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
 		userId := middleware.GetUserID(r.Context())

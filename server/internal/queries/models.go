@@ -83,6 +83,7 @@ type Note struct {
 	Name       []byte
 	ObjectID   []byte
 	LastUpdate time.Time
+	Collab     bool
 }
 
 type NoteSharedWith struct {
@@ -121,11 +122,9 @@ type UploadToken struct {
 }
 
 type User struct {
-	ID            int64
-	EmailHash     []byte
-	Email         []byte
-	SessionID     []byte
-	SessionExpiry pgtype.Timestamptz
+	ID        int64
+	EmailHash []byte
+	Email     []byte
 }
 
 type UserBasicAuth struct {
@@ -142,4 +141,10 @@ type UserOidcAuth struct {
 	UserID   int64
 	Issuer   string
 	UniqueID string
+}
+
+type UserSession struct {
+	UserID        int64
+	SessionID     []byte
+	SessionExpiry time.Time
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/Dannie226/TrackNote/server/internal/middleware"
 	"github.com/Dannie226/TrackNote/server/internal/queries"
 	"github.com/Dannie226/TrackNote/server/internal/storage"
+	"github.com/aws/aws-sdk-go-v2/service/ses"
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/argon2"
 )
@@ -136,7 +137,7 @@ func ChangePassword(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
-func RequestDelete(c *email.EmailClient) http.HandlerFunc {
+func RequestDelete(c *ses.Client) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
 		userId := middleware.GetUserID(r.Context())
@@ -165,7 +166,7 @@ func RequestDelete(c *email.EmailClient) http.HandlerFunc {
 			return
 		}
 
-		email, err := globalSel.DecryptData(emailInfo.Email, emailInfo.EmailHash)
+		userEmail, err := globalSel.DecryptData(emailInfo.Email, emailInfo.EmailHash)
 
 		if err != nil {
 			logger.Error("Failed to decrypt user email", "error", err)
@@ -173,10 +174,17 @@ func RequestDelete(c *email.EmailClient) http.HandlerFunc {
 			return
 		}
 
-		err = c.SendEmail(fmt.Sprintf(`You are recieving this email because someone requested an account deletion.
+		htmlMsg := fmt.Sprintf(`You are recieving this email because someone requested an account deletion.
 If that was not you, please disregard the email.
 If it was you, please click the following link to delete your account.
-<a href="%s">%s</a>`, redirectURL, redirectURL), string(email))
+<a href="%s">%s</a>`, redirectURL, redirectURL)
+
+		plainMsg := fmt.Sprintf(`You are recieving this email because someone requested an account deletion.
+If that was not you, please disregard the email.
+If it was you, please paste the following link into your browser.
+%s`, redirectURL)
+
+		_, err = c.SendEmail(r.Context(), email.CreateMessage("Verify account deletion", htmlMsg, plainMsg, string(userEmail)))
 
 		if err != nil {
 			logger.Error("Failed to send delete email", "error", err)
@@ -231,7 +239,7 @@ func GetDeletePage(w http.ResponseWriter, r *http.Request) {
 </html>`))
 }
 
-func DeleteAccount(storage *storage.S3FileStore) http.HandlerFunc {
+func DeleteAccount(storage *storage.FileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
 		manager := middleware.GetKeyManager(r.Context())
@@ -324,7 +332,7 @@ type emailUpdateRequest struct {
 	NewEmail string `json:"new_email"`
 }
 
-func RequestEmailUpdate(c *email.EmailClient) http.HandlerFunc {
+func RequestEmailUpdate(c *ses.Client) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
 		userId := middleware.GetUserID(r.Context())
@@ -364,7 +372,7 @@ func RequestEmailUpdate(c *email.EmailClient) http.HandlerFunc {
 			return
 		}
 
-		email, emailHash := globalSel.EncryptData([]byte(req.NewEmail))
+		userEmail, emailHash := globalSel.EncryptData([]byte(req.NewEmail))
 
 		has, err := q.HasEmail(r.Context(), emailHash)
 
@@ -387,7 +395,7 @@ func RequestEmailUpdate(c *email.EmailClient) http.HandlerFunc {
 		err = q.CreateEmailUpdateToken(r.Context(), queries.CreateEmailUpdateTokenParams{
 			UserID:       userId,
 			UpdateToken:  token[:],
-			NewEmail:     email,
+			NewEmail:     userEmail,
 			NewEmailHash: emailHash,
 			Expiry:       time.Now().Add(10 * time.Minute),
 		})
@@ -398,9 +406,11 @@ func RequestEmailUpdate(c *email.EmailClient) http.HandlerFunc {
 			return
 		}
 
-		err = c.SendEmail(fmt.Sprintf(`You are recieving this email because someone wanted to switch their registered email to this one.
+		content := fmt.Sprintf(`You are recieving this email because someone wanted to switch their registered email to this one.
 If you did not ask for this, please disregard the email, otherwise, paste the following token into the app.
-%s`, base64.RawURLEncoding.EncodeToString(token[:])), req.NewEmail)
+%s`, base64.RawURLEncoding.EncodeToString(token[:]))
+
+		_, err = c.SendEmail(r.Context(), email.CreateMessage("Verify email change", "", content, req.NewEmail))
 
 		if err != nil {
 			logger.Error("Failed to send update token", "error", err)

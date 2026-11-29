@@ -19,6 +19,11 @@ std::string FetchUploadToken(const ServerClient& server, std::string& token);
 std::string UploadNote(const ServerClient& server, const std::string& name,
                        const std::string& bytes);
 
+// Upload a paused collaboration's snapshot, clearing its server update log.
+std::string UploadCollaborationNote(const ServerClient& server,
+                                    const std::string& name,
+                                    const std::string& bytes);
+
 /*
  * The same for a note someone shared with the user. Only works for
  * editors, the server refuses viewers
@@ -42,3 +47,13 @@ std::string FetchOwnNote(const ServerClient& server, const std::string& name,
  */
 std::string DeleteCloudNote(const ServerClient& server,
                             const std::string& name);
+
+// Creates a new independent cloud note. Empty means success.
+std::string CopyOwnedNote(const ServerClient& server, const std::string& file,
+                          const std::string& copyName);
+std::string CopySharedNote(const ServerClient& server, const std::string& file,
+                           const std::string& owner, const std::string& copyName);
+std::string CopyPublicNote(const ServerClient& server, const std::string& publicId,
+                           const std::string& copyName);
+// Accepts a raw base64url ID or the link produced by PublicNoteLink.
+std::string ParsePublicNoteId(const std::string& input);

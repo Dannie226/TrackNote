@@ -41,6 +41,11 @@ public:
     virtual NoteSummary RenameNote(const NoteSummary& note,
                                    const std::string& title) = 0;
 
+    // Copies the saved file, leaving open editors untouched.
+    virtual NoteSummary CopyNote(const NoteSummary&, const std::string&, int64_t) {
+        return {};
+    }
+
     /*
      * Called after the library changes a note's info
      */

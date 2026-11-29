@@ -313,7 +313,16 @@ static void TestDiskCloudNotes() {
     saved.owner = {"local:OtherPC", "OtherPC"};
     Canvas canvas;
     std::string bytes;
-    CHECK(WriteNoteBytes(saved, canvas.GetTree(), {}, bytes));
+    TextBox box{10.0f, 20.0f, 280.0f, 18.0f, ""};
+    box.id = canvas.NewTextBoxId();
+    TextBox before = box;
+    box.text = "Saved drawing text";
+    canvas.RecordTextBox(0, before, box);
+    Comment savedComment;
+    savedComment.id = 42;
+    savedComment.text = "Keep this comment";
+    savedComment.author = saved.owner;
+    CHECK(WriteNoteBytes(saved, canvas.GetTree(), {savedComment}, bytes));
 
     {
         DiskNoteSource source(root);
@@ -337,6 +346,46 @@ static void TestDiskCloudNotes() {
         CHECK(source.AddNoteFile("Other.trkn", "not a note").id.empty());
         CHECK(source.AddNoteFile("../Escaped.trkn", bytes).id.empty());
         CHECK(!fs::exists(root.parent_path() / "Escaped.trkn"));
+
+        // Local copying preserves saved content but creates independent metadata.
+        auto copied = library.CopyLocalNote(id, "Courses/Copy of Calc.trkn", 123456);
+        CHECK(copied == "Courses/Copy of Calc.trkn");
+        auto copy = library.FindNote(copied);
+        CHECK(copy && copy->title == "Copy of Calc");
+        CHECK(copy && copy->tags == saved.tags);
+        CHECK(copy && copy->createdAt == 123456 && copy->openedAt == 0 && !copy->favorite);
+        CHECK(copy && copy->owner.id == library.GetCurrentUser().id);
+        CHECK(!library.IsInCloud(copied));
+        Canvas loadedCopy;
+        std::vector<Comment> copiedComments;
+        CHECK(library.LoadContent(copied, loadedCopy.GetTree(), copiedComments));
+        loadedCopy.Replay();
+        CHECK(loadedCopy.CanUndo());
+        CHECK(loadedCopy.TextBoxes(0).size() == 1);
+        if (!loadedCopy.TextBoxes(0).empty())
+            CHECK(loadedCopy.TextBoxes(0)[0].text == "Saved drawing text");
+        CHECK(copiedComments.size() == 1 && copiedComments[0].id == 42 &&
+              copiedComments[0].text == savedComment.text);
+        loadedCopy.Undo();
+        CHECK(loadedCopy.TextBoxes(0).empty());
+        CHECK(library.CopyLocalNote(id, copied, 1).empty());
+        CHECK(library.CopyLocalNote(id, "../Outside.trkn", 1).empty());
+        CHECK(library.CopyLocalNote(id, "Missing/Copy.trkn", 1).empty());
+        CHECK(library.CopyLocalNote("missing", "Missing.trkn", 1).empty());
+        library.SetCloudNotes({"Courses/Calc.trkn", "Taken.trkn"});
+        CHECK(library.CopyLocalNote(id, "Taken.trkn", 1).empty());
+        CHECK(library.CopyLocalNote("cloud:Taken.trkn", "Other.trkn", 1).empty());
+        {
+            std::ofstream corrupt(root / "Broken.trkn");
+            corrupt << "not a note";
+        }
+        NoteSummary broken;
+        broken.id = "Broken.trkn";
+        CHECK(source.CopyNote(broken, "Copy of Broken.trkn", 1).id.empty());
+        CHECK(!fs::exists(root / "Copy of Broken.trkn"));
+        CHECK(library.CopyLocalNote(id, "Courses/Custom name.trkn", 2) == "Courses/Custom name.trkn");
+        CHECK(library.DeleteNote(copied));
+        CHECK(fs::exists(root / id));
 
         // Deleting removes the file and lists the cloud copy again
         CHECK(library.DeleteNote(id));

@@ -15,7 +15,7 @@ import (
 	"golang.org/x/time/rate"
 )
 
-func UploadNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
+func UploadNoteFile(storage *storage.FileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
 		userId := middleware.GetUserID(r.Context())
@@ -39,6 +39,30 @@ func UploadNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 			return
 		}
 
+		fileHash := userSel.GetDataHash([]byte(fileName))
+
+		noteId, err := q.GetNoteID(r.Context(), userId, fileHash)
+
+		if err != nil {
+			logger.Error("Failed to get note id", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		collab, err := q.GetNoteCollab(r.Context(), noteId)
+
+		if err != nil {
+			logger.Error("Failed to get if note is collaborating", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		if collab {
+			logger.Error("Note is being collaborated on")
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
 		err = storage.StoreNote(r.Context(), r.Body, fileName, userId, userSel, q)
 
 		if err != nil {
@@ -59,7 +83,7 @@ func UploadNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 	}
 }
 
-func UploadSharedNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
+func UploadSharedNoteFile(storage *storage.FileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
 		userId := middleware.GetUserID(r.Context())
@@ -128,6 +152,20 @@ func UploadSharedNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 			return
 		}
 
+		collab, err := q.GetNoteCollab(r.Context(), noteId)
+
+		if err != nil {
+			logger.Error("Failed to get if note is collaborating", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		if collab {
+			logger.Error("Note is being collaborated on")
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
 		perm, err := q.GetSharePermission(r.Context(), userId, noteId)
 
 		if err != nil {
@@ -162,7 +200,7 @@ func UploadSharedNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 	}
 }
 
-func GetNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
+func GetNoteFile(storage *storage.FileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
 		userId := middleware.GetUserID(r.Context())
@@ -178,21 +216,18 @@ func GetNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 			return
 		}
 
-		written, err := storage.GetNote(r.Context(), w, fileName, userId, userSel, q)
+		err := storage.GetNote(r.Context(), w, fileName, userId, userSel, q)
 
 		if err != nil {
 			logger.Error("Failed to read note", "error", err)
-
-			if !written {
-				w.WriteHeader(http.StatusInternalServerError)
-			}
+			w.WriteHeader(http.StatusInternalServerError)
 
 			return
 		}
 	}
 }
 
-func GetSharedNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
+func GetSharedNoteFile(storage *storage.FileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
 		userId := middleware.GetUserID(r.Context())
@@ -248,21 +283,18 @@ func GetSharedNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 			return
 		}
 
-		written, err := storage.GetNote(r.Context(), w, fileName, ownerId, ownerSel, q)
+		err = storage.GetNote(r.Context(), w, fileName, ownerId, ownerSel, q)
 
 		if err != nil {
 			logger.Error("Failed to read note", "error", err)
-
-			if !written {
-				http.Error(w, "Failed to get shared note", http.StatusInternalServerError)
-			}
+			w.WriteHeader(http.StatusInternalServerError)
 
 			return
 		}
 	}
 }
 
-func GetPublicNote(storage *storage.S3FileStore, manager *keys.KeyManager) http.HandlerFunc {
+func GetPublicNote(storage *storage.FileStore, manager *keys.KeyManager) http.HandlerFunc {
 	limiter := rate.NewLimiter(rate.Every(500*time.Millisecond), 5)
 
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -329,19 +361,258 @@ func GetPublicNote(storage *storage.S3FileStore, manager *keys.KeyManager) http.
 
 		if err != nil {
 			logger.Error("Failed to decrypt file name", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
 		}
 
-		written, err := storage.GetNote(r.Context(), w, string(fileName), pubInfo.Owner, userEnc, q)
+		err = storage.GetNote(r.Context(), w, string(fileName), pubInfo.Owner, userEnc, q)
 
 		if err != nil {
 			logger.Error("Failed to read note", "error", err)
-
-			if !written {
-				w.WriteHeader(http.StatusInternalServerError)
-			}
-
+			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
+	}
+}
+
+type ownCopyInfo struct {
+	FileName string `json:"file_name"`
+	CopyName string `json:"copy_name"`
+}
+
+func CopyOwnedNote(storage *storage.FileStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		logger := middleware.GetLogger(r.Context())
+		userId := middleware.GetUserID(r.Context())
+		userSel := middleware.GetUserSelector(r.Context())
+
+		buf, err := io.ReadAll(r.Body)
+
+		if err != nil {
+			logger.Error("Failed to read request body", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		info := ownCopyInfo{}
+
+		err = json.Unmarshal(buf, &info)
+
+		if err != nil {
+			logger.Error("Failed to unmarshal copy request", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		q, tx := middleware.GetQueries(r.Context())
+
+		err = storage.CopyNote(
+			r.Context(),
+			info.FileName, info.CopyName,
+			userId, userSel,
+			userId, userSel,
+			q,
+		)
+
+		if err != nil {
+			logger.Error("Failed to copy note", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		err = tx.Commit(r.Context())
+
+		if err != nil {
+			logger.Error("Failed to commit note copy", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
+type shareCopyInfo struct {
+	FileName string `json:"file_name"`
+	Owner    string `json:"owner"`
+	CopyName string `json:"copy_name"`
+}
+
+func CopySharedNote(storage *storage.FileStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		logger := middleware.GetLogger(r.Context())
+		copierId := middleware.GetUserID(r.Context())
+		copierSel := middleware.GetUserSelector(r.Context())
+		globalSel := middleware.GetGlobalSelector(r.Context())
+
+		m := middleware.GetKeyManager(r.Context())
+
+		buf, err := io.ReadAll(r.Body)
+
+		if err != nil {
+			logger.Error("Failed to read request body", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		info := shareCopyInfo{}
+
+		err = json.Unmarshal(buf, &info)
+
+		if err != nil {
+			logger.Error("Failed to unmarshal shared copy request", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		q, tx := middleware.GetQueries(r.Context())
+
+		emailHash := globalSel.GetDataHash([]byte(info.Owner))
+
+		ownerId, err := q.GetUserIDByEmail(r.Context(), emailHash)
+
+		if err != nil {
+			logger.Error("Failed to get owner user id", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		ownerSel, err := m.GetUserEncrypter(r.Context(), ownerId)
+
+		if err != nil {
+			logger.Error("Failed to get owner encrypter", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		nameHash := ownerSel.GetDataHash([]byte(info.FileName))
+
+		noteId, err := q.GetNoteID(r.Context(), ownerId, nameHash)
+
+		if err != nil {
+			logger.Error("Failed to get note id", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		// If the perm doesn't exist, then the query will
+		// return no rows, and an error, so I don't actually
+		// need the permissions returned, just that they are there.
+		// You should be able to copy a note you only have share
+		// access to.
+		_, err = q.GetSharePermission(r.Context(), copierId, noteId)
+
+		if err != nil {
+			logger.Error("Failed to get note permission", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		err = storage.CopyNote(
+			r.Context(),
+			info.FileName, info.CopyName,
+			ownerId, ownerSel,
+			copierId, copierSel,
+			q,
+		)
+
+		if err != nil {
+			logger.Error("Failed to copy shared note", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		err = tx.Commit(r.Context())
+
+		if err != nil {
+			logger.Error("Failed to commit shared not copy", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
+type publicCopyInfo struct {
+	PublicID string `json:"public_id"`
+	CopyName string `json:"copy_name"`
+}
+
+func CopyPublicNote(storage *storage.FileStore) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		logger := middleware.GetLogger(r.Context())
+		copierId := middleware.GetUserID(r.Context())
+		copierSel := middleware.GetUserSelector(r.Context())
+		m := middleware.GetKeyManager(r.Context())
+
+		buf, err := io.ReadAll(r.Body)
+
+		if err != nil {
+			logger.Error("Failed to read request body", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		info := publicCopyInfo{}
+
+		err = json.Unmarshal(buf, &info)
+
+		if err != nil {
+			logger.Error("Failed to unmarshal public share request", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		q, tx := middleware.GetQueries(r.Context())
+
+		copyInfo, err := q.GetPublishedCopyInfo(r.Context(), info.PublicID)
+
+		if err != nil {
+			logger.Error("Failed to get published note info", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		ownerEnc, err := m.GetUserEncrypter(r.Context(), copyInfo.Owner)
+
+		if err != nil {
+			logger.Error("Failed to get owner encrypter", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		decName, err := ownerEnc.DecryptData(copyInfo.Name, copyInfo.NameHash)
+
+		if err != nil {
+			logger.Error("Failed to decrypt note name", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		err = storage.CopyNote(
+			r.Context(),
+			string(decName), info.CopyName,
+			copyInfo.Owner, ownerEnc,
+			copierId, copierSel,
+			q,
+		)
+
+		if err != nil {
+			logger.Error("Failed to copy note", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		err = tx.Commit(r.Context())
+
+		if err != nil {
+			logger.Error("Failed to commit copy", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		w.WriteHeader(http.StatusOK)
 	}
 }
 
@@ -349,7 +620,7 @@ type deleteInfo struct {
 	FileName string `json:"file_name"`
 }
 
-func DeleteNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
+func DeleteNoteFile(storage *storage.FileStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		logger := middleware.GetLogger(r.Context())
 		userId := middleware.GetUserID(r.Context())
@@ -372,6 +643,30 @@ func DeleteNoteFile(storage *storage.S3FileStore) http.HandlerFunc {
 		}
 
 		q, tx := middleware.GetQueries(r.Context())
+
+		nameHash := userSel.GetDataHash([]byte(info.FileName))
+
+		noteId, err := q.GetNoteID(r.Context(), userId, nameHash)
+
+		if err != nil {
+			logger.Error("Failed to get note id", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		collab, err := q.GetNoteCollab(r.Context(), noteId)
+
+		if err != nil {
+			logger.Error("Failed to get if note is collaborating", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		if collab {
+			logger.Error("Note is being collaborated on")
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 
 		err = storage.DeleteNote(r.Context(), info.FileName, userId, userSel, q)
 

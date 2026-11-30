@@ -3,6 +3,10 @@
 This is a manual page detailing how the note editor in the app 
 works.
 
+The editor can be accessed by clicking on a note card in the 
+Library, or by clicking the "Active Note" tab in the side bar 
+to return to whatever note was the most recently opened by you.
+
 The overall headings are as follows (Hit "Ctrl+F" to search 
 for the headings, or use the search box above):
 
@@ -25,6 +29,8 @@ Note Comments
 Imports and Exports
 
 Note Renaming and Saving
+
+Note Copying and Deleting
 
 ## Drawing Tools
 
@@ -199,6 +205,8 @@ of tags. To remove a tag, click the "x" on the right side of the tag, or double 
 the tag. To add a tag, click the "Add tag" button, type in the name of the tag, and 
 hit "Enter".
 
+For tag searching, see the "Library" manual.
+
 ## Note Comments
 
 Note comments are pieces of text within the note itself that comment on goings on in 
@@ -247,3 +255,17 @@ To save a note, you can either hit the save button in the top-right, to the left
 "Import" button, or you can use "Ctrl+S" on Windows and Linux, "Cmd+S" on MacOS. There is 
 a save indicator next to the save button indicating whether there are unsaved changes that 
 need to be saved.
+
+## Note Copying and Deleting
+
+TL;DR: These are Library features, not Editor features.
+
+So, why am I putting this section in the Editor manual? Because people might end up 
+looking here looking for how to perform these actions. It makes sense, the Editor is 
+where you do all of the note editing, it makes sense these actions would be here too. 
+But they aren't. So, instead of making people dig through the other manual pages to 
+find these features, I am putting a section here so that people know where the 
+feature information can be found. Sorry about having a section that just points to a 
+different manual, but people are probably going to look here for these features (you 
+did), and I would rather point them in the right direction then have them be completely 
+lost.

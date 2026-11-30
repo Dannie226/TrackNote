@@ -27,7 +27,7 @@ static SavedSettings Changed() {
     settings.app.uiScale = 1.25f;
     settings.app.sidebarSide = SidebarSide::Right;
     settings.app.sidebarCollapsed = true;
-    settings.app.toolbar = ToolbarPlace::Side;
+    settings.app.toolbar = ToolbarPlace::Top;
     return settings;
 }
 
@@ -199,7 +199,7 @@ static void TestAppearanceIsReadable() {
     CHECK(text.find("\"highContrast\"") != std::string::npos);
     CHECK(text.find("\"#2563EB\"") != std::string::npos);
     CHECK(text.find("\"right\"") != std::string::npos);
-    CHECK(text.find("\"side\"") != std::string::npos);
+    CHECK(text.find("\"top\"") != std::string::npos);
 
     SavedSettings read;
     CHECK(SettingsFromJson(R"({"appearance": {"accent": "#16a34a"}})", read));
@@ -213,7 +213,7 @@ static void TestAppearanceChangesAreSaved() {
     after.app.theme = ThemeKind::Dark;
     CHECK(before != after);
     after = before;
-    after.app.toolbar = ToolbarPlace::Side;
+    after.app.toolbar = ToolbarPlace::Top;
     CHECK(before != after);
     after = before;
     after.app.uiScale = 1.1f;
@@ -242,7 +242,7 @@ static void TestBadAppearanceKeepsDefaults() {
     CHECK(SettingsFromJson(R"({"saving": {"autosaveLocal": true}})", read));
     CHECK(read.app.theme == ThemeKind::Light);
     CHECK(read.app.sidebarSide == SidebarSide::Left);
-    CHECK(read.app.toolbar == ToolbarPlace::Top);
+    CHECK(read.app.toolbar == ToolbarPlace::Side);
 }
 
 int main() {

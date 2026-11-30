@@ -9,7 +9,6 @@ import (
 
 	"github.com/Dannie226/TrackNote/server/internal/keys"
 	"github.com/Dannie226/TrackNote/server/internal/queries"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // Authenticates all routes not set in the whitelist.
@@ -27,7 +26,7 @@ func AuthMiddleware(whitelist []string, userSelector *keys.SelectingEncrypter, m
 				path = "/" + path
 			}
 
-			newCtx := addKeyManager(r.Context(), manager)
+			newCtx := AddKeyManager(r.Context(), manager)
 
 			for _, p := range whitelist {
 				if strings.HasPrefix(path, p) {
@@ -63,10 +62,7 @@ func AuthMiddleware(whitelist []string, userSelector *keys.SelectingEncrypter, m
 			}
 
 			poolQueries := queries.New(GetPool(r.Context()))
-			err = poolQueries.ResetSessionExpiry(r.Context(), pgtype.Timestamptz{
-				Time:  time.Now().Add(2 * time.Hour),
-				Valid: true,
-			}, id)
+			err = poolQueries.ResetSessionExpiry(r.Context(), time.Now().Add(2*time.Hour), id)
 
 			if err != nil {
 				logger.Error("Failed to reset session expiry", "error", err)
@@ -82,14 +78,14 @@ func AuthMiddleware(whitelist []string, userSelector *keys.SelectingEncrypter, m
 				return
 			}
 
-			info := &authInfo{
-				userId:         id,
-				globalSelector: userSelector,
-				userSelector:   sel,
-				manager:        manager,
+			info := &AuthInfo{
+				UserId:         id,
+				GlobalSelector: userSelector,
+				UserSelector:   sel,
+				Manager:        manager,
 			}
 
-			r2 := r.WithContext(addAuthInfo(newCtx, info))
+			r2 := r.WithContext(AddAuthInfo(newCtx, info))
 
 			h.ServeHTTP(w, r2)
 		})

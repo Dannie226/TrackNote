@@ -76,6 +76,11 @@ public:
     // for the next change
     void Finished(double now, bool saved);
 
+    // The wait before a save, changed by the autosave interval setting.
+    // A wait already under way uses the new length straight away
+    void SetDelay(double seconds) { delay = seconds; }
+    double Delay() const { return delay; }
+
     // Seconds the note has sat still, for showing or testing
     double IdleFor(double now) const { return now - quietSince; }
 

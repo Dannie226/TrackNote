@@ -14,6 +14,7 @@ static SavedSettings Changed() {
     SavedSettings settings;
     settings.app.autosaveLocal = true;
     settings.app.autosaveCloud = true;
+    settings.app.autosaveDelay = 12;
     settings.app.promptOnExitToLibrary = true;
     settings.app.crashRecovery = false; // the one that starts on
     settings.drawKey = 2;
@@ -49,6 +50,37 @@ static void TestMissingValuesKeepDefaults() {
     CHECK(read.drawKey == 0);
     CHECK(read.trackpadArea == (Area{0.5f, 0.5f, 1.0f, 1.0f}));
     CHECK(read.shortcuts.empty());
+}
+
+// The interval starts at 3 seconds, and one out of range or not a whole
+// number of seconds can't make autosave save every frame or never
+static void TestAutosaveDelay() {
+    SavedSettings read;
+    CHECK(read.app.autosaveDelay == 3);
+    CHECK(SettingsFromJson(R"({"saving": {}})", read));
+    CHECK(read.app.autosaveDelay == 3);
+
+    CHECK(SettingsFromJson(R"({"saving": {"autosaveDelay": 45}})", read));
+    CHECK(read.app.autosaveDelay == 45);
+
+    CHECK(SettingsFromJson(R"({"saving": {"autosaveDelay": 0}})", read));
+    CHECK(read.app.autosaveDelay == kMinAutosaveDelay);
+    CHECK(SettingsFromJson(R"({"saving": {"autosaveDelay": -20}})", read));
+    CHECK(read.app.autosaveDelay == kMinAutosaveDelay);
+    CHECK(SettingsFromJson(
+        R"({"saving": {"autosaveDelay": 99999999999}})", read));
+    CHECK(read.app.autosaveDelay == kMaxAutosaveDelay);
+
+    read.app.autosaveDelay = 7;
+    CHECK(SettingsFromJson(R"({"saving": {"autosaveDelay": 2.5}})", read));
+    CHECK(read.app.autosaveDelay == 7);
+    CHECK(SettingsFromJson(R"({"saving": {"autosaveDelay": "10"}})", read));
+    CHECK(read.app.autosaveDelay == 7);
+
+    // A change is a change, so it gets written
+    SavedSettings a, b;
+    b.app.autosaveDelay = 10;
+    CHECK(!(a == b));
 }
 
 static void TestCrashRecoveryTurnedOff() {
@@ -216,6 +248,7 @@ static void TestBadAppearanceKeepsDefaults() {
 int main() {
     TestSettingsRoundTrip();
     TestMissingValuesKeepDefaults();
+    TestAutosaveDelay();
     TestCrashRecoveryTurnedOff();
     TestBrokenValuesAreSkipped();
     TestNotJsonIsRefused();

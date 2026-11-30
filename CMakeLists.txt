@@ -26,6 +26,8 @@ add_executable(TrackNote
     src/main.cpp
     src/auth/Auth.cpp
     src/auth/Http.cpp
+    src/auth/DuplexStream.cpp
+    src/auth/CollaborationSession.cpp
     src/auth/ProviderLogin.cpp
     src/auth/Session.cpp
     src/ui/App.cpp
@@ -43,6 +45,8 @@ add_executable(TrackNote
     src/ui/OpenFolder.cpp
     src/ui/AccountScreen.cpp
     src/ui/SettingsScreen.cpp
+    src/ui/SavePrompt.cpp
+    src/ui/RecoveryPrompt.cpp
     src/ui/ShareDialog.cpp
     src/ui/MarkdownView.cpp
     src/ui/EditorScreen.cpp
@@ -178,6 +182,7 @@ target_link_libraries(TrackNote PRIVATE
         tracknote_account
         tracknote_settings
         tracknote_templates
+        tracknote_recovery
 )
 
 # Fonts are read from the source tree, so the app runs from any folder
@@ -276,6 +281,7 @@ add_library(tracknote_tools STATIC
     src/editor/PageJump.cpp
     src/editor/Autosave.cpp
     src/editor/Overlay.cpp
+    src/editor/SaveRules.cpp
     src/undo/Tree.cpp
 )
 
@@ -361,6 +367,34 @@ target_link_libraries(tracknote_templates PUBLIC
     tracknote_library
     tracknote_settings
 )
+
+# Recovery copies of unsaved notes, kept in the user's TrackNote folder
+# so a crash doesn't lose them. Plain files, no UI code
+add_library(tracknote_recovery STATIC
+    src/recovery/RecoveryStore.cpp
+    src/recovery/RestoreRules.cpp
+)
+target_include_directories(tracknote_recovery PUBLIC src)
+target_include_directories(tracknote_recovery PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/json/include
+)
+target_link_libraries(tracknote_recovery PUBLIC tracknote_settings)
+
+add_executable(RecoveryStoreTests
+    tests/RecoveryStoreTests.cpp
+    src/abstrack/ui/Hotkeys.cpp
+)
+target_link_libraries(RecoveryStoreTests PRIVATE tracknote_recovery
+                      tracknote_library)
+add_test(NAME RecoveryStoreTests COMMAND RecoveryStoreTests)
+
+add_executable(RestoreRulesTests
+    tests/RestoreRulesTests.cpp
+    src/abstrack/ui/Hotkeys.cpp
+)
+target_link_libraries(RestoreRulesTests PRIVATE tracknote_recovery
+                      tracknote_tools)
+add_test(NAME RestoreRulesTests COMMAND RestoreRulesTests)
 
 # Plugin manifests (see PluginFormat.md). No Lua or UI code, so tests
 # can link it without a window
@@ -478,6 +512,14 @@ add_executable(AutosaveTests tests/AutosaveTests.cpp)
 target_link_libraries(AutosaveTests PRIVATE tracknote_tools)
 add_test(NAME AutosaveTests COMMAND AutosaveTests)
 
+add_executable(ViewZoomTests tests/ViewZoomTests.cpp)
+target_link_libraries(ViewZoomTests PRIVATE tracknote_tools)
+add_test(NAME ViewZoomTests COMMAND ViewZoomTests)
+
+add_executable(SaveRulesTests tests/SaveRulesTests.cpp)
+target_link_libraries(SaveRulesTests PRIVATE tracknote_tools)
+add_test(NAME SaveRulesTests COMMAND SaveRulesTests)
+
 # Typing a page number to jump to in quick view
 add_executable(PageJumpTests tests/PageJumpTests.cpp)
 target_link_libraries(PageJumpTests PRIVATE tracknote_tools)
@@ -560,6 +602,10 @@ add_test(NAME PluginTransferTests COMMAND PluginTransferTests)
 # Account checks done before anything goes to the server
 add_library(tracknote_account STATIC
     src/account/Account.cpp
+    src/account/Collaboration.cpp
+    src/account/CollaborationLog.cpp
+    src/account/CollaborationProtocol.cpp
+    src/account/CollaborationEvents.cpp
     src/account/Sharing.cpp
     src/account/SharedNotes.cpp
     src/account/CloudNotes.cpp
@@ -586,7 +632,28 @@ add_test(NAME SharedNotesTests COMMAND SharedNotesTests)
 
 add_executable(CloudNotesTests tests/CloudNotesTests.cpp)
 target_link_libraries(CloudNotesTests PRIVATE tracknote_account)
+target_include_directories(CloudNotesTests PRIVATE libraries/json/include)
 add_test(NAME CloudNotesTests COMMAND CloudNotesTests)
+
+add_executable(CollaborationLogTests tests/CollaborationLogTests.cpp)
+target_link_libraries(CollaborationLogTests PRIVATE tracknote_account)
+add_test(NAME CollaborationLogTests COMMAND CollaborationLogTests)
+
+add_executable(CollaborationProtocolTests tests/CollaborationProtocolTests.cpp)
+target_link_libraries(CollaborationProtocolTests PRIVATE tracknote_account)
+target_include_directories(CollaborationProtocolTests PRIVATE libraries/json/include)
+add_test(NAME CollaborationProtocolTests COMMAND CollaborationProtocolTests)
+
+add_executable(CollaborationSessionTests
+    tests/CollaborationSessionTests.cpp
+    src/auth/CollaborationSession.cpp
+    src/auth/DuplexStream.cpp
+    src/auth/Http.cpp
+    src/auth/Session.cpp
+)
+target_link_libraries(CollaborationSessionTests PRIVATE tracknote_account tracknote_tools tracknote_oidc CURL::libcurl)
+target_include_directories(CollaborationSessionTests PRIVATE libraries/json/include)
+add_test(NAME CollaborationSessionTests COMMAND CollaborationSessionTests)
 
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         target_sources(TrackNote PRIVATE

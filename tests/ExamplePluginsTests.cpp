@@ -233,12 +233,12 @@ static void TestOutlineTheSelection() {
 
 static void TestHiddenLayerAndNoNote() {
     Editor editor;
-    editor.canvas.layers()[0].visible = false;
+    editor.canvas.setLayerVisible(0, false);
     CHECK(!editor.Run("Draw a hexagon"));
     CHECK(editor.Logged(PluginLogLevel::Error, "layer is hidden"));
     CHECK(editor.Strokes() == 0);
 
-    editor.canvas.layers()[0].visible = true;
+    editor.canvas.setLayerVisible(0, true);
     editor.noteOpen = false;
     CHECK(!editor.Run("Draw a hexagon"));
     CHECK(editor.Logged(PluginLogLevel::Error, "open a note first"));

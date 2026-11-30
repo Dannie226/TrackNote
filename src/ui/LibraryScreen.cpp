@@ -3,6 +3,9 @@
 #include "./Widgets.hpp"
 
 #include "account/Account.hpp"
+#include "account/CloudNotes.hpp"
+#include "model/DiskNoteSource.hpp"
+#include <cstdio>
 #include "account/SharedNotes.hpp"
 #include "file/NoteFile.hpp"
 
@@ -11,7 +14,7 @@
 #include <string>
 #include <vector>
 
-static constexpr float kHeaderHeight = 72.0f;
+static constexpr float kHeaderHeight = 116.0f;
 static constexpr float kBarHeight = 50.0f;
 static constexpr float kPad = 32.0f;
 static constexpr float kCardHeight = 210.0f;
@@ -72,6 +75,131 @@ static void DrawNotesFolderPopup(App& app) {
     ImGui::PopStyleVar();
 }
 
+static std::string CopyDestination(const CopyUi& ui, const std::string& title) {
+    return (ui.folder.empty() ? "" : ui.folder + "/") + title + ".trkn";
+}
+
+static bool CopyNameTaken(App& app, const std::string& file) {
+    return app.library.FindNote(file) || app.library.IsInCloud(file);
+}
+
+static void AskToCopy(App& app, const NoteSummary* note, CopyUi::Kind kind) {
+    CopyUi& ui = app.libraryUi.copying;
+    if (ui.task.valid()) return;
+    ui.kind = kind;
+    ui.sourceId = note ? note->id : "";
+    ui.file = note ? (kind == CopyUi::Kind::Shared ? SharedNoteFile(*note)
+                          : kind == CopyUi::Kind::Owned ? app.library.CloudFile(note->id)
+                                                       : note->id) : "";
+    ui.owner = note ? note->owner.id : "";
+    ui.folder.clear();
+    if (kind == CopyUi::Kind::Local || kind == CopyUi::Kind::Owned) {
+        auto slash = ui.file.rfind('/');
+        if (slash != std::string::npos) ui.folder = ui.file.substr(0, slash);
+    }
+    std::string base = "Copy of " + (note ? note->title : "Public note");
+    std::string title = base;
+    for (int n = 2; CopyNameTaken(app, CopyDestination(ui, title)); ++n)
+        title = base + " " + std::to_string(n);
+    std::snprintf(ui.name, sizeof(ui.name), "%s", title.c_str());
+    ui.publicLink[0] = 0;
+    ui.error.clear();
+    ui.notice.clear();
+    ui.cloudNotice = false;
+    ui.session = app.sessionGeneration;
+    ui.open = true;
+}
+
+static void ShowCopyDestination(App& app, bool cloud, const std::string& folder) {
+    auto& ui = app.libraryUi;
+    ui.query.view = cloud ? LibraryView::Cloud : LibraryView::All;
+    ui.query.folderId = cloud ? "" : folder;
+    ui.query.search.clear();
+    ui.query.tag.clear();
+    ui.search[0] = 0;
+}
+
+static void DrawCopyDialog(App& app) {
+    CopyUi& ui = app.libraryUi.copying;
+    if (ui.task.valid() && ui.task.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        std::string error = ui.task.get();
+        if (ui.session == app.sessionGeneration) {
+            ui.error = error;
+            if (error.empty()) {
+                ui.open = false;
+                ui.notice = "Copy created in your cloud.";
+                ui.cloudNotice = true;
+                app.libraryUi.refreshShared = true;
+                ShowCopyDestination(app, true, "");
+            }
+        }
+    }
+    if (ui.open && !ImGui::IsPopupOpen("Copy note")) ImGui::OpenPopup("Copy note");
+    ImGui::SetNextWindowSize(ImVec2(460, 0));
+    if (!ImGui::BeginPopupModal("Copy note", nullptr, ImGuiWindowFlags_NoResize)) return;
+    if (!ui.open || ui.session != app.sessionGeneration) {
+        ui.open = false;
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
+    bool local = ui.kind == CopyUi::Kind::Local;
+    bool busy = ui.task.valid();
+    ImGui::TextWrapped("%s", local ? "Copy the last saved file on this computer. Unsaved edits are not included."
+                                             : "Copy the version saved on the server into your cloud account.");
+    if (!ui.file.empty()) ImGui::TextWrapped("Source: %s", ui.file.c_str());
+    ImGui::TextWrapped("Destination: %s / %s", local ? "This computer" : "My Cloud",
+                       ui.folder.empty() ? "Library" : ui.folder.c_str());
+    ImGui::BeginDisabled(busy);
+    if (ui.kind == CopyUi::Kind::Public) {
+        ImGui::SetNextItemWidth(-1);
+        ImGui::InputTextWithHint("##public-source", "Public note link or ID", ui.publicLink, sizeof(ui.publicLink));
+    }
+    ImGui::SetNextItemWidth(-1);
+    ImGui::InputText("##copy-name", ui.name, sizeof(ui.name));
+    ImGui::TextDisabled("Note name (.trkn is added automatically)");
+    bool copy = ImGui::Button("Copy");
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+        ui.open = false;
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    if (copy) {
+        std::string title = ui.name;
+        auto first = title.find_first_not_of(' ');
+        title = first == std::string::npos ? "" : title.substr(first, title.find_last_not_of(' ') - first + 1);
+        std::string destination = CopyDestination(ui, title);
+        std::string publicId = ParsePublicNoteId(ui.publicLink);
+        ui.error.clear();
+        if (title.empty() || title.find('/') != std::string::npos || !DiskNoteSource::IsSafeNoteId(destination))
+            ui.error = "Enter a valid note name without path separators.";
+        else if (CopyNameTaken(app, destination)) ui.error = "A note with that name already exists.";
+        else if (!local && !app.server.Ready()) ui.error = "Sign in to copy notes in the cloud.";
+        else if (ui.kind == CopyUi::Kind::Public && publicId.empty()) ui.error = "Enter a public note ID or TrackNote public link.";
+        else if (local) {
+            if (app.library.CopyLocalNote(ui.sourceId, destination, app.now).empty())
+                ui.error = "Couldn't copy the saved note. Check the name and folder permissions.";
+            else {
+                ShowCopyDestination(app, false, ui.folder);
+                ui.notice = "Copy created on this computer.";
+                ui.open = false;
+                ImGui::CloseCurrentPopup();
+            }
+        } else {
+            ui.task = std::async(std::launch::async,
+                [server = app.server, kind = ui.kind, file = ui.file, owner = ui.owner, publicId, destination] {
+                    if (kind == CopyUi::Kind::Public) return CopyPublicNote(server, publicId, destination);
+                    if (kind == CopyUi::Kind::Shared) return CopySharedNote(server, file, owner, destination);
+                    return CopyOwnedNote(server, file, destination);
+                });
+        }
+    }
+    if (busy) ImGui::TextUnformatted("Copying...");
+    if (!ui.error.empty()) ImGui::TextWrapped("%s", ui.error.c_str());
+    ImGui::EndPopup();
+}
+
 static void DrawHeader(App& app, ImVec2 origin, float width) {
     LibraryUi& ui = app.libraryUi;
     ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -94,7 +222,8 @@ static void DrawHeader(App& app, ImVec2 origin, float width) {
 
     // Laid out from the right edge
     float right = origin.x + width - kPad;
-    float y = origin.y + 17;
+    // Actions use a second row so public copying does not overlap the greeting.
+    float y = origin.y + 65;
 
     float folderWidth = ui::Measure(app.fonts.medium, "Notes Folder").x + 64;
     ImGui::SetCursorScreenPos(ImVec2(right - folderWidth, y));
@@ -105,8 +234,15 @@ static void DrawHeader(App& app, ImVec2 origin, float width) {
     }
     DrawNotesFolderPopup(app);
 
-    float newWidth = ui::Measure(app.fonts.medium, "New Note").x + 64;
     right -= folderWidth + 12;
+    float publicWidth = ui::Measure(app.fonts.medium, "Copy public note...").x + 24;
+    ImGui::SetCursorScreenPos(ImVec2(right - publicWidth, y));
+    ImGui::BeginDisabled(!app.server.Ready() || ui.copying.task.valid());
+    if (ImGui::Button("Copy public note...", ImVec2(publicWidth, 38)))
+        AskToCopy(app, nullptr, CopyUi::Kind::Public);
+    ImGui::EndDisabled();
+    float newWidth = ui::Measure(app.fonts.medium, "New Note").x + 64;
+    right -= publicWidth + 12;
     ImGui::SetCursorScreenPos(ImVec2(right - newWidth, y));
     if (ui::Button("##new-note", app.fonts, Icon::FilePlus, "New Note", true)) {
         OpenTemplatePicker(app);
@@ -481,6 +617,14 @@ static void DrawNoteMenu(App& app, const NoteSummary& note) {
     if (library.IsOnServer(note.id) && !cloudOnly) {
         ImGui::TextDisabled("Only the owner can delete this note");
     }
+    if (onDevice && UsingDisk(app) &&
+        ImGui::MenuItem("Copy on this computer...", nullptr, false, !app.libraryUi.copying.task.valid()))
+        AskToCopy(app, &note, CopyUi::Kind::Local);
+    bool shared = library.IsOnServer(note.id) && !cloudOnly;
+    if ((library.IsInCloud(note.id) || shared) &&
+        ImGui::MenuItem("Copy in cloud...", nullptr, false,
+                        app.server.Ready() && !app.libraryUi.copying.task.valid()))
+        AskToCopy(app, &note, shared ? CopyUi::Kind::Shared : CopyUi::Kind::Owned);
     if (cloudOnly && ImGui::MenuItem("Download to this computer")) {
         app.OpenNote(note.id);
     }
@@ -833,6 +977,13 @@ void DrawLibraryScreen(App& app) {
     ImGui::SetCursorPos(ImVec2(kPad, 22));
     float inner = ImGui::GetContentRegionAvail().x - kPad;
     DrawBreadcrumbs(app);
+    if (!app.libraryUi.copying.notice.empty()) {
+        ImGui::TextWrapped("%s", app.libraryUi.copying.notice.c_str());
+        if (app.libraryUi.copying.cloudNotice && !app.libraryUi.sharedError.empty()) {
+            ImGui::TextWrapped("The copy was created, but the list could not be refreshed.");
+            if (ImGui::Button("Refresh notes")) app.libraryUi.refreshShared = true;
+        }
+    }
     if (query.view == LibraryView::Shared ||
         query.view == LibraryView::Cloud) {
         const std::string& error = app.libraryUi.sharedError;
@@ -880,4 +1031,5 @@ void DrawLibraryScreen(App& app) {
     DrawNotes(app, inner, notes);
     ImGui::EndChild();
     DrawDeleteDialog(app);
+    DrawCopyDialog(app);
 }

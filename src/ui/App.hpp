@@ -2,10 +2,15 @@
 
 #include "abstrack/Launcher.hpp"
 #include "auth/Auth.hpp"
+#include "account/Collaboration.hpp"
+#include "auth/CollaborationSession.hpp"
 #include "auth/ProviderLogin.hpp"
 #include "editor/Autosave.hpp"
 #include "editor/Canvas.hpp"
 #include "editor/Overlay.hpp"
+#include "editor/SaveRules.hpp"
+#include "recovery/RecoveryStore.hpp"
+#include "recovery/RestoreRules.hpp"
 #include "files/export/ExportController.hpp"
 #include "files/import/ImportController.hpp"
 #include "input/InputManager.h"
@@ -52,6 +57,21 @@ struct SettingsUi {
     bool jump = false; // select tab next frame, set by OpenSettings
 };
 
+// Asking whether to save before the editor goes back to the library
+// (with the setting on) or before the app closes
+enum class SavePromptReason : uint8_t { None, Library, Quit };
+
+struct SavePromptUi {
+    SavePromptReason reason = SavePromptReason::None; // None: not showing
+    std::vector<std::string> noteIds; // the unsaved notes it asks about
+    // After Save: shared notes still to send, one at a time, and the one
+    // being sent now
+    std::vector<std::string> uploads;
+    std::string uploading;
+    bool saving = false;
+    std::string error; // why some notes weren't saved
+};
+
 struct LoginUi {
     char username[64] = "";
     char password[64] = "";
@@ -73,7 +93,20 @@ struct SharedFetch {
     std::string error;
 };
 
+struct CopyUi {
+    enum class Kind { Local, Owned, Shared, Public } kind = Kind::Local;
+    bool open = false;
+    bool cloudNotice = false;
+    std::string sourceId, file, owner, folder;
+    char name[256] = "";
+    char publicLink[512] = "";
+    std::string error, notice;
+    std::future<std::string> task;
+    uint64_t session = 0;
+};
+
 struct LibraryUi {
+    CopyUi copying;
     LibraryQuery query;
     char search[128] = "";
     bool grid = true;
@@ -114,6 +147,42 @@ struct TextEdit {
 
 // What the editor toolbar controls
 struct EditorUi {
+    // The collaboration connection is scoped to the open editor.
+    std::unique_ptr<CollaborationSession> collaboration;
+    std::unique_ptr<Canvas> collaborationBase;
+    std::vector<std::string> collaborationShown;
+    size_t collaborationSavedChunks = 0;
+    bool collaborationResetPending = false;
+    bool collaborationInitialized = false;
+    bool collaborationReplayNeeded = false;
+    std::future<std::pair<std::string, std::string>> collaborationDownload;
+    enum class CollaborationSave { Idle, DrainLocal, Pause, DrainServer, Upload };
+    CollaborationSave collaborationSave = CollaborationSave::Idle;
+    std::future<std::string> collaborationPauseTask;
+    std::future<CollaborationUpload> collaborationUploadTask;
+    ServerClient collaborationSaveClient;
+    std::unique_ptr<Canvas> collaborationSaveSnapshot;
+    size_t collaborationSaveBoundary = 0;
+    std::shared_ptr<uint64_t> collaborationPauseCount;
+    std::chrono::steady_clock::time_point collaborationDeadline;
+    bool collaborationSaveAndEnd = false;
+    bool collaborationSaveAndExit = false;
+    bool collaborationLeaving = false;
+    bool collaborationLeaveToLibrary = false;
+    bool collaborationBusy() const {
+        return collaborationTask.valid() || collaborationDownload.valid() || collaborationLeaving ||
+               collaborationSave != CollaborationSave::Idle;
+    }
+    std::future<std::string> collaborationTask;
+    std::string collaborationFile;
+    std::string collaborationOwner;
+    std::string collaborationError;
+    bool collaborationOwned = false;
+    bool collaborationStarting = false;
+    bool collaborationEnding = false;
+    bool collaborationExit = false;
+    bool collaborationConfirmExit = false;
+    std::set<std::string> collaborationRejoin;
     Tool tool = Tool::Pen;
     Color color = Color(0x1F2937);
     float width = 4.0f;
@@ -156,6 +225,8 @@ struct EditorUi {
     AutosaveTimer localAutosave;
     AutosaveTimer cloudAutosave;
     NoteVersion cloudVersion; // autosaveNoteId as of its last upload
+    // When the open note's recovery copy is written, the same way
+    AutosaveTimer recoveryTimer;
     DrawKeyMode drawKey = DrawKeyMode::Off;
     bool drawKeyOn = false; // toggle mode: drawing until the next press
     bool shapeTool = false;
@@ -197,6 +268,9 @@ struct EditorUi {
     char jumpTo[8] = "";    // a page number typed in quick view
     bool readMode = false;  // the pad only reads: one finger drags the view
     bool mousePanning = false; // a middle button drag is moving the view
+    // When a finger was last on the touchpad, ImGui seconds. The pad's own
+    // scroll comes in as wheel turns too, so the wheel waits after it
+    double padTouchedAt = -1.0;
     std::string jumpError;
 
 };
@@ -362,6 +436,29 @@ struct App {
     AccountUi accountUi;
     AppSettings settings;
     SettingsUi settingsUi;
+    SavePromptUi savePrompt;
+    bool quitting = false; // the main loop ends after this frame
+
+    /*
+     * Recovery copies of unsaved notes, with crash recovery on, and the
+     * version each of this run's copies was written at. Copies left by a
+     * crash aren't listed, so closing normally only deletes this run's
+     */
+    RecoveryStore recovery;
+    std::map<std::string, NoteVersion> recoveryWritten;
+    double recoveryRetryAt = 0.0; // steady seconds, after a failed write
+    std::string recoveryError;    // why the last copy couldn't be written
+
+    /*
+     * Copies a crash left behind, read at launch and offered back by the
+     * recovery prompt until each is restored or discarded. Until then
+     * they're held: never written over, so Later (which hides the prompt)
+     * leaves them to be offered again next launch
+     */
+    std::vector<RecoveryCopy> recoveryOffered;
+    std::set<std::string> recoveryHeld;
+    bool recoveryLater = false;
+    std::string restoreError;
 
     // The settings file (settings.json in the user's TrackNote folder),
     // empty when there's no folder to put it in
@@ -383,6 +480,7 @@ struct App {
 
     // Requests to the server, empty until the app signs in
     ServerClient server;
+    uint64_t sessionGeneration = 0;
     // A shared note on its way, opened once it's read
     std::future<NoteDownload> download;
     std::string downloadError;
@@ -418,6 +516,16 @@ struct App {
      * the library has read it
      */
     void OpenNote(const std::string& id);
+    void BeginCollaboration();
+    void ConnectCollaboration();
+    void CloseCollaboration();
+    bool SaveCollaboration(bool end = false, bool exit = false);
+    void UpdateCollaborationSave();
+    void FinishCollaborationSave(std::string error);
+    void BindCollaborationChanges();
+    void UnbindCollaborationChanges();
+    void EndEditorCollaboration(bool exitNote);
+    void UpdateEditorCollaboration();
 
     /*
      * Removes a note from this device, and what's open of it. A copy in
@@ -443,6 +551,9 @@ struct App {
      * editorUi.saveError set, if it can't
      */
     bool SaveOpenNote();
+    // Writes one note's tree to its source. False, with error set, if it
+    // can't
+    bool SaveNote(const std::string& id, std::string& error);
 
     /*
      * Saves the overlay's drawing as a new note in the folder the library
@@ -465,6 +576,54 @@ struct App {
      * couldn't start
      */
     bool SaveOpenNoteToCloud();
+    bool SaveNoteToCloud(const std::string& id); // any open canvas
+
+    // Notes with changes that aren't saved, that the user could save
+    std::vector<std::string> UnsavedNotes();
+    // What SaveRules needs to know about a note and the app
+    NoteSaveState SaveStateOf(const std::string& id);
+    SaveSetup CurrentSaveSetup() const;
+    /*
+     * The editor's way back to the library. With the open note unsaved
+     * and local autosave on, it's saved now. Otherwise, with
+     * promptOnExitToLibrary on, the save prompt asks first
+     */
+    void LeaveEditor();
+    void CloseEditor(); // goes to the library without asking
+    /*
+     * Closing the window. Quits straight away when nothing is unsaved,
+     * after the open note is autosaved if that's on, and asks otherwise
+     */
+    void RequestQuit();
+    /*
+     * Called every frame after autosave. Writes a recovery copy of the
+     * open note once the user stops editing, and of any other unsaved
+     * note straight away, since nothing is changing it. Deletes the copy
+     * of a note that's saved, thrown away or deleted, and every copy when
+     * crash recovery is turned off
+     */
+    void UpdateRecovery();
+    bool NeedsRecoveryCopy(const std::string& id, const Canvas& canvas) const;
+    bool WriteRecoveryCopy(const std::string& id);
+
+    // How recoveryOffered[index] can be restored, as the app is now
+    RestoreKind HowToRestoreCopy(size_t index);
+    /*
+     * Loads the copy as unsaved changes, into its note or a new one, and
+     * opens it. The copy is kept until the note is saved or thrown away,
+     * like any of this run's. False, with restoreError set, if it can't
+     */
+    bool RestoreCopy(size_t index);
+    void DiscardCopy(size_t index);
+    void KeepCopiesForLater();
+
+    // The save prompt's buttons
+    void SaveFromPrompt();
+    void DiscardFromPrompt();
+    void CancelPrompt();
+    // Called every frame. Sends the prompt's shared notes one at a time
+    // and finishes once they're all answered
+    void UpdateSavePrompt();
 
     /*
      * Called every frame. Points the autosave timers at the open note,
@@ -603,6 +762,16 @@ void DrawPluginsScreen(App& app);
  * and ones that aren't running. Shown on the sidebar
  */
 int PluginsNeedingAttention(const App& app);
+// The save prompt, over whatever screen is showing (see SavePromptUi)
+void DrawSavePrompt(App& app);
+// Offers back the copies a crash left (see App::recoveryOffered), once
+// past the login screen
+void DrawRecoveryPrompt(App& app);
+/*
+ * Leaves the text box being typed in, as one undo step. Typed text is
+ * only in the note once this runs, so it comes before a save
+ */
+void StopEditingText(EditorUi& ui);
 
 // The part of the window beside the sidebar, where a screen draws
 struct ContentArea {

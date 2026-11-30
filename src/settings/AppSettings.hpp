@@ -12,6 +12,10 @@ enum class SidebarSide : uint8_t { Left, Right };
 // down a strip beside it
 enum class ToolbarPlace : uint8_t { Top, Side };
 
+// The autosave delays the Saving tab offers, in seconds
+constexpr int kMinAutosaveDelay = 1;
+constexpr int kMaxAutosaveDelay = 60;
+
 /*
  * The user's app settings, changed on the Settings screen. Everything
  * starts off except crash recovery, which only protects unsaved work.
@@ -23,6 +27,9 @@ struct AppSettings {
     bool autosaveLocal = false;
     // Upload the open note to the cloud when the user stops editing
     bool autosaveCloud = false;
+    // How long the user has to stop editing before either autosave saves,
+    // in whole seconds, from kMinAutosaveDelay to kMaxAutosaveDelay
+    int autosaveDelay = 3;
     // Ask to save unsaved changes when going back to the library
     bool promptOnExitToLibrary = false;
     // Keep a recovery copy of the open note's unsaved changes, offered

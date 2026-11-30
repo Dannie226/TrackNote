@@ -22,6 +22,9 @@ typedef struct {
   size_t slot_count;
   int32_t current_slot;
   int fd;
+  int is_pen;
+  // When this device last changed something (CLOCK_MONOTONIC, ns), 0 never
+  int64_t last_active;
 } device;
 
 typedef void (*header_func)();

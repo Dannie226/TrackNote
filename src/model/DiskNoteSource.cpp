@@ -309,3 +309,28 @@ void DiskNoteSource::WriteIndex() const {
             << note.owner.name << '\n';
     }
 }
+
+NoteSummary DiskNoteSource::CopyNote(const NoteSummary& original,
+                                      const std::string& destination, int64_t now) {
+    if (!IsSafeNoteId(original.id) || !IsSafeNoteId(destination)) return {};
+    std::error_code error;
+    fs::path path = root / destination;
+    if (fs::exists(path, error) || error) return {};
+    NoteSummary note;
+    UndoTree tree;
+    std::vector<Comment> comments;
+    if (!ReadNoteFile((root / original.id).string(), note, &tree, &comments)) return {};
+    note.id = destination;
+    note.title = path.stem().string();
+    note.folderId = Relative(path.parent_path(), root);
+    note.owner = user;
+    note.createdAt = note.editedAt = now;
+    note.openedAt = 0;
+    note.favorite = false;
+    if (!WriteNoteFile(path.string(), note, tree, comments)) {
+        fs::remove(path, error);
+        return {};
+    }
+    SaveNote(note);
+    return note;
+}

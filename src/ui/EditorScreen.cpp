@@ -8,6 +8,7 @@
 #include "./Widgets.hpp"
 #include "./editor/Canvas.hpp"
 #include "./editor/PageJump.hpp"
+#include "editor/ViewZoom.hpp"
 
 #include "ui/ExportMenu.hpp"
 #include "ui/ImageTexture.hpp"
@@ -700,6 +701,37 @@ static void ZoomStep(EditorUi& ui, Vector2 canvas, int direction) {
     ui.camera.ZoomAbout(Vector2(0, 0), factor);
 }
 
+/*
+ * How long after a finger leaves the touchpad its wheel turns are still
+ * ignored
+ */
+constexpr double kPadWheelQuiet = 1.0;
+
+/*
+ * The mouse wheel zooms about the pointer, so the part of the note under
+ * it stays under it. Only over the canvas, and not while the touchpad is
+ * in use: its gestures already pan and zoom the view
+ */
+static void HandleWheelZoom(EditorUi& ui, const InputManager& input,
+                            ImVec2 min, Vector2 canvas, bool overCanvas) {
+    float x, y;
+    double time = ImGui::GetTime();
+    if (input.padFinger(x, y)) {
+        ui.padTouchedAt = time;
+    }
+    float notches = ImGui::GetIO().MouseWheel;
+    if (notches == 0.0f || !overCanvas || canvas.x <= 0 || canvas.y <= 0 ||
+        (ui.padTouchedAt >= 0 && time - ui.padTouchedAt < kPadWheelQuiet)) {
+        return;
+    }
+    ImVec2 mouse = ImGui::GetMousePos();
+    Vector2 pivot =
+        CanvasPixelToLocal(Vector2(mouse.x - min.x, mouse.y - min.y), canvas);
+    double zoom = canvas.x / ui.camera.GetSize().x;
+    double factor = ClampZoomFactor(WheelZoomFactor(notches), zoom, kMaxZoom);
+    ui.camera.ZoomAbout(pivot, factor);
+}
+
 // The zoom keys from the Shortcuts tab
 static void HandleZoomKeys(EditorUi& ui, Vector2 canvas) {
     if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutZoomIn)) {
@@ -781,7 +813,7 @@ static bool TextToolOn(const EditorUi& ui) {
 
 // Leaves the text box being typed in, as one undo step. An empty one is
 // removed
-static void StopEditingText(EditorUi& ui) {
+void StopEditingText(EditorUi& ui) {
     TextEdit& edit = ui.textEdit;
     if (edit.index < 0) {
         return;
@@ -1114,6 +1146,7 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
         OnViewDelta(ui, canvas, input.viewDelta(), dSize);
     }
     HandleZoomKeys(ui, dSize);
+    HandleWheelZoom(ui, input, min, dSize, overCanvas);
     CommentUi& comments = ui.comments;
     bool exporting = ui.exporter.IsCapturing();
     for (const BrushEvent& event :
@@ -1692,10 +1725,11 @@ static void DrawUndoButtons(EditorUi& ui, Canvas& canvas) {
 // new name, Escape drops it
 static void DrawTitle(App& app, const NoteSummary& note) {
     EditorUi& ui = app.editorUi;
-    if (app.library.IsOnServer(note.id)) {
+    if (app.library.IsOnServer(note.id) || ui.collaboration || ui.collaborationBusy()) {
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(note.title.c_str());
-        ImGui::SetItemTooltip("Shared by %s", note.owner.name.c_str());
+        if (app.library.IsOnServer(note.id))
+            ImGui::SetItemTooltip("Shared by %s", note.owner.name.c_str());
         return;
     }
     if (!ui.renaming) {
@@ -1847,8 +1881,9 @@ static void DrawSharedSaveButton(App& app, const NoteSummary& note,
                 "Unsaved changes");
             if (app.settings.autosaveCloud) {
                 ImGui::SetItemTooltip("They're saved to the owner's note "
-                                      "when you stop editing for a few "
-                                      "seconds, or press Save");
+                                      "when you stop editing for %d s, or "
+                                      "press Save",
+                                      app.settings.autosaveDelay);
             } else {
                 ImGui::SetItemTooltip("They're saved to the owner's note "
                                       "when you press Save");
@@ -1894,8 +1929,8 @@ static void DrawSaveButton(App& app, const NoteSummary& note,
                            "Unsaved changes");
         if (app.settings.autosaveLocal ||
             (app.settings.autosaveCloud && app.server.Ready())) {
-            ImGui::SetItemTooltip("Autosaves when you stop editing for a "
-                                  "few seconds");
+            ImGui::SetItemTooltip("Autosaves when you stop editing for %d s",
+                                  app.settings.autosaveDelay);
         }
     }
 
@@ -2350,10 +2385,13 @@ static void DrawPagesWindow(EditorUi& ui, Canvas& canvas,
     ImGui::Separator();
     ImGui::TextDisabled("Layers (top first)");
 
-    std::vector<Layer>& layers = canvas.layers();
+    const std::vector<Layer>& layers = canvas.layers();
     for (int i = static_cast<int>(layers.size()) - 1; i >= 0; i--) {
         ImGui::PushID(i);
-        ImGui::Checkbox("##visible", &layers[i].visible);
+        bool visible = layers[i].visible;
+        ImGui::BeginDisabled(viewOnly);
+        if (ImGui::Checkbox("##visible", &visible)) canvas.setLayerVisible(i, visible);
+        ImGui::EndDisabled();
         ImGui::SameLine();
         if (ImGui::Selectable(layers[i].name.c_str(), i == canvas.activeLayer())) {
             canvas.setActiveLayer(i);
@@ -2411,22 +2449,62 @@ void DrawEditorScreen(App& app) {
     EditorUi& ui = app.editorUi;
     const NoteSummary* note = app.library.FindNote(app.openNoteId);
     if (ImGui::Button("< Library") || !note) {
-        ui.exporter.Cancel();
-        ui.importer.Cancel();
-        ui.comments.Reset();
-        app.screen = Screen::Library;
-        return;
+        if (ui.collaborationBusy()) return;
+        StopEditingText(ui);
+        if (ui.collaborationOwned && note) {
+            ui.collaborationConfirmExit = true;
+            ImGui::OpenPopup("End collaboration?");
+        } else {
+            if (ui.collaboration) {
+                if (auto* canvas = app.OpenCanvas()) {
+                    canvas->EndStroke();
+                    canvas->EndShape();
+                    canvas->EndErase();
+                }
+                app.EndEditorCollaboration(true);
+            } else if (note) {
+                // Autosaves, asks to save (with that setting on), or goes
+                app.LeaveEditor();
+            } else {
+                app.CloseEditor(); // the note is gone, so nothing to save
+            }
+            return;
+        }
     }
     ImGui::SameLine();
     DrawTitle(app, *note);
     // The rename can move the note, so it's looked up again
     note = app.library.FindNote(app.openNoteId);
-    if (!app.library.IsOnServer(note->id)) {
+    if (!app.library.IsOnServer(note->id) && !ui.collaboration && !ui.collaborationBusy()) {
         DrawNoteTags(app.library, ui, *note);
     }
 
     Canvas& canvas = ui.canvases[note->id];
-    bool viewOnly = app.library.IsOnServer(note->id) && note->viewOnly;
+    bool viewOnly = (app.library.IsOnServer(note->id) && note->viewOnly) ||
+                    ui.collaborationBusy() ||
+                    (ui.collaboration && (!ui.collaborationInitialized || !ui.collaboration->Connected() || !ui.collaborationError.empty()));
+
+    if (ImGui::BeginPopupModal("End collaboration?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        const bool dirty = !canvas.IsSaved() || (ui.collaboration && ui.collaboration->HasPending());
+        ImGui::TextUnformatted(dirty ? "Save the collaboration changes before ending?"
+                                     : "End this collaboration?");
+        if (dirty) {
+            ImGui::BeginDisabled(!ui.collaboration || !ui.collaboration->Connected() ||
+                                 !ui.collaborationError.empty());
+            if (ImGui::Button("Save and end") && app.SaveCollaboration(true, ui.collaborationConfirmExit))
+                ImGui::CloseCurrentPopup();
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+        }
+        if (ImGui::Button(dirty ? (ui.collaborationConfirmExit ? "Discard and exit" : "End without saving")
+                                : "End collaboration")) {
+            app.EndEditorCollaboration(ui.collaborationConfirmExit);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
 
     // The canvas is drawn at framebuffer resolution, so PDFs and SVGs are
     // rendered at that scale to stay sharp
@@ -2436,7 +2514,7 @@ void DrawEditorScreen(App& app) {
     PageTarget pageTarget{canvas.curPageIndex(),
                           [&canvas]() { return canvas.appendPage(); }};
     // Files dropped on a view only note are thrown away
-    if (viewOnly) {
+    if (viewOnly || ui.collaboration) {
         ui.importer.Cancel();
     } else {
         ui.importer.ImportQueued(note->id, ui.canvasRect, pageTarget);
@@ -2455,11 +2533,68 @@ void DrawEditorScreen(App& app) {
     ImGui::SetCursorPosX(
         std::max(ImGui::GetCursorPosX(), right - ui.headerWidth));
     ImGui::BeginGroup();
+    if (app.server.Ready() &&
+        (app.library.IsOnServer(note->id) || app.library.IsInCloud(note->id))) {
+        ImGui::BeginDisabled(ui.collaborationBusy());
+        if (ui.collaboration || ui.collaborationOwned) {
+            if (ImGui::Button(ui.collaborationOwned ? "End collaboration" : "Leave collaboration")) {
+                if (ui.collaborationOwned) {
+                    StopEditingText(ui);
+                    ui.collaborationConfirmExit = false;
+                    ImGui::OpenPopup("End collaboration?");
+                } else {
+                    StopEditingText(ui);
+                    canvas.EndStroke();
+                    canvas.EndShape();
+                    canvas.EndErase();
+                    app.EndEditorCollaboration(false);
+                }
+            }
+        } else if (ImGui::Button(app.library.IsOnServer(note->id) ? "Join collaboration" : "Start collaboration")) {
+            StopEditingText(ui);
+            app.BeginCollaboration();
+        }
+        ImGui::EndDisabled();
+        if (ui.collaboration && ui.collaborationError.empty()) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s", ui.collaborationLeaving ? "Sending final edits..." :
+                                ui.collaborationInitialized ? "Connected" : "Connecting...");
+        }
+        if (!ui.collaborationError.empty()) {
+            ImGui::SameLine();
+            ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error), "Session error");
+            ImGui::SetItemTooltip("%s", ui.collaborationError.c_str());
+        }
+        ImGui::SameLine();
+    }
     DrawShareButton(app, *note);
     ImGui::SameLine();
-    DrawSaveButton(app, *note, canvas);
+    if (ui.collaboration) {
+        if (ui.collaborationOwned) {
+            auto saving = ui.collaborationSave != EditorUi::CollaborationSave::Idle;
+            bool disabled = viewOnly || saving;
+            ImGui::BeginDisabled(disabled);
+            bool save = SavePressed(saving ? "Saving..." : "Save collaboration", "Save the shared note");
+            ImGui::EndDisabled();
+            if (save && !disabled) {
+                StopEditingText(ui);
+                app.SaveCollaboration();
+            }
+            if (!ui.saveError.empty()) {
+                ImGui::SameLine();
+                ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error), "Save failed");
+                ImGui::SetItemTooltip("%s", ui.saveError.c_str());
+            }
+        } else {
+            ImGui::TextDisabled("Only the owner can save");
+        }
+    } else {
+        ImGui::BeginDisabled(ui.collaborationBusy());
+        DrawSaveButton(app, *note, canvas);
+        ImGui::EndDisabled();
+    }
     ImGui::SameLine();
-    if (!viewOnly) {
+    if (!viewOnly && !ui.collaboration) {
         DrawImportMenu(ui.importer, note->id, ui.canvasRect, pageTarget,
                        ui.importPath, sizeof(ui.importPath));
         ImGui::SameLine();

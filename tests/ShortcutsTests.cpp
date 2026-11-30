@@ -3,6 +3,7 @@
 
 #include "./Check.hpp"
 #include "Camera.hpp"
+#include "editor/ViewZoom.hpp"
 #include "settings/AppSettings.hpp"
 #include "ui/Shortcuts.hpp"
 
@@ -115,6 +116,7 @@ static void TestSettingsStartOff() {
     CHECK(!settings.autosaveCloud);
     CHECK(!settings.promptOnExitToLibrary);
     CHECK(settings.crashRecovery);
+    CHECK(settings.autosaveDelay == 3);
 }
 
 static bool Near(double a, double b) { return std::fabs(a - b) < 1e-9; }
@@ -137,6 +139,74 @@ static void TestZoomAboutCenter() {
           Near(camera.GetPosition().y, 300));
 }
 
+// The pointer's pixel in the canvas, in the camera's -1 to 1 space
+static void TestPixelToLocal() {
+    Vector2 canvas(800, 600);
+    Vector2 corner = CanvasPixelToLocal(Vector2(0, 0), canvas);
+    CHECK(Near(corner.x, -1) && Near(corner.y, -1));
+    Vector2 middle = CanvasPixelToLocal(Vector2(400, 300), canvas);
+    CHECK(Near(middle.x, 0) && Near(middle.y, 0));
+    Vector2 far = CanvasPixelToLocal(Vector2(800, 600), canvas);
+    CHECK(Near(far.x, 1) && Near(far.y, 1));
+    Vector2 quarter = CanvasPixelToLocal(Vector2(200, 450), canvas);
+    CHECK(Near(quarter.x, -0.5) && Near(quarter.y, 0.5));
+}
+
+// A notch in zooms in by the step, a notch out undoes it, and a turn split
+// into parts zooms the same as all at once
+static void TestWheelZoomFactor() {
+    CHECK(Near(WheelZoomFactor(0), 1));
+    CHECK(Near(WheelZoomFactor(1), kWheelZoomStep));
+    CHECK(Near(WheelZoomFactor(-1), 1 / kWheelZoomStep));
+    CHECK(Near(WheelZoomFactor(1) * WheelZoomFactor(-1), 1));
+    CHECK(Near(WheelZoomFactor(0.25) * WheelZoomFactor(0.75),
+               WheelZoomFactor(1)));
+    CHECK(WheelZoomFactor(2) > WheelZoomFactor(1));
+}
+
+static void TestClampZoomFactor() {
+    // Room to zoom: the factor is used as it is
+    CHECK(Near(ClampZoomFactor(1.2, 1, 10), 1.2));
+    CHECK(Near(ClampZoomFactor(1 / 1.2, 1, 10), 1 / 1.2));
+    // Cut back to land on the limit
+    CHECK(Near(ClampZoomFactor(100, 1, 10), 10));
+    CHECK(Near(ClampZoomFactor(0.001, 1, 10), 0.1));
+    // At the limit, zooming further does nothing, but back is fine
+    CHECK(Near(ClampZoomFactor(1.2, 10, 10), 1));
+    CHECK(Near(ClampZoomFactor(1 / 1.2, 10, 10), 1 / 1.2));
+}
+
+/*
+ * Zooming about the pointer keeps the part of the note under it there,
+ * wherever the pointer is and however the view is turned, and a notch out
+ * after a notch in puts the view back
+ */
+static void TestWheelZoomAboutPointer() {
+    Vector2 canvas(800, 600);
+    const Vector2 pixels[] = {Vector2(0, 0), Vector2(800, 600),
+                              Vector2(120, 470), Vector2(650, 90),
+                              Vector2(400, 300)};
+    for (double rotation : {0.0, 0.7, -2.1}) {
+        for (Vector2 pixel : pixels) {
+            Camera camera(Vector2(400, 300), canvas);
+            camera.SetRotation(rotation);
+            Vector2 local = CanvasPixelToLocal(pixel, canvas);
+            Vector2 before = camera.LocalToWorldSpace(local);
+
+            camera.ZoomAbout(local, WheelZoomFactor(1));
+            Vector2 zoomed = camera.LocalToWorldSpace(local);
+            CHECK(Near(zoomed.x, before.x) && Near(zoomed.y, before.y));
+            CHECK(Near(camera.GetSize().x, 800 / kWheelZoomStep));
+
+            camera.ZoomAbout(local, WheelZoomFactor(-1));
+            CHECK(Near(camera.GetSize().x, 800) &&
+                  Near(camera.GetSize().y, 600));
+            CHECK(Near(camera.GetPosition().x, 400) &&
+                  Near(camera.GetPosition().y, 300));
+        }
+    }
+}
+
 int main() {
     // Key names come from ImGui, which needs a context but no window
     ImGui::CreateContext();
@@ -148,6 +218,10 @@ int main() {
     TestGlobalKeyRules();
     TestSettingsStartOff();
     TestZoomAboutCenter();
+    TestPixelToLocal();
+    TestWheelZoomFactor();
+    TestClampZoomFactor();
+    TestWheelZoomAboutPointer();
     ImGui::DestroyContext();
     return CheckResult("ShortcutsTests");
 }

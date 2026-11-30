@@ -1,7 +1,9 @@
 #include "account/CloudNotes.hpp"
+#include "account/Collaboration.hpp"
 
 #include "Check.hpp"
 
+#include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 
@@ -26,23 +28,23 @@ struct FakeCloud {
             out = {tokenStatus, token};
             return reached;
         };
-        server.postWithHeaders = [this](const std::string& path,
-                                        const std::string& b,
-                                        const std::vector<std::string>& h,
-                                        ServerResponse& out) {
-            posted.push_back(path);
-            uploadPath = path;
-            body = b;
-            headers = h;
-            out = {uploadStatus, ""};
-            return reached;
-        };
+        server.postWithHeaders =
+            [this](const std::string& path, const std::string& b,
+                   const std::vector<std::string>& h, ServerResponse& out) {
+                posted.push_back(path);
+                uploadPath = path;
+                body = b;
+                headers = h;
+                out = {uploadStatus, ""};
+                return reached;
+            };
         return server;
     }
 
     bool HasHeader(const std::string& line) const {
         for (const std::string& h : headers) {
-            if (h == line) return true;
+            if (h == line)
+                return true;
         }
         return false;
     }
@@ -60,6 +62,61 @@ static void TestUpload() {
     CHECK(cloud.HasHeader("x-track-note-upload-token: abc-DEF_123"));
     // The name goes as is, the same one sharing uses
     CHECK(cloud.HasHeader("x-track-note-file-name: Courses/Calc 1.trkn"));
+}
+
+static void TestCollaborationRequests() {
+    FakeCloud cloud;
+    CHECK(
+        UploadCollaborationNote(cloud.Client(), "A.trkn", "snapshot").empty());
+    CHECK(cloud.uploadPath == "/notes/collab/upload");
+    CHECK(cloud.body == "snapshot");
+
+    std::vector<std::string> paths;
+    ServerClient server;
+    std::string response = "12";
+    server.post = [&](const std::string& path, const std::string& body,
+                      ServerResponse& out) {
+        paths.push_back(path);
+        CHECK(nlohmann::json::parse(body)["file_name"] == "A\".trkn");
+        out.status = 200;
+        out.body = response;
+        return true;
+    };
+    CHECK(StartCollaboration(server, "A\".trkn").empty());
+    uint64_t count = 99;
+    CHECK(PauseCollaboration(server, "A\".trkn", count).empty());
+    CHECK(count == 12);
+    CHECK(ResumeCollaboration(server, "A\".trkn").empty());
+    CHECK(EndCollaboration(server, "A\".trkn").empty());
+    const std::vector<std::string> expected = {
+        "/notes/collab/start", "/notes/collab/pause", "/notes/collab/resume",
+        "/notes/collab/end"};
+    CHECK(paths == expected);
+    response = "invalid";
+    count = 99;
+    CHECK(!PauseCollaboration(server, "A\".trkn", count).empty());
+    CHECK(count == 99);
+    CHECK(paths.back() == "/notes/collab/resume");
+    CHECK(!StartCollaboration({}, "A.trkn").empty());
+
+    FakeCloud saving;
+    auto result =
+        UploadAndResumeCollaboration(saving.Client(), "A.trkn", "snapshot");
+    CHECK(result.uploaded && result.error.empty());
+    CHECK((saving.posted == std::vector<std::string>{"/upload/upload_token",
+                                                     "/notes/collab/upload",
+                                                     "/notes/collab/resume"}));
+    saving.posted.clear();
+    saving.uploadStatus = 500;
+    result =
+        UploadAndResumeCollaboration(saving.Client(), "A.trkn", "snapshot");
+    CHECK(!result.uploaded && !result.error.empty());
+    CHECK(saving.posted.back() == "/notes/collab/resume");
+    saving.posted.clear();
+    result = UploadAndResumeCollaboration(saving.Client(), "A.trkn", {},
+                                          "Missing updates");
+    CHECK(!result.uploaded && result.error == "Missing updates");
+    CHECK((saving.posted == std::vector<std::string>{"/notes/collab/resume"}));
 }
 
 static void TestUploadShared() {
@@ -165,7 +222,59 @@ static void TestDeleteCloudNote() {
           "Sign in to delete notes from the cloud");
 }
 
+static void TestCopyNotes() {
+    FakeServer fake;
+    CHECK(CopyOwnedNote(fake.Client(), "Classes/Lab.trkn",
+                        "Classes/Copy of Lab.trkn")
+              .empty());
+    CHECK(fake.method == "POST" && fake.path == "/notes/copy_owned");
+    CHECK(nlohmann::json::parse(fake.body) ==
+          (nlohmann::json{{"file_name", "Classes/Lab.trkn"},
+                          {"copy_name", "Classes/Copy of Lab.trkn"}}));
+    CHECK(CopySharedNote(fake.Client(), "Lab \"1\".trkn", "alex+tn@example.com",
+                         "Custom.trkn")
+              .empty());
+    CHECK(fake.path == "/notes/copy_shared");
+    CHECK(nlohmann::json::parse(fake.body) ==
+          (nlohmann::json{{"file_name", "Lab \"1\".trkn"},
+                          {"owner", "alex+tn@example.com"},
+                          {"copy_name", "Custom.trkn"}}));
+    CHECK(CopyPublicNote(fake.Client(), "abc-_123", "Copy of Public note.trkn")
+              .empty());
+    CHECK(fake.path == "/notes/copy_public");
+    CHECK(nlohmann::json::parse(fake.body) ==
+          (nlohmann::json{{"public_id", "abc-_123"},
+                          {"copy_name", "Copy of Public note.trkn"}}));
+    fake.status = 500;
+    CHECK(!CopyOwnedNote(fake.Client(), "A.trkn", "B.trkn").empty());
+    CHECK(
+        !CopySharedNote(fake.Client(), "A.trkn", "a@b.com", "B.trkn").empty());
+    CHECK(!CopyPublicNote(fake.Client(), "abc", "B.trkn").empty());
+    CHECK(!CopyOwnedNote({}, "A.trkn", "B.trkn").empty());
+    CHECK(!CopySharedNote({}, "A.trkn", "a@b.com", "B.trkn").empty());
+    CHECK(!CopyPublicNote({}, "abc", "B.trkn").empty());
+    auto offline = fake.Client();
+    offline.post = [](const std::string&, const std::string&, ServerResponse&) {
+        return false;
+    };
+    CHECK(CopyOwnedNote(offline, "A.trkn", "B.trkn") ==
+          "Couldn't reach the server");
+    CHECK(CopySharedNote(offline, "A.trkn", "a@b.com", "B.trkn") ==
+          "Couldn't reach the server");
+    CHECK(CopyPublicNote(offline, "abc", "B.trkn") ==
+          "Couldn't reach the server");
+    CHECK(ParsePublicNoteId(" abc-_123 ") == "abc-_123");
+    CHECK(ParsePublicNoteId("https://tracknoteapp.com/public/abc-_123") ==
+          "abc-_123");
+    for (const char* bad :
+         {"", "  ", "https://elsewhere.com/public/abc", "../abc", "abc?x=1",
+          "https://tracknoteapp.com/public/"})
+        CHECK(ParsePublicNoteId(bad).empty());
+}
+
 int main() {
+    TestCollaborationRequests();
+    TestCopyNotes();
     TestUpload();
     TestUploadShared();
     TestFailures();

@@ -9,6 +9,9 @@ struct Person {
     std::string name;
 };
 
+// The paper behind every page of a note
+enum class PageBackground : uint8_t { Blank, Lined, Grid, Dotted };
+
 /*
  * What the library shows about a note, without loading its strokes
  */
@@ -23,6 +26,7 @@ struct NoteSummary {
     bool favorite = false;
     Person owner;
     bool viewOnly = false; // shared with the user to read, not edit
+    PageBackground background = PageBackground::Blank;
 };
 
 struct Folder {

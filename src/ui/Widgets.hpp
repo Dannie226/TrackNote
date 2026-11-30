@@ -43,6 +43,15 @@ void BeginCard(const Fonts& fonts, const char* id, const char* title,
                const char* subtitle, float width);
 void EndCard();
 
+/*
+ * A card to click, like a note in the library, with ImGui laying out
+ * what's in it. Returns true while hovered. Every BeginTile needs an
+ * EndTile, which returns true when the tile was clicked anywhere but on
+ * a button in it
+ */
+bool BeginTile(const char* id, ImVec2 size);
+bool EndTile();
+
 // Icon and label button, filled with the accent when primary
 bool Button(const char* id, const Fonts& fonts, const char* icon,
             const char* label, bool primary, float height = 38);
@@ -65,5 +74,11 @@ void Star(ImDrawList* draw, ImVec2 center, float radius, bool filled,
 
 // "Today", "Yesterday", or "Sep 24"
 std::string RelativeDate(int64_t time, int64_t now);
+
+/*
+ * A round swatch per accent in kAccents, then ImGui's color picker for any
+ * other. Returns true when accent changed
+ */
+bool AccentPicker(const char* id, ImU32& accent);
 
 } // namespace ui

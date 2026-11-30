@@ -86,6 +86,9 @@ void App::LoadSettings() {
             editorUi.trackpadRotation = loaded.trackpadRotation;
             editorUi.trackpadAreaLocked = loaded.trackpadAreaLocked;
             ApplyChords(loaded.shortcuts, editorUi.shortcuts.map);
+            // The theme first, since the scale puts its colors back
+            ApplyTheme(settings.theme, settings.accent);
+            SetUiScale(settings.uiScale);
         } else {
             settingsError = "Your settings file couldn't be read, so the "
                             "defaults are used. Changing a setting replaces "
@@ -865,6 +868,104 @@ bool App::SaveNote(const std::string& id, std::string& error) {
     return true;
 }
 
+// A second note with the same title gets a number. If every title is
+// taken the note keeps its "Untitled Note" name. Returns its id
+static std::string NameNewNote(Library& library, const std::string& id,
+                               const std::string& title) {
+    for (int i = 1; i <= 9; i++) {
+        std::string tried = i == 1 ? title : title + " " + std::to_string(i);
+        std::string renamed = library.RenameNote(id, tried);
+        if (!renamed.empty()) {
+            return renamed;
+        }
+    }
+    return id;
+}
+
+// "Screen Drawing 2026-11-22 15.04". No colon, since titles are file names
+static std::string ScreenDrawingTitle(int64_t now) {
+    std::time_t time = static_cast<std::time_t>(now);
+    char text[64] = "Screen Drawing";
+    if (const std::tm* local = std::localtime(&time)) {
+        std::strftime(text, sizeof(text), "Screen Drawing %Y-%m-%d %H.%M",
+                      local);
+    }
+    return text;
+}
+
+bool App::SaveOverlayAsNote() {
+    OverlayUi& ui = overlayUi;
+    ui.savedNoteId.clear();
+    ui.saveFailed = true;
+    if (!ui.HasDrawing()) {
+        ui.saveMessage = "Draw something first";
+        return false;
+    }
+    if (libraryUi.notesFolder[0] == '\0') {
+        ui.saveMessage = "Choose a notes folder in the library first. The "
+                         "sample notes can't be saved";
+        return false;
+    }
+    std::string id = library.CreateNote(libraryUi.query.folderId, now);
+    if (id.empty()) {
+        ui.saveMessage = "Couldn't make a note in your notes folder";
+        return false;
+    }
+    std::string title = ScreenDrawingTitle(now);
+    id = NameNewNote(library, id, title);
+
+    // The editor shows the note's top-left canvas-sized area when it
+    // opens, so the screen is fitted into the canvas as last drawn
+    Vector2 screen = ui.camera.GetSize();
+    Vector2 area = editorUi.cameraCanvas;
+    if (area.x <= 0 || area.y <= 0) {
+        area = Vector2(1200, screen.x > 0 ? 1200 * screen.y / screen.x : 700);
+    }
+    Canvas& canvas = editorUi.canvases[id];
+    for (const Stroke& stroke : ui.StrokesForNote(screen, area)) {
+        canvas.AddStroke(stroke.tool, stroke.color, stroke.width, stroke.input);
+    }
+    if (!library.SaveContent(id, canvas.GetTree(), canvas.Comments().All(),
+                             now)) {
+        ui.saveMessage = "Couldn't write the note file";
+        return false;
+    }
+    canvas.MarkSaved();
+    const NoteSummary* note = library.FindNote(id);
+    ui.saveMessage =
+        "Saved as \"" + (note ? note->title : title) + "\" in your library";
+    ui.saveFailed = false;
+    ui.savedNoteId = id;
+    return true;
+}
+
+bool App::NewNoteFromTemplate(const Template& t) {
+    std::string id = library.CreateNote(libraryUi.query.folderId, now);
+    if (id.empty()) {
+        return false;
+    }
+    // A blank note keeps the usual "Untitled Note"
+    if (t.builtIn && t.id == "Blank") {
+        OpenNote(id);
+        return true;
+    }
+    id = NameNewNote(library, id, t.name);
+    // The note gets a copy, so editing it leaves the template as it was
+    NoteSummary stored;
+    Canvas& canvas = editorUi.canvases[id];
+    if (!templates.Load(t, stored, canvas)) {
+        DeleteLocalNote(id);
+        return false;
+    }
+    library.SetBackground(id, stored.background);
+    // Sample notes can't be saved, so the note opens unsaved instead
+    if (library.SaveContent(id, canvas.GetTree(), {}, now)) {
+        canvas.MarkSaved();
+    }
+    OpenNote(id);
+    return true;
+}
+
 bool App::SaveOpenNoteToCloud() { return SaveNoteToCloud(openNoteId); }
 
 bool App::SaveNoteToCloud(const std::string& id) {
@@ -1496,6 +1597,13 @@ void App::Frame() {
     ImGui::End();
     DrawSavePrompt(*this);
     DrawRecoveryPrompt(*this);
+
+    // The overlay's key, from TrackNote's own window, when the OS can't
+    // watch it in every app. When it can, the OS takes the key first
+    if (!overlayUi.keyProblem.empty() &&
+        abstrack::HotkeyPressed(editorUi.shortcuts, kShortcutOverlay)) {
+        overlayUi.Toggle();
+    }
 
     // After drawing, so this frame's changes count
     UpdateAutosave();

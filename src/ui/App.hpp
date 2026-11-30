@@ -7,6 +7,7 @@
 #include "auth/ProviderLogin.hpp"
 #include "editor/Autosave.hpp"
 #include "editor/Canvas.hpp"
+#include "editor/Overlay.hpp"
 #include "editor/SaveRules.hpp"
 #include "recovery/RecoveryStore.hpp"
 #include "recovery/RestoreRules.hpp"
@@ -14,17 +15,19 @@
 #include "files/import/ImportController.hpp"
 #include "input/InputManager.h"
 #include "library/Library.hpp"
+#include "market/PluginListing.hpp"
 #include "plugins/CanvasPluginHost.hpp"
 #include "plugins/PluginImporter.hpp"
 #include "plugins/PluginRuntime.hpp"
-#include "market/PluginListing.hpp"
 #include "server/Server.hpp"
 #include "settings/AppSettings.hpp"
 #include "settings/SettingsFile.hpp"
+#include "templates/Templates.hpp"
 #include "tools/ColorOptions.hpp"
 #include "ui/CommentsUi.hpp"
 #include "ui/ShareDialog.hpp"
 #include "ui/Shortcuts.hpp"
+#include "ui/TemplatePicker.hpp"
 #include "ui/Theme.hpp"
 
 #include <cstdint>
@@ -47,7 +50,7 @@ enum class Screen : uint8_t {
 };
 
 // The tabs on the Settings screen, in the order they're shown
-enum class SettingsTab : uint8_t { Saving, Shortcuts, Trackpad };
+enum class SettingsTab : uint8_t { Saving, Shortcuts, Trackpad, Appearance };
 
 struct SettingsUi {
     SettingsTab tab = SettingsTab::Saving; // the tab that's showing
@@ -241,6 +244,9 @@ struct EditorUi {
     std::string cameraNoteId;
     Vector2 cameraCanvas = Vector2(0, 0);
     Canvas cueCanvas; // cue mode strokes, cleared when cue mode ends
+    // The screen overlay is up and reading the input, so the note under
+    // it doesn't draw too
+    bool inputToOverlay = false;
     std::optional<InputPoint> lastTouch; // canvas coordinates
 
     ScreenRect canvasRect; // where the canvas was drawn this frame
@@ -326,6 +332,21 @@ struct PluginsUi {
     std::string sharingId;
     std::string shareMessage;
     bool shareFailed = false;
+};
+
+// The see-through layer over the screen (ScreenOverlay). Its drawing is
+// in screen pixels and stays until it's cleared or the app closes
+struct OverlayUi : OverlayState {
+    // Why the overlay's key only works in TrackNote, empty when it works
+    // in every app. Set by ScreenOverlay
+    std::string keyProblem;
+    // How the last Save as note went, shown under the toolbar
+    std::string saveMessage;
+    bool saveFailed = false;
+    std::string savedNoteId; // the note it made, to open it from there
+    // Relative mode: whether the pointer was drawing last frame, and where
+    bool pressing = false;
+    InputPoint lastPoint = {0, 0};
 };
 
 // What the server said about the account
@@ -469,6 +490,10 @@ struct App {
 
     // The absolute tracking app, opened from the editor
     TrackingAppLauncher trackingApp;
+    OverlayUi overlayUi;
+
+    TemplateStore templates{TemplatesFolder()};
+    TemplatesUi templatesUi;
 
     int64_t now = 0; // unix seconds, refreshed every frame
 
@@ -529,6 +554,19 @@ struct App {
     // Writes one note's tree to its source. False, with error set, if it
     // can't
     bool SaveNote(const std::string& id, std::string& error);
+
+    /*
+     * Saves the overlay's drawing as a new note in the folder the library
+     * shows, titled with the date and time, and keeps the drawing on the
+     * overlay. False, with overlayUi.saveMessage saying why, if it can't
+     */
+    bool SaveOverlayAsNote();
+
+    /*
+     * Makes a note from the template in the folder the library shows,
+     * named after it, and opens it. False if it can't be made
+     */
+    bool NewNoteFromTemplate(const Template& t);
 
     /*
      * Saves the open note to the cloud in the background, once signed in.
@@ -699,6 +737,23 @@ struct App {
 void DrawLoginScreen(App& app);
 void DrawLibraryScreen(App& app);
 void DrawEditorScreen(App& app);
+
+/*
+ * The canvas's visible layers, bottom first, as camera sees them in a
+ * canvasSize area whose top-left is min. Used by the screen overlay too.
+ * On a dark page, black and white ink are shown swapped (see ShownInk)
+ */
+void DrawStrokes(ImDrawList* draw, ImVec2 min, const Camera& camera,
+                 Vector2 canvasSize, const Canvas& canvas,
+                 bool darkPage = false);
+
+/*
+ * A page fitted between min and max: its background, strokes, and a bar
+ * where each text box is. canvasSize is the part of the note it shows
+ */
+void DrawPagePreview(ImDrawList* draw, ImVec2 min, ImVec2 max,
+                     const Page& page, Vector2 canvasSize,
+                     PageBackground background = PageBackground::Blank);
 void DrawMarketplaceScreen(App& app);
 void DrawPluginsScreen(App& app);
 
@@ -707,7 +762,6 @@ void DrawPluginsScreen(App& app);
  * and ones that aren't running. Shown on the sidebar
  */
 int PluginsNeedingAttention(const App& app);
-void DrawSidebar(App& app, float width);
 // The save prompt, over whatever screen is showing (see SavePromptUi)
 void DrawSavePrompt(App& app);
 // Offers back the copies a crash left (see App::recoveryOffered), once
@@ -718,6 +772,18 @@ void DrawRecoveryPrompt(App& app);
  * only in the note once this runs, so it comes before a save
  */
 void StopEditingText(EditorUi& ui);
+
+// The part of the window beside the sidebar, where a screen draws
+struct ContentArea {
+    ImVec2 origin; // top-left
+    float width;
+};
+
+/*
+ * Draws the sidebar on the side the Appearance tab picked, full or as a
+ * strip of icons when collapsed, and returns the rest of the window
+ */
+ContentArea DrawSidebar(App& app);
 void DrawAccountScreen(App& app);
 
 /*
@@ -751,6 +817,8 @@ void DrawSavingSettings(App& app);
 void DrawShortcutSettings(App& app);
 // The draw key in relative mode, for the absolute tracking app
 void DrawTrackpadSettings(App& app);
+// Theme, accent, UI scale and layout, applied as they're picked
+void DrawAppearanceSettings(App& app);
 
 /*
  * Asks the server for the account once signed in, and fills accountUi

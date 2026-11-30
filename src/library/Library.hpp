@@ -145,6 +145,10 @@ public:
      */
     bool AddTag(const std::string& id, const std::string& tag);
     void RemoveTag(const std::string& id, const std::string& tag);
+    /*
+     * Saved right away like tags, so unsaved edits stay unsaved
+     */
+    void SetBackground(const std::string& id, PageBackground background);
 
     /*
      * The note's strokes, history and comments, see NoteSource

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <climits>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -22,6 +23,15 @@ constexpr int kVersion = 1;
 
 const char* const kDrawKeyNames[] = {"off", "hold", "toggle"};
 constexpr int kDrawKeyCount = 3;
+
+// By name, so the file reads well and reordering the enums is safe
+const char* const kThemeNames[] = {"light", "dark", "highContrast"};
+const char* const kSideNames[] = {"left", "right"};
+const char* const kToolbarNames[] = {"top", "side"};
+
+// The UI scales the Appearance tab offers
+constexpr float kMinUiScale = 0.9f;
+constexpr float kMaxUiScale = 1.25f;
 
 // Each reader sets value only when the key is there with the right type
 
@@ -73,6 +83,46 @@ void Read(const json& object, const char* key, SavedChords& chords) {
     }
 }
 
+// Sets value to the index of the name the key holds, if it's one of names
+template <typename Enum, int Count>
+void ReadName(const json& object, const char* key,
+              const char* const (&names)[Count], Enum& value) {
+    auto it = object.find(key);
+    if (it == object.end() || !it->is_string()) {
+        return;
+    }
+    for (int i = 0; i < Count; i++) {
+        if (it->get<std::string>() == names[i]) {
+            value = static_cast<Enum>(i);
+        }
+    }
+}
+
+// The accent is an ImU32 (alpha, blue, green, red from the top byte),
+// written as "#RRGGBB" like the color pickers show it
+std::string AccentText(uint32_t accent) {
+    char text[8];
+    std::snprintf(text, sizeof(text), "#%02X%02X%02X", accent & 0xFF,
+                  (accent >> 8) & 0xFF, (accent >> 16) & 0xFF);
+    return text;
+}
+
+void ReadAccent(const json& object, const char* key, uint32_t& accent) {
+    auto it = object.find(key);
+    if (it == object.end() || !it->is_string()) {
+        return;
+    }
+    std::string text = it->get<std::string>();
+    if (text.size() != 7 || text[0] != '#' ||
+        text.find_first_not_of("0123456789abcdefABCDEF", 1) !=
+            std::string::npos) {
+        return;
+    }
+    unsigned long rgb = std::stoul(text.substr(1), nullptr, 16);
+    accent =
+        0xFF000000u | (rgb & 0xFF) << 16 | (rgb & 0xFF00) | (rgb >> 16 & 0xFF);
+}
+
 json AreaJson(const Area& area) {
     return {{"centerX", area.centerX},
             {"centerY", area.centerY},
@@ -105,7 +155,11 @@ bool operator==(const SavedSettings& a, const SavedSettings& b) {
            a.drawKey == b.drawKey && a.trackpadArea == b.trackpadArea &&
            a.trackpadRotation == b.trackpadRotation &&
            a.trackpadAreaLocked == b.trackpadAreaLocked &&
-           a.shortcuts == b.shortcuts;
+           a.shortcuts == b.shortcuts && a.app.theme == b.app.theme &&
+           a.app.accent == b.app.accent && a.app.uiScale == b.app.uiScale &&
+           a.app.sidebarSide == b.app.sidebarSide &&
+           a.app.sidebarCollapsed == b.app.sidebarCollapsed &&
+           a.app.toolbar == b.app.toolbar;
 }
 
 std::string SettingsToJson(const SavedSettings& settings) {
@@ -126,6 +180,16 @@ std::string SettingsToJson(const SavedSettings& settings) {
           {"rotation", settings.trackpadRotation},
           {"lockAspectRatio", settings.trackpadAreaLocked}}},
         {"shortcuts", ChordsJson(settings.shortcuts)},
+        {"appearance",
+         {{"theme", kThemeNames[static_cast<int>(settings.app.theme) % 3]},
+          {"accent", AccentText(settings.app.accent)},
+          {"uiScale", settings.app.uiScale}}},
+        {"layout",
+         {{"sidebar",
+           kSideNames[static_cast<int>(settings.app.sidebarSide) % 2]},
+          {"sidebarCollapsed", settings.app.sidebarCollapsed},
+          {"editorTools",
+           kToolbarNames[static_cast<int>(settings.app.toolbar) % 2]}}},
     };
     return root.dump(2);
 }
@@ -160,6 +224,23 @@ bool SettingsFromJson(const std::string& text, SavedSettings& settings) {
         Read(*trackpad, "lockAspectRatio", settings.trackpadAreaLocked);
     }
     Read(root, "shortcuts", settings.shortcuts);
+    auto appearance = root.find("appearance");
+    if (appearance != root.end() && appearance->is_object()) {
+        ReadName(*appearance, "theme", kThemeNames, settings.app.theme);
+        ReadAccent(*appearance, "accent", settings.app.accent);
+        // A scale the tab doesn't offer could make the app unusable
+        float scale = settings.app.uiScale;
+        Read(*appearance, "uiScale", scale);
+        if (scale >= kMinUiScale && scale <= kMaxUiScale) {
+            settings.app.uiScale = scale;
+        }
+    }
+    auto layout = root.find("layout");
+    if (layout != root.end() && layout->is_object()) {
+        ReadName(*layout, "sidebar", kSideNames, settings.app.sidebarSide);
+        Read(*layout, "sidebarCollapsed", settings.app.sidebarCollapsed);
+        ReadName(*layout, "editorTools", kToolbarNames, settings.app.toolbar);
+    }
     return true;
 }
 

@@ -34,6 +34,8 @@ add_executable(TrackNote
     src/ui/LoginScreen.cpp
     src/ui/LibraryScreen.cpp
     src/ui/CanvasCue.cpp
+    src/ui/PageBackground.cpp
+    src/ui/TemplatePicker.cpp
     src/ui/Theme.cpp
     src/ui/Widgets.cpp
     src/ui/Sidebar.cpp
@@ -55,6 +57,9 @@ add_executable(TrackNote
     src/ui/ImageTexture.cpp
     src/ui/TrackpadAreaWindow.cpp
     src/ui/Shortcuts.cpp
+    src/ui/ScreenOverlay.cpp
+    src/ui/GlobalHotkey.cpp
+    src/ui/AppearanceSettings.cpp
 
     src/abstrack/Launcher.cpp
     src/abstrack/ui/AreaEditor.cpp
@@ -176,6 +181,7 @@ target_link_libraries(TrackNote PRIVATE
         tracknote_plugin_runtime
         tracknote_account
         tracknote_settings
+        tracknote_templates
         tracknote_recovery
 )
 
@@ -274,6 +280,7 @@ add_library(tracknote_tools STATIC
     src/editor/CommentBoard.cpp
     src/editor/PageJump.cpp
     src/editor/Autosave.cpp
+    src/editor/Overlay.cpp
     src/editor/SaveRules.cpp
     src/undo/Tree.cpp
 )
@@ -350,6 +357,16 @@ add_executable(SettingsFileTests
 )
 target_link_libraries(SettingsFileTests PRIVATE tracknote_settings)
 add_test(NAME SettingsFileTests COMMAND SettingsFileTests)
+
+# Templates new notes start from, kept in the user folder. No UI code
+add_library(tracknote_templates STATIC
+    src/templates/Templates.cpp
+)
+target_include_directories(tracknote_templates PUBLIC src)
+target_link_libraries(tracknote_templates PUBLIC
+    tracknote_library
+    tracknote_settings
+)
 
 # Recovery copies of unsaved notes, kept in the user's TrackNote folder
 # so a crash doesn't lose them. Plain files, no UI code
@@ -480,6 +497,16 @@ add_executable(TextBoxSaveTests tests/TextBoxSaveTests.cpp)
 target_link_libraries(TextBoxSaveTests PRIVATE tracknote_library)
 add_test(NAME TextBoxSaveTests COMMAND TextBoxSaveTests)
 
+# The screen overlay's state and saving its drawing as a note
+add_executable(OverlayTests tests/OverlayTests.cpp)
+target_link_libraries(OverlayTests PRIVATE tracknote_library)
+add_test(NAME OverlayTests COMMAND OverlayTests)
+
+# Templates, making notes from them, and page backgrounds
+add_executable(TemplateTests tests/TemplateTests.cpp)
+target_link_libraries(TemplateTests PRIVATE tracknote_templates)
+add_test(NAME TemplateTests COMMAND TemplateTests)
+
 # When autosave decides the open note should be saved
 add_executable(AutosaveTests tests/AutosaveTests.cpp)
 target_link_libraries(AutosaveTests PRIVATE tracknote_tools)
@@ -521,6 +548,20 @@ add_executable(ShortcutsTests
 target_include_directories(ShortcutsTests PRIVATE src)
 target_link_libraries(ShortcutsTests PRIVATE tracknote_tools imgui)
 add_test(NAME ShortcutsTests COMMAND ShortcutsTests)
+
+# Switching themes, the accent and the UI scale. ImGui only for its
+# style, so no window is needed. The fonts aren't loaded
+add_executable(ThemeTests tests/ThemeTests.cpp src/ui/Theme.cpp
+    src/ui/PageBackground.cpp)
+if(APPLE)
+    target_sources(ThemeTests PRIVATE src/MacBundle/BundlePaths.cpp)
+endif()
+target_include_directories(ThemeTests PRIVATE src)
+target_compile_definitions(ThemeTests PRIVATE
+    TRACKNOTE_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+)
+target_link_libraries(ThemeTests PRIVATE imgui tracknote_tools)
+add_test(NAME ThemeTests COMMAND ThemeTests)
 
 # Markdown for text boxes. No UI code
 add_library(tracknote_markdown STATIC
@@ -624,6 +665,13 @@ if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         # OpenFolder waits for xdg-open on a thread
         find_package(Threads REQUIRED)
         target_link_libraries(TrackNote PRIVATE Threads::Threads)
+        # The overlay's key in every app, with XGrabKey. Without Xlib it
+        # works in TrackNote only, like on Wayland
+        find_package(X11)
+        if (X11_FOUND)
+                target_link_libraries(TrackNote PRIVATE X11::X11)
+                target_compile_definitions(TrackNote PRIVATE TRACKNOTE_X11)
+        endif()
 
         install(TARGETS TrackNote linux_poll DESTINATION bin)
         install(CODE "execute_process (
@@ -660,6 +708,8 @@ elseif (CMAKE_SYSTEM_NAME STREQUAL Darwin)
         -F/System/Library/PrivateFrameworks
         "SHELL:-framework MultitouchSupport"
         "SHELL:-framework CoreFoundation"
+        # Hot keys for the overlay's key in every app
+        "SHELL:-framework Carbon"
     )
 endif()
 

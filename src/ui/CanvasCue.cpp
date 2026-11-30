@@ -1,6 +1,7 @@
 #include "./CanvasCue.hpp"
 #include "./Icons.hpp"
 #include "./Widgets.hpp"
+#include "ui/PageBackground.hpp"
 #include "tools/Cue.hpp"
 #include "./editor/Canvas.hpp"
 
@@ -12,11 +13,12 @@ void DrawToolCursor(const EditorUi& ui, ImVec2 at, ImVec2 min, ImVec2 max) {
     if (!ui.shapeTool && ui.tool == Tool::Eraser) {
         return;
     }
-    Color color = ui.showCue ? kCueColor : ui.color;
+    Color color = ui.showCue ? kCueColor : ShownInk(ui.color, DarkPages());
 
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->PushClipRect(min, max, true);
-    ImU32 outline = IM_COL32(90, 90, 90, 255);
+    ImU32 outline =
+        DarkPages() ? IM_COL32(170, 170, 170, 255) : IM_COL32(90, 90, 90, 255);
     if (ui.shapeTool) {
         std::vector<ImVec2> points;
         for (const InputPoint& p : ShapeCue(ui.shape, {at.x, at.y})) {
@@ -150,7 +152,7 @@ void DrawCueToggle(EditorUi& ui, Canvas& note) {
     }
     ImGui::SameLine();
     // Only the label uses the text color, the check mark keeps its own
-    ImGui::PushStyleColor(ImGuiCol_Text, Palette::White);
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::BarText);
     ImGui::Checkbox("Cue", &ui.showCue);
     ImGui::PopStyleColor();
     ImGui::SetItemTooltip("Cue mode: try strokes in red without adding them "

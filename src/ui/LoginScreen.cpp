@@ -183,8 +183,8 @@ static bool ProviderButton(const ProviderButtonInfo& info, const char* label,
     bool hovered = ImGui::IsItemHovered();
     ImDrawList* draw = ImGui::GetWindowDrawList();
     ImVec2 end(pos.x + width, pos.y + kRowHeight);
-    draw->AddRectFilled(pos, end, hovered ? Palette::ContentBg : Palette::White,
-                        8);
+    draw->AddRectFilled(pos, end,
+                        hovered ? Palette::ContentBg : Palette::CardBg, 8);
     draw->AddRect(pos, end, Palette::CardBorder, 8);
 
     if (icon != 0) {
@@ -205,7 +205,7 @@ static bool ProviderButton(const ProviderButtonInfo& info, const char* label,
 // Outlined like the provider buttons, for stopping a provider sign-in
 static bool CancelButton(const Fonts& fonts, float width) {
     ImGui::PushFont(fonts.medium, fonts.medium->LegacySize);
-    ImGui::PushStyleColor(ImGuiCol_Button, Palette::White);
+    ImGui::PushStyleColor(ImGuiCol_Button, Palette::CardBg);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Palette::ContentBg);
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, Palette::ContentBg);
     ImGui::PushStyleColor(ImGuiCol_Border, Palette::CardBorder);

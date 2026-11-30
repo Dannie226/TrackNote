@@ -7,15 +7,22 @@
 #include <string>
 
 static constexpr float kRowHeight = 32.0f;
+static constexpr float kFullWidth = 210.0f;
+static constexpr float kCollapsedWidth = 64.0f;
 
+// Collapsed, an item is only its icon, so its label is the tooltip
 static bool NavItem(App& app, float width, const char* id, const char* icon,
                     const char* label, bool active, bool enabled) {
     ImVec2 pos = ImGui::GetCursorScreenPos();
     ImVec2 size(width, 38);
+    bool collapsed = app.settings.sidebarCollapsed;
     ImGui::BeginDisabled(!enabled);
     bool clicked = ImGui::InvisibleButton(id, size);
     bool hovered = ImGui::IsItemHovered();
     ImGui::EndDisabled();
+    if (collapsed) {
+        ui::Tooltip(label);
+    }
 
     ImDrawList* draw = ImGui::GetWindowDrawList();
     if (active || hovered) {
@@ -25,10 +32,15 @@ static bool NavItem(App& app, float width, const char* id, const char* icon,
     ImU32 color = !enabled ? Palette::Rgb(0x5E5B66)
                   : active ? Palette::White
                            : Palette::SidebarText;
-    ui::DrawText(draw, app.fonts.medium, ImVec2(pos.x + 14, pos.y + 10),
-                 active ? Palette::Rgb(0xA78BFA) : color, icon);
-    ui::DrawText(draw, app.fonts.medium, ImVec2(pos.x + 42, pos.y + 10), color,
-                 label);
+    float iconX =
+        collapsed ? pos.x + (width - ui::Measure(app.fonts.medium, icon).x) / 2
+                  : pos.x + 14;
+    ui::DrawText(draw, app.fonts.medium, ImVec2(iconX, pos.y + 10),
+                 active ? Palette::AccentLight : color, icon);
+    if (!collapsed) {
+        ui::DrawText(draw, app.fonts.medium, ImVec2(pos.x + 42, pos.y + 10),
+                     color, label);
+    }
     return clicked;
 }
 
@@ -61,7 +73,7 @@ static void DrawFolderRows(App& app, const std::string& parentId, int depth,
         float x = pos.x + 14 + depth * 16;
         ImU32 color = active ? Palette::White : Palette::SidebarText;
         ui::DrawText(draw, app.fonts.small, ImVec2(x, pos.y + 8),
-                     active ? Palette::Rgb(0xA78BFA) : color, Icon::Folder);
+                     active ? Palette::AccentLight : color, Icon::Folder);
         std::string count = std::to_string(app.library.CountNotes(folder->id));
         float countWidth = ui::Measure(app.fonts.small, count.c_str()).x;
         std::string name = ui::Ellipsize(app.fonts.small, folder->name,
@@ -76,9 +88,38 @@ static void DrawFolderRows(App& app, const std::string& parentId, int depth,
     }
 }
 
-void DrawSidebar(App& app, float width) {
-    ImVec2 origin = ImGui::GetWindowPos();
+// Collapses the sidebar to its icons, or expands it again. The icon
+// points the way the sidebar will go
+static void DrawCollapseButton(App& app, ImVec2 pos) {
+    AppSettings& settings = app.settings;
+    bool right = settings.sidebarSide == SidebarSide::Right;
+    const char* icon =
+        settings.sidebarCollapsed
+            ? (right ? Icon::PanelRightOpen : Icon::PanelLeftOpen)
+            : (right ? Icon::PanelRightClose : Icon::PanelLeftClose);
+    ImGui::SetCursorScreenPos(pos);
+    float size = 28;
+    if (ui::IconButton("##collapse-sidebar", app.fonts.medium, icon,
+                       ImVec2(size, size), false,
+                       settings.sidebarCollapsed ? "Expand the sidebar"
+                                                 : "Collapse the sidebar",
+                       Palette::SidebarText)) {
+        settings.sidebarCollapsed = !settings.sidebarCollapsed;
+    }
+}
+
+ContentArea DrawSidebar(App& app) {
+    ImVec2 window = ImGui::GetWindowPos();
+    float windowWidth = ImGui::GetWindowWidth();
     float height = ImGui::GetWindowHeight();
+    bool collapsed = app.settings.sidebarCollapsed;
+    bool right = app.settings.sidebarSide == SidebarSide::Right;
+    float width = collapsed ? kCollapsedWidth : kFullWidth;
+    ImVec2 origin(right ? window.x + windowWidth - width : window.x, window.y);
+    ContentArea content = {
+        ImVec2(right ? window.x : window.x + width, window.y),
+        windowWidth - width};
+
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->AddRectFilled(origin, ImVec2(origin.x + width, origin.y + height),
                         Palette::SidebarBg);
@@ -86,18 +127,27 @@ void DrawSidebar(App& app, float width) {
     const Person& user = app.library.GetCurrentUser();
     std::string name = app.UserName();
     std::string firstName = FirstName(name);
-    ui::DrawText(draw, app.fonts.heading, ImVec2(origin.x + 20, origin.y + 22),
-                 Palette::White, "TrackNote");
-    ui::DrawText(draw, app.fonts.small, ImVec2(origin.x + 20, origin.y + 48),
-                 Palette::SidebarText, (firstName + "'s Workspace").c_str());
+    if (collapsed) {
+        DrawCollapseButton(app,
+                           ImVec2(origin.x + (width - 28) / 2, origin.y + 24));
+    } else {
+        ui::DrawText(draw, app.fonts.heading,
+                     ImVec2(origin.x + 20, origin.y + 22), Palette::White,
+                     "TrackNote");
+        ui::DrawText(draw, app.fonts.small,
+                     ImVec2(origin.x + 20, origin.y + 48), Palette::SidebarText,
+                     (firstName + "'s Workspace").c_str());
+        DrawCollapseButton(app, ImVec2(origin.x + width - 42, origin.y + 22));
+    }
 
     // Anything that runs down behind the account footer is clipped away, so
     // it can't be seen or clicked there
     float footerY = origin.y + height - 72;
     ImGui::PushClipRect(origin, ImVec2(origin.x + width, footerY), true);
-    ImGui::SetCursorScreenPos(ImVec2(origin.x + 14, origin.y + 86));
+    float itemWidth = width - (collapsed ? 16 : 28);
+    ImGui::SetCursorScreenPos(
+        ImVec2(origin.x + (width - itemWidth) / 2, origin.y + 86));
     ImGui::BeginGroup();
-    float itemWidth = width - 28;
 
     // Active Note goes back to the last note opened
     bool hasNote = app.library.FindNote(app.openNoteId) != nullptr;
@@ -112,6 +162,14 @@ void DrawSidebar(App& app, float width) {
                 app.screen == Screen::Library, true)) {
         app.screen = Screen::Library;
     }
+    if (NavItem(app, itemWidth, "##nav-overlay", Icon::ScreenShare,
+                "Draw on Screen", app.overlayUi.show, true)) {
+        app.overlayUi.Toggle();
+    }
+    std::string overlayTip =
+        "Draw over anything on your screen (" +
+        ShortcutName(app.editorUi.shortcuts, kShortcutOverlay) + ")";
+    ui::Tooltip(overlayTip.c_str());
     if (NavItem(app, itemWidth, "##nav-market", Icon::Store, "Plugin Market",
                 app.screen == Screen::Marketplace, true)) {
         app.screen = Screen::Marketplace;
@@ -126,7 +184,9 @@ void DrawSidebar(App& app, float width) {
         std::string count = std::to_string(attention);
         ImVec2 item = ImGui::GetItemRectMax();
         float radius = 9;
-        ImVec2 center(item.x - 12 - radius, item.y - 19);
+        // On the icon's corner when there's no label
+        ImVec2 center = collapsed ? ImVec2(item.x - 10, item.y - 28)
+                                  : ImVec2(item.x - 12 - radius, item.y - 19);
         draw->AddCircleFilled(center, radius, Palette::Error);
         ImVec2 size = ui::Measure(app.fonts.badge, count.c_str());
         ui::DrawText(draw, app.fonts.badge,
@@ -139,14 +199,17 @@ void DrawSidebar(App& app, float width) {
         app.screen = Screen::Settings;
     }
 
-    ImGui::Dummy(ImVec2(0, 8));
-    ImVec2 label = ImGui::GetCursorScreenPos();
-    ui::DrawText(draw, app.fonts.badge, ImVec2(label.x + 14, label.y),
-                 Palette::Rgb(0x6E6B78), "FOLDERS");
-    ImGui::Dummy(ImVec2(0, 14));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 2));
-    DrawFolderRows(app, "", 0, itemWidth);
-    ImGui::PopStyleVar();
+    // Folder names don't fit in the icons, and My Library has them too
+    if (!collapsed) {
+        ImGui::Dummy(ImVec2(0, 8));
+        ImVec2 label = ImGui::GetCursorScreenPos();
+        ui::DrawText(draw, app.fonts.badge, ImVec2(label.x + 14, label.y),
+                     Palette::Rgb(0x6E6B78), "FOLDERS");
+        ImGui::Dummy(ImVec2(0, 14));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 2));
+        DrawFolderRows(app, "", 0, itemWidth);
+        ImGui::PopStyleVar();
+    }
     ImGui::EndGroup();
     ImGui::PopClipRect();
 
@@ -161,9 +224,16 @@ void DrawSidebar(App& app, float width) {
                         ImVec2(origin.x + width, origin.y + height),
                         settings || hovered ? Palette::SidebarActive
                                             : Palette::SidebarBg);
-    draw->AddLine(ImVec2(origin.x + 20, footerY),
-                  ImVec2(origin.x + width - 20, footerY),
+    draw->AddLine(ImVec2(origin.x + (collapsed ? 12 : 20), footerY),
+                  ImVec2(origin.x + width - (collapsed ? 12 : 20), footerY),
                   Palette::SidebarActive);
+    if (collapsed) {
+        ui::Tooltip(name.c_str());
+        ui::Avatar(draw, app.fonts.small,
+                   ImVec2(origin.x + width / 2, footerY + 36), 17, user.id,
+                   name);
+        return content;
+    }
     ui::Avatar(draw, app.fonts.small, ImVec2(origin.x + 38, footerY + 36), 17,
                user.id, name);
     // An email can be longer than the footer, so it's cut before the icon
@@ -175,8 +245,8 @@ void DrawSidebar(App& app, float width) {
     std::string count = std::to_string(app.library.CountNotes("")) + " Notes";
     ui::DrawText(draw, app.fonts.small, ImVec2(origin.x + 66, footerY + 38),
                  Palette::SidebarText, count.c_str());
-    ui::DrawText(draw, app.fonts.medium,
-                 ImVec2(origin.x + width - 34, footerY + 27),
-                 settings ? Palette::Rgb(0xA78BFA) : Palette::SidebarText,
-                 Icon::User);
+    ui::DrawText(
+        draw, app.fonts.medium, ImVec2(origin.x + width - 34, footerY + 27),
+        settings ? Palette::AccentLight : Palette::SidebarText, Icon::User);
+    return content;
 }

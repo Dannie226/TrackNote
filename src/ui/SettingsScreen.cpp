@@ -11,7 +11,6 @@
 // editor's floating Settings window. The account's settings are on the
 // Account screen (AccountScreen.cpp)
 
-static constexpr float kSidebarWidth = 210.0f;
 static constexpr float kHeaderHeight = 88.0f;
 static constexpr float kPad = 32.0f;
 static constexpr float kCardWidth = 520.0f;
@@ -86,6 +85,20 @@ void DrawSavingSettings(App& app) {
 
 void DrawShortcutSettings(App& app) {
     DrawShortcutTable(app.editorUi.shortcuts);
+    // Only the overlay's key works outside the editor
+    const std::string& problem = app.overlayUi.keyProblem;
+    std::string text = "\"Draw on screen\": " +
+                       (problem.empty() ? "works in every app, even while "
+                                          "TrackNote isn't focused"
+                                        : problem);
+    ImGui::PushTextWrapPos(0.0f);
+    if (problem.empty()) {
+        ImGui::TextDisabled("%s", text.c_str());
+    } else {
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Warning),
+                           "%s", text.c_str());
+    }
+    ImGui::PopTextWrapPos();
 }
 
 // The absolute tracking app maps the trackpad onto the screen for every
@@ -151,6 +164,9 @@ static const TabInfo kTabs[] = {
     {SettingsTab::Trackpad, Icon::Touchpad, "Trackpad",
      "How the trackpad draws with the absolute tracking app.",
      DrawTrackpadSettings},
+    {SettingsTab::Appearance, Icon::Palette, "Appearance",
+     "The theme, accent color, size and layout. Changes show right away.",
+     DrawAppearanceSettings},
 };
 
 /*
@@ -254,12 +270,11 @@ void DrawSettingsWindow(App& app) {
 }
 
 void DrawSettingsScreen(App& app) {
-    DrawSidebar(app, kSidebarWidth);
+    ContentArea area = DrawSidebar(app);
 
-    ImVec2 window = ImGui::GetWindowPos();
     ImVec2 size = ImGui::GetWindowSize();
-    ImVec2 origin(window.x + kSidebarWidth, window.y);
-    float width = size.x - kSidebarWidth;
+    ImVec2 origin = area.origin;
+    float width = area.width;
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->AddRectFilled(origin,
                         ImVec2(origin.x + width, origin.y + kHeaderHeight),
@@ -269,8 +284,8 @@ void DrawSettingsScreen(App& app) {
                  "Settings");
     ui::DrawText(draw, app.fonts.body, ImVec2(origin.x + kPad, origin.y + 52),
                  Palette::TextMuted,
-                 "Saving, shortcuts and the trackpad. Changes are kept "
-                 "for next time.");
+                 "Saving, shortcuts, the trackpad and appearance. Changes "
+                 "are kept for next time.");
 
     ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + kHeaderHeight));
     ImGui::BeginChild("##settings-content",

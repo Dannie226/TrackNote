@@ -144,7 +144,7 @@ void DrawUndoHistory(Canvas& canvas, bool& open,
         } else if (isApplied) {
             draw->AddCircleFilled(dot, 4.5f, Palette::Accent);
         } else {
-            draw->AddCircleFilled(dot, 4.5f, Palette::White);
+            draw->AddCircleFilled(dot, 4.5f, Palette::CardBg);
             draw->AddCircle(dot, 4.5f, Palette::TextFaint, 0, 1.5f);
         }
 

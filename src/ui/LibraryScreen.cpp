@@ -14,7 +14,6 @@
 #include <string>
 #include <vector>
 
-static constexpr float kSidebarWidth = 210.0f;
 static constexpr float kHeaderHeight = 116.0f;
 static constexpr float kBarHeight = 50.0f;
 static constexpr float kPad = 32.0f;
@@ -246,11 +245,9 @@ static void DrawHeader(App& app, ImVec2 origin, float width) {
     right -= publicWidth + 12;
     ImGui::SetCursorScreenPos(ImVec2(right - newWidth, y));
     if (ui::Button("##new-note", app.fonts, Icon::FilePlus, "New Note", true)) {
-        std::string id = app.library.CreateNote(ui.query.folderId, app.now);
-        if (!id.empty()) {
-            app.OpenNote(id);
-        }
+        OpenTemplatePicker(app);
     }
+    DrawTemplatePicker(app);
 
     right -= newWidth + 12;
     float searchWidth = std::min(260.0f, std::max(140.0f, width * 0.22f));
@@ -332,7 +329,7 @@ static void DrawFilterBar(App& app, ImVec2 origin, float width) {
     float sortWidth = ui::Measure(app.fonts.medium, sortText.c_str()).x;
     float sortX = right - 84 - sortWidth;
     ui::DrawText(draw, app.fonts.body, ImVec2(sortX - 56, origin.y + 17),
-                 Palette::Rgb(0x5E574B), "Sort by:");
+                 Palette::TextMuted, "Sort by:");
     ImGui::SetCursorScreenPos(ImVec2(sortX, origin.y + 11));
     if (ImGui::InvisibleButton("##sort", ImVec2(sortWidth, 28))) {
         ImGui::OpenPopup("##sort-menu");
@@ -860,6 +857,8 @@ static void FinishDownload(App& app) {
             canvas->second.Replay();
             canvas->second.Comments().Load(std::move(comments));
             canvas->second.MarkSaved();
+            // The listing doesn't say how the owner's pages look
+            app.library.SetBackground(result.id, stored.background);
         } else {
             app.editorUi.canvases.erase(canvas);
             result.error = "the file couldn't be read";
@@ -958,12 +957,11 @@ void DrawLibraryScreen(App& app) {
     UpdateSharedNotes(app);
     FinishDownload(app);
     app.FinishCloudDelete();
-    DrawSidebar(app, kSidebarWidth);
+    ContentArea area = DrawSidebar(app);
 
-    ImVec2 window = ImGui::GetWindowPos();
     ImVec2 size = ImGui::GetWindowSize();
-    ImVec2 origin(window.x + kSidebarWidth, window.y);
-    float width = size.x - kSidebarWidth;
+    ImVec2 origin = area.origin;
+    float width = area.width;
 
     DrawHeader(app, origin, width);
     DrawFilterBar(app, ImVec2(origin.x, origin.y + kHeaderHeight), width);

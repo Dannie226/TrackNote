@@ -12,7 +12,6 @@
 // checked here first, and only sent once the app has signed in to the
 // server. App settings are on the Settings screen (SettingsScreen.cpp)
 
-static constexpr float kSidebarWidth = 210.0f;
 static constexpr float kHeaderHeight = 88.0f;
 static constexpr float kPad = 32.0f;
 static constexpr float kCardWidth = 520.0f;
@@ -358,12 +357,11 @@ void UpdateAccount(App& app) {
 }
 
 void DrawAccountScreen(App& app) {
-    DrawSidebar(app, kSidebarWidth);
+    ContentArea area = DrawSidebar(app);
 
-    ImVec2 window = ImGui::GetWindowPos();
     ImVec2 size = ImGui::GetWindowSize();
-    ImVec2 origin(window.x + kSidebarWidth, window.y);
-    float width = size.x - kSidebarWidth;
+    ImVec2 origin = area.origin;
+    float width = area.width;
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->AddRectFilled(origin,
                         ImVec2(origin.x + width, origin.y + kHeaderHeight),

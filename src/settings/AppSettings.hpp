@@ -42,5 +42,5 @@ struct AppSettings {
     // Where things go, from the Appearance tab's Layout section
     SidebarSide sidebarSide = SidebarSide::Left;
     bool sidebarCollapsed = false; // icons only
-    ToolbarPlace toolbar = ToolbarPlace::Top;
+    ToolbarPlace toolbar = ToolbarPlace::Side;
 };

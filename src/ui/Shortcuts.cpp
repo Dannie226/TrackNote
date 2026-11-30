@@ -2,8 +2,6 @@
 
 #include "imgui.h"
 
-#include <cfloat>
-
 abstrack::HotkeyEditor MakeShortcuts() {
     abstrack::HotkeyEditor shortcuts;
     // Same order as ShortcutId
@@ -16,6 +14,9 @@ abstrack::HotkeyEditor MakeShortcuts() {
     shortcuts.map.Add("Text", ImGuiKey_T);
     shortcuts.map.Add("Previous Page", ImGuiKey_LeftArrow);
     shortcuts.map.Add("Next Page", ImGuiKey_RightArrow);
+    // = is the + key without Shift
+    shortcuts.map.Add("Zoom in", ImGuiKey_Equal);
+    shortcuts.map.Add("Zoom out", ImGuiKey_Minus);
     return shortcuts;
 }
 
@@ -24,7 +25,7 @@ std::string ShortcutName(const abstrack::HotkeyEditor& shortcuts, int id) {
     return chord != 0 ? abstrack::ChordName(chord) : "no key";
 }
 
-static void DrawKeyOptions(DrawKeyMode& drawKey) {
+void DrawKeyOptions(DrawKeyMode& drawKey) {
     static const char* const kNames[] = {"Off", "Draw while key pressed",
                                          "Draw key toggle"};
     ImGui::TextUnformatted("Draw key in relative mode");
@@ -40,22 +41,8 @@ static void DrawKeyOptions(DrawKeyMode& drawKey) {
                         "the cursor is, so the trackpad doesn't need a click");
 }
 
-void DrawShortcutsWindow(abstrack::HotkeyEditor& shortcuts,
-                         DrawKeyMode& drawKey, bool& open) {
-    if (!open) {
-        shortcuts.rebinding = -1;
-        return;
-    }
-    // Fixed width so the table has room, height fits the contents
-    ImGui::SetNextWindowSizeConstraints(ImVec2(480, 0), ImVec2(480, FLT_MAX));
-    if (!ImGui::Begin("Shortcuts", &open, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::End();
-        return;
-    }
-    DrawKeyOptions(drawKey);
-    ImGui::Separator();
+void DrawShortcutTable(abstrack::HotkeyEditor& shortcuts) {
     ImGui::TextDisabled("Keys work in the editor while no text box is "
                         "being typed in");
     abstrack::DrawHotkeyEditor(shortcuts);
-    ImGui::End();
 }

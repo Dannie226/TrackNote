@@ -134,6 +134,10 @@ void DrawSidebar(App& app, float width) {
                      Palette::White, count.c_str());
         ui::Tooltip("Plugins with errors, or that aren't running");
     }
+    if (NavItem(app, itemWidth, "##nav-settings", Icon::Settings, "Settings",
+                app.screen == Screen::Settings, true)) {
+        app.screen = Screen::Settings;
+    }
 
     ImGui::Dummy(ImVec2(0, 8));
     ImVec2 label = ImGui::GetCursorScreenPos();
@@ -149,9 +153,9 @@ void DrawSidebar(App& app, float width) {
     // Account footer, which opens the account settings
     ImGui::SetCursorScreenPos(ImVec2(origin.x, footerY));
     if (ImGui::InvisibleButton("##account", ImVec2(width, 72))) {
-        app.screen = Screen::Settings;
+        app.screen = Screen::Account;
     }
-    bool settings = app.screen == Screen::Settings;
+    bool settings = app.screen == Screen::Account;
     bool hovered = ImGui::IsItemHovered();
     draw->AddRectFilled(ImVec2(origin.x, footerY),
                         ImVec2(origin.x + width, origin.y + height),
@@ -174,5 +178,5 @@ void DrawSidebar(App& app, float width) {
     ui::DrawText(draw, app.fonts.medium,
                  ImVec2(origin.x + width - 34, footerY + 27),
                  settings ? Palette::Rgb(0xA78BFA) : Palette::SidebarText,
-                 Icon::Settings);
+                 Icon::User);
 }

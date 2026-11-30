@@ -36,6 +36,31 @@ void Tooltip(const char* text) {
     }
 }
 
+void BeginCard(const Fonts& fonts, const char* id, const char* title,
+               const char* subtitle, float width) {
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, Palette::CardBg);
+    ImGui::PushStyleColor(ImGuiCol_Border, Palette::CardBorder);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 12);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24, 20));
+    ImGui::BeginChild(id, ImVec2(width, 0),
+                      ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY |
+                          ImGuiChildFlags_AlwaysUseWindowPadding);
+    ImGui::PushFont(fonts.cardTitle, fonts.cardTitle->LegacySize);
+    ImGui::TextUnformatted(title);
+    ImGui::PopFont();
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::TextMuted);
+    ImGui::TextWrapped("%s", subtitle);
+    ImGui::PopStyleColor();
+    ImGui::Dummy(ImVec2(0, 4));
+}
+
+void EndCard() {
+    ImGui::EndChild();
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(2);
+    ImGui::Dummy(ImVec2(0, 16));
+}
+
 void ToolbarLabel(const char* text) {
     ImGui::PushStyleColor(ImGuiCol_Text, Palette::White);
     ImGui::TextUnformatted(text);

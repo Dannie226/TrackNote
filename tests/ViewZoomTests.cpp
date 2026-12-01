@@ -108,6 +108,105 @@ static void TestNothingToFit() {
     CHECK(Near(same.GetPosition().x, 12) && Near(same.GetSize().x, 400));
 }
 
+static bool SameCamera(const Camera& a, const Camera& b) {
+    return Near(a.GetPosition().x, b.GetPosition().x) &&
+           Near(a.GetPosition().y, b.GetPosition().y) &&
+           Near(a.GetSize().x, b.GetSize().x) &&
+           Near(a.GetSize().y, b.GetSize().y) &&
+           Near(a.GetRotation(), b.GetRotation());
+}
+
+// Zoom to a box, then Previous view puts the view back exactly, turn and
+// all
+static void TestBackAfterFit() {
+    ViewHistory history;
+    CHECK(!history.CanGoBack());
+    Camera camera(Vector2(123, 456), Vector2(640, 480));
+    camera.SetRotation(0.4);
+    Camera before = camera;
+
+    history.Remember(camera, kCanvas);
+    camera = FitCameraToBox(camera, WorldBox{10, 20, 90, 70}, kCanvas);
+    CHECK(!SameCamera(camera, before));
+    CHECK(history.CanGoBack());
+
+    CHECK(history.Back(kCanvas, camera));
+    CHECK(SameCamera(camera, before));
+    CHECK(!history.CanGoBack());
+}
+
+// Several jumps go back newest first, one per press
+static void TestBackInOrder() {
+    ViewHistory history;
+    Camera a(Vector2(1, 1), Vector2(800, 600));
+    Camera b(Vector2(2, 2), Vector2(400, 300));
+    Camera c(Vector2(3, 3), Vector2(200, 150));
+    history.Remember(a, kCanvas);
+    history.Remember(b, kCanvas);
+    history.Remember(c, kCanvas);
+    CHECK(history.Size() == 3);
+
+    Camera out = a;
+    CHECK(history.Back(kCanvas, out) && SameCamera(out, c));
+    CHECK(history.Back(kCanvas, out) && SameCamera(out, b));
+    CHECK(history.Back(kCanvas, out) && SameCamera(out, a));
+    // Nothing left: the view stays where it is
+    Camera here(Vector2(9, 9), Vector2(100, 75));
+    out = here;
+    CHECK(!history.Back(kCanvas, out));
+    CHECK(SameCamera(out, here));
+}
+
+// Jumping twice from the same view keeps it once, so one press goes back
+static void TestSameViewKeptOnce() {
+    ViewHistory history;
+    Camera a(Vector2(5, 5), Vector2(800, 600));
+    history.Remember(a, kCanvas);
+    history.Remember(a, kCanvas);
+    CHECK(history.Size() == 1);
+}
+
+// Only the newest views are kept, so the oldest drop off
+static void TestKeepsNewest() {
+    ViewHistory history;
+    for (size_t i = 0; i < ViewHistory::kMaxViews + 5; i++) {
+        history.Remember(Camera(Vector2(double(i), 0), kCanvas), kCanvas);
+    }
+    CHECK(history.Size() == ViewHistory::kMaxViews);
+    Camera out(Vector2(), kCanvas);
+    CHECK(history.Back(kCanvas, out));
+    CHECK(Near(out.GetPosition().x, double(ViewHistory::kMaxViews + 4)));
+    while (history.Back(kCanvas, out)) {
+    }
+    // The oldest kept is the sixth one remembered
+    CHECK(Near(out.GetPosition().x, 5));
+}
+
+// Opening another note forgets the views
+static void TestClear() {
+    ViewHistory history;
+    history.Remember(Camera(Vector2(), kCanvas), kCanvas);
+    history.Clear();
+    CHECK(!history.CanGoBack());
+}
+
+/*
+ * The window was resized since the jump: the view comes back centered on
+ * the same point and zoomed the same, sized to the new canvas
+ */
+static void TestBackAfterResize() {
+    ViewHistory history;
+    // Zoomed in 2x on an 800x600 canvas
+    Camera camera(Vector2(300, 200), Vector2(400, 300));
+    history.Remember(camera, kCanvas);
+    Vector2 bigger(1200, 600);
+    Camera out(Vector2(), bigger);
+    CHECK(history.Back(bigger, out));
+    CHECK(Near(out.GetPosition().x, 300) && Near(out.GetPosition().y, 200));
+    CHECK(Near(bigger.x / out.GetSize().x, 2));
+    CHECK(Near(out.GetSize().y / out.GetSize().x, 600.0 / 1200.0));
+}
+
 int main() {
     TestWideBox();
     TestTallBox();
@@ -115,5 +214,11 @@ int main() {
     TestFromAnyView();
     TestZoomLimit();
     TestNothingToFit();
+    TestBackAfterFit();
+    TestBackInOrder();
+    TestSameViewKeptOnce();
+    TestKeepsNewest();
+    TestClear();
+    TestBackAfterResize();
     return CheckResult("ViewZoomTests");
 }

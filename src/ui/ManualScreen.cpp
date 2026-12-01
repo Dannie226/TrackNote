@@ -332,7 +332,9 @@ static void RenderSearchBar(ManualUi& ui, ImVec2& size, ImVec2& windowPos) {
 }
 
 static void LoadManualNames(ManualUi& ui) {
-    std::filesystem::directory_iterator manuals(TRACKNOTE_ASSETS "/manuals");
+    namespace fs = std::filesystem;
+
+    fs::directory_iterator manuals(TRACKNOTE_ASSETS "/manuals");
 
     for (auto& e : manuals) {
         if (!e.is_regular_file()) {
@@ -343,8 +345,24 @@ static void LoadManualNames(ManualUi& ui) {
             continue;
         }
 
-        ui.manuals.push_back(e.path().stem());
+        std::string name = e.path().stem();
+
+        size_t index = name.find('_');
+
+        if (index == std::string::npos) {
+            continue;
+        }
+
+        std::string n = name.substr(0, index);
+
+        size_t ind = std::atoi(n.c_str());
+
+        ui.manuals.emplace_back(ind, name.substr(index + 1));
     }
+
+    std::sort(
+        ui.manuals.begin(), ui.manuals.end(),
+        [](const auto& a, const auto& b) -> bool { return a.first < b.first; });
 }
 
 static void RenderManualSelector(ManualUi& manualUi,
@@ -359,9 +377,15 @@ static void RenderManualSelector(ManualUi& manualUi,
     }
 
     for (auto& n : manualUi.manuals) {
-        if (ImGui::Button(n.c_str())) {
-            manualUi.manualName.append(n);
-            LoadManualFile(manualUi, n + ".man", hotkeys);
+        if (ImGui::Button(n.second.c_str())) {
+            manualUi.manualName.append(n.second);
+
+            std::string filename = std::to_string(n.first);
+            filename.push_back('_');
+            filename.append(n.second);
+            filename.append(".man");
+
+            LoadManualFile(manualUi, filename, hotkeys);
             ImGui::End();
             return;
         }

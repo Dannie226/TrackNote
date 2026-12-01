@@ -360,7 +360,7 @@ struct ManualUi {
     size_t searchIndex = 0;
     bool shouldScroll = false;
     bool shouldFocusSearch = false;
-    std::vector<std::string> manuals;
+    std::vector<std::pair<size_t, std::string>> manuals;
     std::string manualName;
 
     TextHighlighter highlighter;

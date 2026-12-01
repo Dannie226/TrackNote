@@ -12,11 +12,15 @@ for the headings, or use the search box above):
 
 Drawing Tools
 
+Item Selection
+
 Note Navigation
 
 Undo and Redo
 
 Text Boxes
+
+Shapes
 
 Drawing Modes
 
@@ -35,13 +39,18 @@ Note Copying and Deleting
 ## Drawing Tools
 
 All drawing tools have a size slider, and each have their own 
-look. All icons are in the top-left corner of the screen, in the 
-top tool bar. The size slider is located below the drawing icons, 
-to the left of the colors, both in the bottom tool bar.
+look. All icons are at the top of the screen, split between two 
+tool bars, or on the side depending on the selected appearance 
+setting.
 
 ### Pen Tool ($pen$)
 
 The pen tool is your standard drawing utensil, nothing fancy.
+
+It is either the icon at the very top if you are viewing the 
+editor tools as a side bar, or it is in the top toolbar, as 
+the fourth icon from the left.
+
 
 To use the pen, you can either click the pen icon, or use the 
 keybind "$pen$".
@@ -51,31 +60,45 @@ keybind "$pen$".
 The pencil tool is a drawing tool that has a grain in it's drawing 
 making some parts of it slightly darker than others.
 
-To use the pencil, you have to click on the pencil icon next to 
-the pen icon.
+To use the pencil, you have to click on the pencil icon to the right 
+of or below the pen icon depending on tool placement.
 
 ### Brush Tool
 
 The brush tool is a drawing tool that has thinner strokes the faster 
 you move your cursor across the screen.
 
-To use the brush, you have to click on the brush icon next to the 
-pencil icon.
+To use the brush, you have to click on the brush icon to the right 
+of or below the pencil icon.
 
 ### Eraser Tool ($eraser$)
 
 The eraser tool erases entire strokes from the note. It is not very 
 fine-grained, so use it carefully.
 
-To use the eraser, you can either click on the eraser icon next to 
-the brush icon, or you can use the keybind "$eraser$".
+To use the eraser, you can either click on the eraser icon to the 
+right of or below the brush icon, or you can use the keybind "$eraser$".
+
+### Size Slider
+
+The size slider controls the tool draw size. To change the draw size,
+you have to drag the slider.
+
+The slider can be found in the bottom tool bar all the way to the left, 
+or below the select tool depending on configured tool placement.
 
 ### Colors
 
-There are a few pre-set colors that you can choose from. If you don't 
-like any of the pre-sets, you may also click on the "More colors" button, 
-or the color circle to the left of it. That color circle always shows the 
-currently selected button.
+There are a few pre-set colors that you can choose from. These will be 
+found either to the right of or below the size slider. If you don't like 
+any of the pre-sets, you may also click on the "More colors" button, or 
+the color circle to the left of or above it. That color circle always 
+shows the currently selected color.
+
+## Item Selection
+
+To select items on screen, you can use the lasso tool, which will then 
+let you move around the items.
 
 ## Note navigation
 
@@ -84,6 +107,9 @@ Note navigation is achieved through touch gestures.
 With two fingers, dragging them across the trackpad pans around the note, 
 stretching or pinching them zooms in or out, and rotating your fingers will 
 rotate the note.
+
+If you would prefer, you can also use keybinds for zooming in ("$zoom_in$") 
+and zooming out ("$zoom_out$")
 
 ## Undo and Redo
 
@@ -113,11 +139,24 @@ to that note state where more edits can be made.
 The app has a text feature which can render text in the canvas, and 
 supports Markdown rendering.
 
-You can use this by clicking the text icon, or using the keybind "$text$", 
-then creating a text box and typing into it.
+You can use this by clicking the text icon to the right of or below the 
+lasso icon, or using the keybind "$text$", then creating a text box and 
+typing into it.
 
 Hitting "Enter" exits the text box, so to create a new line in the text box, 
 you must hit "Shift+Enter".
+
+## Shapes
+
+The app has a shapes feature which can render different shapes in the
+canvas. It can render Rectangles, Squares, Ellipses, Circles, Triangles,
+Regular N-gons, Stars, and Arrows as either just a stroke, or filled in 
+and at different angles. The tool width slider does not change the width
+of the stroke drawn on shapes, there is a dedicated slider for that in 
+the shapes menu as well as a few preset widths.
+
+You can use this by clicking the shapes icon to the right of or below 
+the text icon.
 
 ## Drawing Modes
 

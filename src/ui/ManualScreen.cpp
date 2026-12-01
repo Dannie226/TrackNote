@@ -3,6 +3,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "ui/Icons.hpp"
+#include "ui/Shortcuts.hpp"
 #include "ui/Theme.hpp"
 
 #include "../docs/suffix.hpp"
@@ -120,6 +121,10 @@ static void LoadManualFile(ManualUi& ui, const std::string& filename,
                 shortcutId = ShortcutId::kShortcutPreviousPage;
             } else if (name == "next_page") {
                 shortcutId = ShortcutId::kShortcutNextPage;
+            } else if (name == "zoom_in") {
+                shortcutId = ShortcutId::kShortcutZoomIn;
+            } else if (name == "zoom_out") {
+                shortcutId = ShortcutId::kShortcutZoomOut;
             } else {
                 std::string e;
                 e += "Unknown shortcut name: ";

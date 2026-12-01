@@ -25,6 +25,10 @@ Note Root Folder
 
 New Notes
 
+Note Templates
+
+Copying and Deleting Notes
+
 ## View Modes
 
 You can have the library show the notes in a few ways. One of them 
@@ -114,6 +118,34 @@ the folder, and either hitting "Enter" or clicking "Open".
 You can create a new note by clicking the "New Note" button at the 
 top of the screen. This will create a new note in the current 
 folder that you have open, and open it in the note editor.
+
+## Note Templates
+
+Note templates are a way for you to create a note with some structure 
+without explicitly having to set up the note in that way.
+
+### Basic Templates
+
+The basic templates create an empty note with the page background being 
+the selected template. See the Editor manual, under "Pages and Layers" 
+for information about the page backgrounds.
+
+### Structured
+
+These notes have some presets built in.
+
+Cornell Notes: Includes a title textbox, a set of cues, notes, and a 
+summary at the bottom, all separated by delimiters, with a lined 
+background.
+
+Meeting Notes: Includes a title textbox, a date line, attendees line,
+meeting agenda block, meeting notes block, and action items, with a 
+lined background.
+
+### Custom Templates
+
+You can take a page in a note and turn it into a custom template. For 
+information on how to do that, see the Editor manual.
 
 ## Copying and Deleting Notes
 

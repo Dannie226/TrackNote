@@ -28,7 +28,9 @@ Shapes
 
 Drawing Modes
 
-Quick View and Pages
+Pages and Layers
+
+Quick View
 
 Note Tags
 
@@ -194,31 +196,18 @@ To activate or deactivate this drawing mode, you can click the checkbox
 on the opposite side of the settings button to the absolute/relative button 
 or you can use the keybind "$cue$".
 
-## Quick View and Pages
-
-### Pages and Layers
+## Pages and Layers
 
 The notes support multiple pages that you can switch between, and within pages 
 there are multiple drawing layers.
 
+### Pages
+
 Pages are separate objects within a note that you can switch between viewing.
 
-Drawing layers are objects within a page that are separated from each other 
-such that you can toggle their visibility on and off or change their relative 
-rendering order within a page.
-
-To access pages and layers within a note, click the "Pages/Layers" button in 
+To access pages within a note, click the "Pages/Layers" button in 
 the top tool bar. This opens the "Pages" window where you can see a preview 
-of each page in the note, or click on the pages to go to that page. You can 
-also see the layers in the current page, which one is selected for editing 
-(highlighted), and which ones are currently active.
-
-Layers set the rendering order within a page, meaning that layers at the top 
-get rendered last, and will be on top of other layers.
-
-You can create a new layer with the "Add" button, remove the currently selected 
-layer with the "Remove" button, or change the ordering of layers with the "Up" 
-and "Down" buttons.
+of each page in the note, or click on the pages to go to that page.
 
 To switch between pages, click the page preview that you wish to go to, click the 
 "Prev" and "Next" buttons in the "Pages" menu to go to the previous and next 
@@ -229,7 +218,44 @@ You can also use 3 finger gestures to navigate between pages. 3 fingers dragged
 to the left goes to the next page, 3 fingers dragged to the right goes to the 
 previous page.
 
-### Quick View
+Pages also have a background. To set this, click the "Page" button to the right 
+of the "Pages/Layers" button, and you can then select the background of the page.
+
+Blank means that there is no background, it will look completely blank.
+
+Lined means that there will be horizontal lines spanning the entire screen at 
+equal height intervals.
+
+Grid means that there will be both horizontal lines and vertical lines spanning 
+the entire screen at equal intervals.
+
+Dotted means that there will be a grid of dots spanning the entire screen at the
+intersection of grid points.
+
+All page backgrounds scale through zooming out.
+
+In the same menu, clicking "Save as Template..." will save the page and everything 
+on it as a new template, which can then be accessed as a template. For more 
+information on templates, see the Library manual.
+
+### Layers
+
+Drawing layers are objects within a page that are separated from each other 
+such that you can toggle their visibility on and off or change their relative 
+rendering order within a page.
+
+Layers set the rendering order within a page, meaning that layers at the top 
+get rendered last, and will be on top of other layers.
+
+Within the Pages menu, you can see the layers in the current page, which one 
+is selected for editing (the highlighted one), and which ones are currently 
+active (checkbox next to them).
+
+From this menu, you can also create a new layer with the "Add" button, remove 
+the currently selected layer with the "Remove" button, or change the ordering 
+of layers with the "Up" and "Down" buttons.
+
+## Quick View
 
 There is also a "Quick View" menu which is accessed by clicking the "Quick View" 
 button. This works very similarly to the "Pages" menu for navigating between pages 

@@ -1,0 +1,54 @@
+# Overlay Manual
+
+This is a manual page detailing how the overlay feature 
+in the app works.
+
+TrackNote, by request of a user, has asked for an 
+overlay feature where they can draw using the app 
+over a screen they already have for annotating. So,
+being the developers we are who like our users, 
+created the feature.
+
+The overall headings are as follows (Hit "Ctrl+F" to search 
+for the headings, or use the search box above):
+
+Opening
+
+Drawing
+
+Saving as a Note
+
+## Opening
+
+To open the overlay, you can click the overlay tab on 
+the sidebar, or use the keybind "$overlay$", and it 
+will open up a transparent screen that you can draw on.
+
+The keybind is registered as a global hotkey meaning that 
+if your desktop environment supports it (Basically not 
+Wayland on Linux), then you can hit that keybind from any 
+application to bring up the overlay window.
+
+## Drawing 
+
+Drawing tools are laid out at the top of the screen, and 
+have the same icons as the editor screen. For more 
+information about the drawing tools and what they do, 
+please read the Editor manual.
+
+The "Dim" slider to the left of the stroke width determines 
+how much the background gets dimmed.
+
+The Relative/Absolute indicator is exactly as detailed in 
+the Editor manual, as is the Cue feature.
+
+To clear the overlay, simply click the trash icon to the 
+right of the Cue checkbox.
+
+## Saving as a Note
+
+If you wish to save the overlay as a note, click the disk 
+icon to the right of the delete icon, and it will save the 
+overlay as a new note and open it in the editor.
+
+

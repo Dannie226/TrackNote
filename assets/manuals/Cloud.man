@@ -55,6 +55,10 @@ When viewing notes in the library, you will see which notes are
 stored in the cloud, and can filter for only cloud notes using the 
 "My Cloud" filter option.
 
+The autosave feature also has a dedicated toggle in settings and 
+timer for autosaving to the cloud. This is helpful in the event that 
+saving the note locally succeeds, but saving to the cloud doesn't.
+
 ## Sharing Notes
 
 To share a note with someone else, you have to be editing the note. 

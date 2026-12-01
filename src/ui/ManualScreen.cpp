@@ -125,6 +125,8 @@ static void LoadManualFile(ManualUi& ui, const std::string& filename,
                 shortcutId = ShortcutId::kShortcutZoomIn;
             } else if (name == "zoom_out") {
                 shortcutId = ShortcutId::kShortcutZoomOut;
+            } else if (name == "overlay") {
+                shortcutId = ShortcutId::kShortcutOverlay;
             } else {
                 std::string e;
                 e += "Unknown shortcut name: ";

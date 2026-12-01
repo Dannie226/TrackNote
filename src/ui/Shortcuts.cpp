@@ -17,6 +17,8 @@ abstrack::HotkeyEditor MakeShortcuts() {
     // = is the + key without Shift
     shortcuts.map.Add("Zoom in", ImGuiKey_Equal);
     shortcuts.map.Add("Zoom out", ImGuiKey_Minus);
+    // Alt+Left, like Back in a browser. Left alone turns the page
+    shortcuts.map.Add("Previous view", ImGuiMod_Alt | ImGuiKey_LeftArrow);
     shortcuts.map.Add("Draw on screen (in any app)",
                       ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_D);
     return shortcuts;

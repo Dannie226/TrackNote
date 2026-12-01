@@ -29,6 +29,7 @@ static void TestIdsKeepTheirOrder() {
         "Next Page",
         "Zoom in",
         "Zoom out",
+        "Previous view",
         "Draw on screen (in any app)",
     };
     constexpr int kCount = static_cast<int>(sizeof(kNames) / sizeof(kNames[0]));

@@ -19,6 +19,7 @@ enum ShortcutId {
     kShortcutNextPage,
     kShortcutZoomIn,
     kShortcutZoomOut,
+    kShortcutPreviousView, // back from a jump, like a zoom to a selection
     kShortcutOverlay, // works in every app, see GlobalHotkey
 };
 
@@ -34,8 +35,9 @@ enum class DrawKeyMode : uint8_t {
  * Space switches between relative and absolute mode, C shows the cue,
  * D is the draw key, P picks the pen, E the eraser and T text boxes, A
  * opens the trackpad settings, the arrows turn the page, = and - zoom
- * in and out, and Ctrl+Shift+D (Cmd+Shift+D on macOS) shows the screen
- * overlay from any app
+ * in and out, Alt+Left goes back to the previous view, and
+ * Ctrl+Shift+D (Cmd+Shift+D on macOS) shows the screen overlay from any
+ * app
  */
 abstrack::HotkeyEditor MakeShortcuts();
 

@@ -23,7 +23,7 @@ static void TestIdsKeepTheirOrder() {
         "Draw (relative mode)",
         "Pen",
         "Eraser",
-        "Trackpad area settings",
+        "Settings",
         "Text",
         "Previous Page",
         "Next Page",
@@ -34,7 +34,8 @@ static void TestIdsKeepTheirOrder() {
     constexpr int kCount = static_cast<int>(sizeof(kNames) / sizeof(kNames[0]));
     CHECK(static_cast<int>(shortcuts.map.All().size()) == kCount);
     CHECK(kShortcutOverlay == kCount - 1);
-    for (int id = 0; id < kCount && id < static_cast<int>(shortcuts.map.All().size());
+    for (int id = 0;
+         id < kCount && id < static_cast<int>(shortcuts.map.All().size());
          id++) {
         CHECK(shortcuts.map.Get(id).name == kNames[id]);
     }

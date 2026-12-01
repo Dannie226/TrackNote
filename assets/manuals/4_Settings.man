@@ -65,7 +65,7 @@ Pen: "$pen$", Editor
 
 Eraser: "$eraser$", Editor
 
-Trackpad area settings: "$trackpad_area$", Trackpad Area
+Settings: "$settings$", Settings
 
 Text: "$text$", Editor
 

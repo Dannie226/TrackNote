@@ -13,7 +13,7 @@ enum ShortcutId {
     kShortcutDraw,
     kShortcutPen,
     kShortcutEraser,
-    kShortcutTrackpadArea,
+    kShortcutSettings,
     kShortcutText,
     kShortcutPreviousPage,
     kShortcutNextPage,

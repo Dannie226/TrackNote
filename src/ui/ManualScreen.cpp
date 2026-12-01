@@ -113,8 +113,8 @@ static void LoadManualFile(ManualUi& ui, const std::string& filename,
                 shortcutId = ShortcutId::kShortcutPen;
             } else if (name == "eraser") {
                 shortcutId = ShortcutId::kShortcutEraser;
-            } else if (name == "trackpad_area") {
-                shortcutId = ShortcutId::kShortcutTrackpadArea;
+            } else if (name == "settings") {
+                shortcutId = ShortcutId::kShortcutSettings;
             } else if (name == "text") {
                 shortcutId = ShortcutId::kShortcutText;
             } else if (name == "prev_page") {

@@ -1,9 +1,9 @@
 #include "./CanvasCue.hpp"
 #include "./Icons.hpp"
 #include "./Widgets.hpp"
-#include "ui/PageBackground.hpp"
-#include "tools/Cue.hpp"
 #include "./editor/Canvas.hpp"
+#include "tools/Cue.hpp"
+#include "ui/PageBackground.hpp"
 
 #include <algorithm>
 #include <vector>
@@ -58,7 +58,7 @@ static float CheckboxWidth(const char* label) {
 
 void DrawCueToggle(EditorUi& ui, Canvas& note) {
     if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutPreviousPage)) {
-            note.prevPage();
+        note.prevPage();
     }
     if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutNextPage)) {
 
@@ -77,7 +77,7 @@ void DrawCueToggle(EditorUi& ui, Canvas& note) {
     // Opens the Settings window on its Trackpad tab, expanded and in
     // front. Closes it only when it's already showing that tab, like the
     // button
-    if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutTrackpadArea)) {
+    if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutSettings)) {
         ToggleSettingsWindow(ui, SettingsTab::Trackpad);
     }
     // The draw key toggle only lasts while it's the chosen kind and the
@@ -99,9 +99,8 @@ void DrawCueToggle(EditorUi& ui, Canvas& note) {
         ImGui::CalcTextSize("Absolute").x + style.FramePadding.x * 2;
     float spacing = style.ItemSpacing.x;
     float iconSize = ImGui::GetFrameHeight();
-    float width = ImGui::CalcTextSize("Drawing mode").x + spacing +
-                  modeWidth + spacing + iconSize + spacing +
-                  CheckboxWidth("Cue");
+    float width = ImGui::CalcTextSize("Drawing mode").x + spacing + modeWidth +
+                  spacing + iconSize + spacing + CheckboxWidth("Cue");
     ImGui::SameLine();
     float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
     ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), right - width));
@@ -142,8 +141,7 @@ void DrawCueToggle(EditorUi& ui, Canvas& note) {
     ImGui::SameLine();
     std::string areaTip = "Trackpad area: the part of the pad that maps onto "
                           "the canvas (" +
-                          ShortcutName(ui.shortcuts, kShortcutTrackpadArea) +
-                          ")";
+                          ShortcutName(ui.shortcuts, kShortcutSettings) + ")";
     if (ui::IconButton("##trackpadArea", ImGui::GetFont(), Icon::Settings,
                        ImVec2(iconSize, iconSize),
                        SettingsWindowShows(ui, SettingsTab::Trackpad),

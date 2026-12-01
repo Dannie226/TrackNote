@@ -360,6 +360,8 @@ struct App {
      */
     bool DeleteLocalNote(const std::string& id);
 
+    std::string MoveNote(const std::string& id, const std::string& folderId);
+
     /*
      * Deletes the user's cloud copy of a note in the background. The
      * note on this device stays. False, with libraryUi.deleteError set,

@@ -608,6 +608,186 @@ static void AskToDelete(App& app, const NoteSummary& note, bool fromCloud) {
     app.libraryUi.openDeleteDialog = true;
 }
 
+struct MoveUi {
+
+    bool askToOpen = false;
+    std::string noteId;
+    std::string folder;
+    std::string error;
+
+};
+
+static MoveUi gMove;
+static std::string gMoveNotice;
+
+static void AskToMove(const NoteSummary& note) {
+
+    gMove.noteId = note.id;
+    gMove.folder = note.folderId;
+    gMove.error.clear();
+    gMove.askToOpen = true;
+
+}
+
+static void ListFolders(App& app, const std::string& parent, int depth, std::vector<std::pair<const Folder*, int>>& out) {
+
+    if (depth > 16) {
+
+        return;
+
+    }
+
+    for (const Folder* folder : app.library.ChildFolders(parent)) {
+
+        out.push_back({folder, depth});
+        ListFolders(app, folder->id, depth + 1, out);
+
+    }
+
+}
+
+static std::string MoveNote(App& app, const NoteSummary& note, const std::string& folder) {
+
+    if (app.library.IsOnServer(note.id)) {
+
+        return "Only notes on this computer can be moved";
+
+    }
+
+    if (folder == note.folderId) {
+
+        return "It's already in that folder";
+
+    }
+
+    std::string name = note.id.substr(note.id.rfind('/') == std::string::npos ? 0 : note.id.rfind('/') + 1);
+    std::string dest = (folder.empty() ? "" : folder + "/") + name;
+
+    if (!DiskNoteSource::IsSafeNoteId(dest)) {
+
+        return "Cannot use that folder";
+
+    }
+
+    if (CopyNameTaken(app, dest)) {
+
+        return "A note of the same name already exists in that folder. Please rename one of the files and try again";
+
+    }
+
+    std::string title = note.title;
+
+    if (app.MoveNote(note.id, folder).empty()) {
+
+        return "Couldn't move the note. Check the folder permissions";
+
+    }
+
+    gMoveNotice = "Moved \"" + title + "\" to " + (folder.empty() ? std::string("My Library") : folder) + ".";
+    ShowCopyDestination(app, false, folder);
+    return "";
+
+}
+
+static void DrawMoveDialog(App& app) {
+
+    if (gMove.askToOpen) {
+
+        ImGui::OpenPopup("Move note");
+        gMove.askToOpen = false;
+
+    }
+
+    ImGui::SetNextWindowSize(ImVec2(420, 0));
+
+    if (!ImGui::BeginPopupModal("Move note", nullptr, ImGuiWindowFlags_NoResize)) {
+
+        return;
+
+    }
+
+    const NoteSummary* note = app.library.FindNote(gMove.noteId);
+
+    if (!note) {
+
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+
+    }
+
+    ImGui::TextWrapped("Move \"%s\" to:", note->title.c_str());
+    std::vector<std::pair<const Folder*, int>> folders;
+    ListFolders(app, "", 0, folders);
+
+    ImGui::BeginChild("##move-folders", ImVec2(0, 220), true);
+
+    if (ImGui::Selectable("My Library", gMove.folder.empty())) {
+
+        gMove.folder.clear();
+
+    }
+
+    for (const auto& [folder, depth] : folders) {
+
+        ImGui::PushID(folder->id.c_str());
+        ImGui::Indent(14.0 * (depth + 1));
+
+        if (ImGui::Selectable(folder->name.c_str(), gMove.folder == folder->id)) {
+
+            gMove.folder = folder->id;
+
+        }
+
+        ImGui::Unindent(14.0 * (depth + 1));
+        ImGui::PopID();
+
+    }
+
+    ImGui::EndChild();
+
+    bool same = gMove.folder == note->folderId;
+    ImGui::BeginDisabled(same);
+    bool move = ImGui::Button("Move");
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+
+    bool cancel = ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape);
+
+    if (same) {
+
+        ImGui::TextDisabled("It's already in that folder");
+
+    }
+
+    if (!gMove.error.empty()) {
+
+        ImGui::TextWrapped("%s", gMove.error.c_str());
+
+    }
+
+    if (move) {
+
+        gMove.error = MoveNote(app, *note, gMove.folder);
+
+        if (gMove.error.empty()) {
+
+            gMove.noteId.clear();
+            ImGui::CloseCurrentPopup();
+
+        }
+
+    } else if (cancel) {
+
+        gMove.noteId.clear();
+        ImGui::CloseCurrentPopup();
+
+    }
+
+    ImGui::EndPopup();
+
+}
+
 // What can be done to a note besides opening it. Notes shared with the
 // user can only be deleted by their owner
 static void DrawNoteMenu(App& app, const NoteSummary& note) {
@@ -623,6 +803,9 @@ static void DrawNoteMenu(App& app, const NoteSummary& note) {
     if (onDevice && UsingDisk(app) &&
         ImGui::MenuItem("Copy on this computer...", nullptr, false, !app.libraryUi.copying.task.valid()))
         AskToCopy(app, &note, CopyUi::Kind::Local);
+    if (onDevice && UsingDisk(app) && ImGui::MenuItem("Move to folder...")) {
+        AskToMove(note);
+    }
     bool shared = library.IsOnServer(note.id) && !cloudOnly;
     if ((library.IsInCloud(note.id) || shared) &&
         ImGui::MenuItem("Copy in cloud...", nullptr, false,
@@ -980,11 +1163,18 @@ void DrawLibraryScreen(App& app) {
     float inner = ImGui::GetContentRegionAvail().x - kPad;
     DrawBreadcrumbs(app);
     if (!app.libraryUi.copying.notice.empty()) {
+        ImGui::SetCursorPosX(kPad);
         ImGui::TextWrapped("%s", app.libraryUi.copying.notice.c_str());
         if (app.libraryUi.copying.cloudNotice && !app.libraryUi.sharedError.empty()) {
+            ImGui::SetCursorPosX(kPad);
             ImGui::TextWrapped("The copy was created, but the list could not be refreshed.");
+            ImGui::SetCursorPosX(kPad);
             if (ImGui::Button("Refresh notes")) app.libraryUi.refreshShared = true;
         }
+    }
+    if (!gMoveNotice.empty()) {
+        ImGui::SetCursorPosX(kPad);
+        ImGui::TextWrapped("%s", gMoveNotice.c_str());
     }
     if (query.view == LibraryView::Shared ||
         query.view == LibraryView::Cloud) {
@@ -1034,4 +1224,5 @@ void DrawLibraryScreen(App& app) {
     ImGui::EndChild();
     DrawDeleteDialog(app);
     DrawCopyDialog(app);
+    DrawMoveDialog(app);
 }

@@ -131,6 +131,31 @@ inline void ForgetPagesFrom(const std::string& noteId, int first) {
     Invalidate();
 }
 
+inline void MoveNote(const std::string& oldId, const std::string& newId) {
+
+    std::error_code ec;
+    fs::path from = DirFor(oldId);
+    fs::path to = DirFor(newId);
+
+    if (!fs::exists(from, ec) || fs::exists(to, ec)) {
+
+        return;
+
+    }
+
+    fs::rename(from, to, ec);
+
+    if (ec) {
+
+        return;
+
+    }
+
+    std::ofstream(to / "note.txt", std::ios::binary | std::ios::trunc) << newId;
+    Invalidate();
+
+}
+
 // Reads one page's handwriting and keeps the result in the note's index folder.
 // A page with no handwriting keeps nothing and says nothing. Returns an error message, or ""
 inline std::string IndexPage(Canvas& canvas, int page, const std::string& noteId) {

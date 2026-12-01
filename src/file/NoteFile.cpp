@@ -30,6 +30,19 @@ static std::string ReadString(std::istream& in) {
     return s;
 }
 
+// The background is an asset, so older builds read the note without it
+static const std::string kBackgroundAsset = "TrackNote_PageBackground";
+
+static PageBackground ReadBackground(FileParser& parser) {
+    std::vector<uint8_t> bytes;
+    uint16_t type = 0;
+    if (!parser.ReadAsset(kBackgroundAsset, bytes, type) || type != 1 ||
+        bytes.size() != 1 || bytes[0] > uint8_t(PageBackground::Dotted)) {
+        return PageBackground::Blank;
+    }
+    return PageBackground(bytes[0]);
+}
+
 static void WritePerson(std::ostream& out, const Person& person) {
     WriteString(out, person.id);
     WriteString(out, person.name);
@@ -245,6 +258,10 @@ bool WriteNoteFile(const std::string& path, const NoteSummary& note,
 
     try {
         FileWriter writer(path);
+        uint8_t background = uint8_t(note.background);
+        if (note.background != PageBackground::Blank) {
+            writer.AddAsset(kBackgroundAsset, 1, &background, 1);
+        }
         writer.AddSegment(MetadataSegment{{bytes.begin(), bytes.end()}});
         writer.AddSegment(index);
         writer.AddSegment(tree);
@@ -300,6 +317,8 @@ bool ReadNoteFile(const std::string& path, NoteSummary& note,
                 }
             }
         }
+
+        note.background = ReadBackground(parser);
 
         if (tree) {
             parser.ReadSegment(*tree);

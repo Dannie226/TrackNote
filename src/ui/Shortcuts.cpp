@@ -2,8 +2,6 @@
 
 #include "imgui.h"
 
-#include <cfloat>
-
 abstrack::HotkeyEditor MakeShortcuts() {
     abstrack::HotkeyEditor shortcuts;
     // Same order as ShortcutId
@@ -16,6 +14,11 @@ abstrack::HotkeyEditor MakeShortcuts() {
     shortcuts.map.Add("Text", ImGuiKey_T);
     shortcuts.map.Add("Previous Page", ImGuiKey_LeftArrow);
     shortcuts.map.Add("Next Page", ImGuiKey_RightArrow);
+    // = is the + key without Shift
+    shortcuts.map.Add("Zoom in", ImGuiKey_Equal);
+    shortcuts.map.Add("Zoom out", ImGuiKey_Minus);
+    shortcuts.map.Add("Draw on screen (in any app)",
+                      ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_D);
     return shortcuts;
 }
 
@@ -24,7 +27,7 @@ std::string ShortcutName(const abstrack::HotkeyEditor& shortcuts, int id) {
     return chord != 0 ? abstrack::ChordName(chord) : "no key";
 }
 
-static void DrawKeyOptions(DrawKeyMode& drawKey) {
+void DrawKeyOptions(DrawKeyMode& drawKey) {
     static const char* const kNames[] = {"Off", "Draw while key pressed",
                                          "Draw key toggle"};
     ImGui::TextUnformatted("Draw key in relative mode");
@@ -40,22 +43,54 @@ static void DrawKeyOptions(DrawKeyMode& drawKey) {
                         "the cursor is, so the trackpad doesn't need a click");
 }
 
-void DrawShortcutsWindow(abstrack::HotkeyEditor& shortcuts,
-                         DrawKeyMode& drawKey, bool& open) {
-    if (!open) {
-        shortcuts.rebinding = -1;
-        return;
-    }
-    // Fixed width so the table has room, height fits the contents
-    ImGui::SetNextWindowSizeConstraints(ImVec2(480, 0), ImVec2(480, FLT_MAX));
-    if (!ImGui::Begin("Shortcuts", &open, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::End();
-        return;
-    }
-    DrawKeyOptions(drawKey);
-    ImGui::Separator();
+void DrawShortcutTable(abstrack::HotkeyEditor& shortcuts) {
     ImGui::TextDisabled("Keys work in the editor while no text box is "
-                        "being typed in");
+                        "being typed in, except \"Draw on screen\"");
     abstrack::DrawHotkeyEditor(shortcuts);
-    ImGui::End();
+}
+
+GlobalKey ToGlobalKey(int chord) {
+    GlobalKey global;
+    int key = chord & ~ImGuiMod_Mask_;
+    global.ctrl = (chord & ImGuiMod_Ctrl) != 0;
+    global.shift = (chord & ImGuiMod_Shift) != 0;
+    global.alt = (chord & ImGuiMod_Alt) != 0;
+    global.super = (chord & ImGuiMod_Super) != 0;
+    if (key >= ImGuiKey_A && key <= ImGuiKey_Z) {
+        global.kind = GlobalKey::Letter;
+        global.index = key - ImGuiKey_A;
+    } else if (key >= ImGuiKey_0 && key <= ImGuiKey_9) {
+        global.kind = GlobalKey::Digit;
+        global.index = key - ImGuiKey_0;
+    } else if (key >= ImGuiKey_F1 && key <= ImGuiKey_F12) {
+        global.kind = GlobalKey::Function;
+        global.index = key - ImGuiKey_F1;
+    }
+    // F keys are rarely typed, so they can go alone
+    bool held = global.ctrl || global.alt || global.super;
+    if (global.kind != GlobalKey::Function && !held) {
+        global.kind = GlobalKey::Unusable;
+    }
+    return global;
+}
+
+std::string GlobalKeyProblem(int chord) {
+    if (chord == 0) {
+        return "It has no key, so the overlay only opens from the sidebar";
+    }
+    if (ToGlobalKey(chord).kind != GlobalKey::Unusable) {
+        return "";
+    }
+    int key = chord & ~ImGuiMod_Mask_;
+    bool known = (key >= ImGuiKey_A && key <= ImGuiKey_Z) ||
+                 (key >= ImGuiKey_0 && key <= ImGuiKey_9);
+    if (known) {
+        return ImGui::GetIO().ConfigMacOSXBehaviors
+                   ? "Add Cmd, Option or Ctrl, or the key would stop typing "
+                     "in other apps. Until then it works in TrackNote only"
+                   : "Add Ctrl, Alt or Super, or the key would stop typing "
+                     "in other apps. Until then it works in TrackNote only";
+    }
+    return "Only letters, digits and F1 to F12 work in other apps. Until "
+           "then it works in TrackNote only";
 }

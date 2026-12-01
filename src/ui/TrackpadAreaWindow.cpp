@@ -4,8 +4,6 @@
 
 #include "imgui.h"
 
-#include <cfloat>
-
 static float CanvasAspect(const ScreenRect& canvas) {
     return canvas.height > 0 ? canvas.width / canvas.height : 1.0f;
 }
@@ -20,26 +18,7 @@ void KeepTrackpadAreaShape(EditorUi& ui, const InputManager& input,
                               false);
 }
 
-void DrawTrackpadAreaWindow(EditorUi& ui, const InputManager& input) {
-    if (!ui.showTrackpadArea) {
-        return;
-    }
-    // Fixed width so the boxes have room, height fits the contents
-    ImGui::SetNextWindowSizeConstraints(ImVec2(640, 0), ImVec2(640, FLT_MAX));
-    // Its shortcut was pressed: expand it if collapsed and bring it front
-    if (ui.expandTrackpadArea) {
-        ImGui::SetNextWindowCollapsed(false);
-        ImGui::SetNextWindowFocus();
-        ui.expandTrackpadArea = false;
-    }
-    bool visible = ImGui::Begin("Trackpad area", &ui.showTrackpadArea,
-                                ImGuiWindowFlags_AlwaysAutoResize);
-    ui.trackpadAreaCollapsed = ImGui::IsWindowCollapsed();
-    if (!visible) {
-        ImGui::End();
-        return;
-    }
-
+void DrawTrackpadAreaEditor(EditorUi& ui, const InputManager& input) {
     ImGui::TextWrapped("In absolute mode this part of the trackpad maps "
                        "onto the whole canvas.");
     if (ui.trackpad) {
@@ -65,5 +44,4 @@ void DrawTrackpadAreaWindow(EditorUi& ui, const InputManager& input) {
                                   ui.trackpadAreaLocked ? aspect : 0.0f,
                                   trackpad, heightWasEdited);
     }
-    ImGui::End();
 }

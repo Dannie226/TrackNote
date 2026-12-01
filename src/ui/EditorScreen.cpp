@@ -132,7 +132,19 @@ static void DrawTools(EditorUi& ui, bool idle, bool stacked) {
     }
 }
 
-// Quick view, comments and the pages window, which stay on the toolbar
+/*
+ * Puts back the view from before the last jump, like a zoom to a
+ * selection. Earlier jumps stay to go back through after it
+ */
+static void GoToPreviousView(EditorUi& ui) {
+    Camera previous = ui.camera;
+    if (ui.viewHistory.Back(ui.cameraCanvas, previous)) {
+        ui.camera = previous;
+    }
+}
+
+// Quick view, comments, the pages window and going back to the previous
+// view, which stay on the toolbar
 static void DrawViewButtons(EditorUi& ui, const Canvas& canvas) {
     if (ImGui::Button("Quick view")) {
         ui.quickView = true;
@@ -151,11 +163,22 @@ static void DrawViewButtons(EditorUi& ui, const Canvas& canvas) {
     DrawCommentsButton(ui, canvas);
     ImGui::SameLine();
     if (ImGui::Button("Pages / Layers")) {
-
-        ui.showLayers = !ui.showLayers;bool showLayers = true;       // the Pages and layers window
-        double pageToastUntil = 0;    // show "Page N of M" until this time
-
+        ui.showLayers = !ui.showLayers;
     }
+    ImGui::SameLine();
+
+    // Always there, so the toolbar doesn't shift when it becomes usable
+    ImGui::BeginDisabled(!ui.viewHistory.CanGoBack());
+    if (ImGui::Button("Previous view")) {
+        GoToPreviousView(ui);
+    }
+    ImGui::EndDisabled();
+    std::string key = ShortcutName(ui.shortcuts, kShortcutPreviousView);
+    ImGui::SetItemTooltip(ui.viewHistory.CanGoBack()
+                              ? "Back to the view before the last zoom to a "
+                                "selection (%s)"
+                              : "Goes back after a zoom to a selection (%s)",
+                          key.c_str());
 }
 
 // A slider on the toolbar, or a tall one in the side strip
@@ -740,6 +763,9 @@ static void HandleZoomKeys(EditorUi& ui, Vector2 canvas) {
     if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutZoomOut)) {
         ZoomStep(ui, canvas, -1);
     }
+    if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutPreviousView)) {
+        GoToPreviousView(ui);
+    }
 }
 
 // The camera starts showing the canvas as it is. It keeps its position,
@@ -750,6 +776,8 @@ static void FitCamera(EditorUi& ui, const std::string& noteId, Vector2 canvas) {
         ui.camera.SetSize(canvas);
         ui.camera.SetPosition(canvas / 2);
         ui.camera.SetRotation(0.0);
+        // The views to go back to were of the note that was open before
+        ui.viewHistory.Clear();
     } else if (!(canvas == ui.cameraCanvas)) {
         double zoom = ui.camera.GetSize().x / ui.cameraCanvas.x;
         ui.camera.SetSize(canvas * zoom);

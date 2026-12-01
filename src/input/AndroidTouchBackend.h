@@ -31,7 +31,9 @@ public:
     AndroidTouchBackend& operator=(const AndroidTouchBackend&) = delete;
 
     // Listens on every network interface. Port 0 picks a free one.
-    // A new code is made each time
+    // The code is made once and kept in the user's config folder
+    // ($XDG_CONFIG_HOME/TrackNote/phone-pairing-code), so the phone doesn't
+    // need re-pairing each launch. Delete that file to get a new code
     bool start(uint16_t port = 5600);
     void stop();
 

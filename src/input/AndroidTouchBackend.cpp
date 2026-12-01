@@ -2,12 +2,17 @@
 #include <netinet/in.h>
 #include <sys/select.h>
 #include <sys/socket.h>
+#include <fcntl.h>
 #include <unistd.h>
 
 #include "AndroidTouchBackend.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <set>
 
 #include <nlohmann/json.hpp>
@@ -45,6 +50,57 @@ std::string makeToken() {
     return token;
 }
 
+// True for exactly what makeToken() produces, so a damaged file is replaced
+bool validToken(const std::string& token) {
+    return token.size() == 8 &&
+           std::all_of(token.begin(), token.end(), [](unsigned char c) {
+               return std::isdigit(c) || (c >= 'a' && c <= 'f');
+           });
+}
+
+// $XDG_CONFIG_HOME/TrackNote/phone-pairing-code, or under ~/.config.
+// Empty when there's no home folder to put it in
+std::filesystem::path tokenFile() {
+    std::filesystem::path base;
+    if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg && *xdg) {
+        base = xdg;
+    } else if (const char* home = std::getenv("HOME"); home && *home) {
+        base = std::filesystem::path(home) / ".config";
+    } else {
+        return {};
+    }
+    return base / "TrackNote" / "phone-pairing-code";
+}
+
+// The saved code, or a new one that is saved for next time. A code that
+// can't be saved still works, it just changes on the next launch
+std::string loadOrCreateToken() {
+    const std::filesystem::path path = tokenFile();
+
+    if (!path.empty()) {
+        std::ifstream in(path);
+        std::string saved;
+        if (in >> saved && validToken(saved)) return saved;
+    }
+
+    std::string token = makeToken();
+    if (token.empty() || path.empty()) return token;
+
+    std::error_code ignored;
+    std::filesystem::create_directories(path.parent_path(), ignored);
+
+    // Owner-only, since the code is what keeps other devices out
+    int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (fd >= 0) {
+        const std::string line = token + "\n";
+        if (write(fd, line.data(), line.size()) < 0) {
+            // Not saved, so a new code is made next launch
+        }
+        close(fd);
+    }
+    return token;
+}
+
 }  // namespace
 
 AndroidTouchBackend::AndroidTouchBackend() = default;
@@ -55,7 +111,7 @@ AndroidTouchBackend::~AndroidTouchBackend() {
 
 bool AndroidTouchBackend::start(uint16_t port) {
     stop();
-    token_ = makeToken();
+    token_ = loadOrCreateToken();
     if (token_.empty()) return false;
 
     int s = socket(AF_INET, SOCK_STREAM, 0);

@@ -1,0 +1,56 @@
+# Trackpad Tracking Manual
+
+This is a manual page detailing what the absolute tracking 
+subapp is.
+
+The overall headings are as follows (Hit "Ctrl+F" to search 
+for the headings, or use the search box above):
+
+Overview
+
+Usage
+
+Settings
+
+## Overview
+
+The absolute tracking app is a subapp that allows you to 
+directly map your trackpad to your screen. It's basically the 
+same thing we do for drawing on a canvas, except that you can 
+also do that for other apps. The GUI reads input from your 
+trackpad, and moves your mouse to the mapped location on screen.
+
+## Usage
+
+First, check the README in the project github under 
+src/abstrack/tracking to ensure that you have the correct 
+permissions set up to use the application.
+
+Next, from the settings window or tab, open up the tracking 
+application.
+
+You can toggle the mapping using "Ctrl+T" or whatever you have 
+it remapped to (I don't have access to the keybinds for the 
+other app in this manual. Bear with me).
+
+In the app, you can choose a monitor to map your cursor to, or 
+choose an area within a monitor or screen. To show on screen 
+the area that your trackpad is mapped to, toggle the "Show 
+outline on screen" checkbox, or hit "Ctrl+O" or whatever you 
+have it remapped to.
+
+You can also choose an area of your trackpad to map to the 
+area on the screen in the bottom half of the screen, as well 
+as choosing to lock the two aspect ratios together so that 
+drawing a square on your trackpad also draws a square on 
+screen.
+
+To apply the area settings, hit apply in the bottom right 
+corner of the screen.
+
+## Settings
+
+At the top of the subapp window, there is a settings tab, click 
+that, and you will have access to toggling the overlay, remapping, 
+or changing the hotkey settings. You can also access the settings 
+tab by hitting "Ctrl+Comma" or whatever you have it remapped to.

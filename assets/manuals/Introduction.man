@@ -1,0 +1,12 @@
+# Introduction
+
+Welcome to the app. This is the introductions, possibly 
+popped up in a window for your viewing pleasure. If you 
+ever want to skip the intro, you are free to do so by 
+clicking the x in the top right corner of this box.
+
+Otherwise, continue on with going through the introduction 
+to using this app. If you accidentially close out of it, the 
+introduction is also available in the manuals, however you 
+might want to open that up in a new window running this app 
+so you can follow along.

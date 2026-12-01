@@ -811,7 +811,9 @@ void DrawPagePreview(ImDrawList* draw, ImVec2 min, ImVec2 max, const Page& page,
                      PageBackground background = PageBackground::Blank);
 void DrawMarketplaceScreen(App& app);
 void DrawPluginsScreen(App& app);
+
 void DrawManualScreen(App& app);
+bool DrawIntroManual(App& app, ManualUi& introManual);
 
 /*
  * How many plugins need a look: running ones that have logged errors,

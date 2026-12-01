@@ -174,8 +174,6 @@ static void LoadManualFile(ManualUi& ui, const std::string& filename,
 
 static void RenderManualPage(ManualUi& ui, Fonts& fonts, ImVec2& size,
                              ImVec2& windowPos) {
-    BeginStaticWindow("##manual-page", size, windowPos);
-
     bool needsUpdate = ui.highlighter.InfoNeedsUpdate();
 
     for (auto& l : ui.lines) {
@@ -412,6 +410,46 @@ void DrawManualScreen(App& app) {
 
         app.manualUi.shouldFocusSearch = searchBind;
         RenderSearchBar(app.manualUi, size, a.origin);
+
+        // hacky solution so I can also draw the manual in a new page.
+        BeginStaticWindow("##manual-page", size, a.origin);
         RenderManualPage(app.manualUi, app.fonts, size, a.origin);
     }
+}
+
+bool DrawIntroManual(App& app, ManualUi& introUi) {
+    bool draw = true;
+
+    if (introUi.manualName.empty()) {
+        LoadManualFile(introUi, "Introduction.man", app.editorUi.shortcuts);
+        introUi.manualName.append("Introduction.man");
+    }
+
+    ImGui::Begin("Introduction", &draw);
+
+    ImVec2 s = ImGui::GetWindowSize();
+    bool changed = false;
+
+    if (s.x < 100) {
+        s.x = 100;
+        changed = true;
+    }
+
+    if (s.y < 100) {
+        s.y = 100;
+        changed = true;
+    }
+
+    if (changed && !ImGui::IsWindowCollapsed()) {
+        ImGui::SetWindowSize(s);
+    }
+
+    ImVec2 p = ImGui::GetWindowPos();
+    p.y += ImGui::GetFrameHeight();
+    s.y -= ImGui::GetFrameHeight();
+
+    // Render manual page automatically ends the begin
+    RenderManualPage(introUi, app.fonts, s, p);
+
+    return draw;
 }

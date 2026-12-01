@@ -157,8 +157,8 @@ bool AndroidTouchBackend::apply(const std::string& line) {
             action != actionPointerUp) {
             return true;
         }
-        width = event.at("width");
-        height = event.at("height");
+        width = event.at("height");
+        height = event.at("width");
         if (!(width > 0 && height > 0)) return false;
 
         // The event still lists the finger that is lifting
@@ -169,9 +169,9 @@ bool AndroidTouchBackend::apply(const std::string& line) {
         if (action != actionUp && action != actionCancel) {
             for (size_t i = 0; i < pointers.size(); i++) {
                 if (i == lifted) continue;
-                Contact c{pointers[i].at("id"), pointers[i].at("x"), pointers[i].at("y")};
+                Contact c{pointers[i].at("id"), pointers[i].at("y"), pointers[i].at("x")};
                 c.x = std::clamp(c.x / width, 0.0f, 1.0f);
-                c.y = std::clamp(c.y / height, 0.0f, 1.0f);
+                c.y = 1.0f - std::clamp(c.y / height, 0.0f, 1.0f);
                 if (ids.insert(c.id).second) contacts.push_back(c);
             }
         }

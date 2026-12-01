@@ -109,7 +109,7 @@ These are Cloud features, so please see the Cloud manual.
 
 All local notes live directly on your harddrive. The library is just 
 a representation of that. To properly show this, you need to provide 
-a directory for your notes to live in. This can be done in the top-right
+a directory for your notes to live in. This can be done in the top-right 
 corner by clicking the "Notes Folder" button, typing in the path to 
 the folder, and either hitting "Enter" or clicking "Open".
 

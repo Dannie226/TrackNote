@@ -7,6 +7,10 @@ The editor can be accessed by clicking on a note card in the
 Library, or by clicking the "Active Note" tab in the side bar 
 to return to whatever note was the most recently opened by you.
 
+Shortcuts or keybinds are mentioned throughout this article. 
+you wish to change them, please see the Settings manual to 
+learn more.
+
 The overall headings are as follows (Hit "Ctrl+F" to search 
 for the headings, or use the search box above):
 
@@ -169,7 +173,8 @@ The other is Cue Drawing.
 ### Relative and Absolute
 
 Relative drawing mode draws using your mouse cursor. Click and drag 
-to draw something on screen.
+to draw something on screen, or use the Draw key ("$draw$") to draw.
+See Settings manual for configuration of the Draw key.
 
 Absolute drawing mode uses absolute input devices to draw strokes on 
 your screen. For this app, you can use a laptop trackpad or an 

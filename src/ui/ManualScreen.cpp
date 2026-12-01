@@ -165,9 +165,9 @@ static void LoadManualFile(ManualUi& ui, const std::string& filename,
     ComputeSuffixArray(ui.text, ui.suffixArray);
 }
 
-static void RenderManualPage(ManualUi& ui, Fonts& fonts, float width,
+static void RenderManualPage(ManualUi& ui, Fonts& fonts, ImVec2& size,
                              ImVec2& windowPos) {
-    BeginStaticWindow("##manual-page", ImVec2(width, 0), windowPos);
+    BeginStaticWindow("##manual-page", size, windowPos);
 
     bool needsUpdate = ui.highlighter.InfoNeedsUpdate();
 
@@ -222,12 +222,12 @@ static void RenderManualPage(ManualUi& ui, Fonts& fonts, float width,
     ImGui::End();
 }
 
-static void RenderHeader(App& app, ManualUi& ui, float width,
+static void RenderHeader(App& app, ManualUi& ui, ImVec2& size,
                          ImVec2& windowPos) {
     ImGui::PushStyleColor(ImGuiCol_WindowBg, Palette::HeaderBg);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(32, 24));
     BeginStaticWindow(
-        "##manual-header", ImVec2(width, kHeaderHeight), windowPos, nullptr,
+        "##manual-header", ImVec2(size.x, kHeaderHeight), windowPos, nullptr,
         ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
     ImGui::PushFont(app.fonts.heading);
@@ -243,11 +243,12 @@ static void RenderHeader(App& app, ManualUi& ui, float width,
     ImGui::PopStyleColor();
     ImGui::PopStyleVar();
 
+    size.y -= kHeaderHeight;
     windowPos.y += kHeaderHeight;
 }
 
-static void RenderSearchBar(ManualUi& ui, float width, ImVec2& windowPos) {
-    BeginStaticWindow("##manual-search-window", ImVec2(width, 0.0), windowPos);
+static void RenderSearchBar(ManualUi& ui, ImVec2& size, ImVec2& windowPos) {
+    BeginStaticWindow("##manual-search-window", ImVec2(size.x, 0.0), windowPos);
     ImGui::AlignTextToFramePadding();
     ImGui::Text("Search");
     ImGui::SameLine();
@@ -321,6 +322,7 @@ static void RenderSearchBar(ManualUi& ui, float width, ImVec2& windowPos) {
     ImVec2 s = ImGui::GetWindowSize();
     ImGui::End();
 
+    size.y -= s.y;
     windowPos.y += s.y;
 }
 
@@ -341,9 +343,9 @@ static void LoadManualNames(ManualUi& ui) {
 }
 
 static void RenderManualSelector(ManualUi& manualUi,
-                                 abstrack::HotkeyEditor& hotkeys, float width,
+                                 abstrack::HotkeyEditor& hotkeys, ImVec2& size,
                                  ImVec2& windowPos) {
-    BeginStaticWindow("##manual-selector", ImVec2(width, 0), windowPos);
+    BeginStaticWindow("##manual-selector", size, windowPos);
 
     if (ImGui::Button("Reload Manuals")) {
         manualUi.ClearManualDirectory();
@@ -363,15 +365,16 @@ static void RenderManualSelector(ManualUi& manualUi,
     ImGui::End();
 }
 
-static bool RenderManualReturn(ManualUi& manualUi, float width,
+static bool RenderManualReturn(ManualUi& manualUi, ImVec2& size,
                                ImVec2& windowPos) {
-    BeginStaticWindow("##manual-return", ImVec2(width, 0), windowPos);
+    BeginStaticWindow("##manual-return", ImVec2(size.x, 0), windowPos);
 
     bool r = ImGui::Button("Return");
 
     ImVec2 s = ImGui::GetWindowSize();
     ImGui::End();
 
+    size.y -= s.y;
     windowPos.y += s.y;
 
     return r;
@@ -384,13 +387,16 @@ void DrawManualScreen(App& app) {
         LoadManualNames(app.manualUi);
     }
 
-    RenderHeader(app, app.manualUi, a.width, a.origin);
+    ImVec2 windowSize = ImGui::GetIO().DisplaySize;
+    ImVec2 size = ImVec2(a.width, windowSize.y);
+
+    RenderHeader(app, app.manualUi, size, a.origin);
 
     if (app.manualUi.manualName.empty()) {
-        RenderManualSelector(app.manualUi, app.editorUi.shortcuts, a.width,
+        RenderManualSelector(app.manualUi, app.editorUi.shortcuts, size,
                              a.origin);
     } else {
-        if (RenderManualReturn(app.manualUi, a.width, a.origin)) {
+        if (RenderManualReturn(app.manualUi, size, a.origin)) {
             app.manualUi.Clear();
             return;
         }
@@ -398,7 +404,7 @@ void DrawManualScreen(App& app) {
         bool searchBind = ImGui::IsKeyChordPressed(ImGuiKey_F | ImGuiMod_Ctrl);
 
         app.manualUi.shouldFocusSearch = searchBind;
-        RenderSearchBar(app.manualUi, a.width, a.origin);
-        RenderManualPage(app.manualUi, app.fonts, a.width, a.origin);
+        RenderSearchBar(app.manualUi, size, a.origin);
+        RenderManualPage(app.manualUi, app.fonts, size, a.origin);
     }
 }

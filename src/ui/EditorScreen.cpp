@@ -959,6 +959,9 @@ static void DrawTextEditor(EditorUi& ui, TextBox& box, ImVec2 pos, float k) {
         return;
     }
     float size = box.size * k;
+    if (!(size > 0)) {
+        return; // the canvas has no width, see DrawMarkdown
+    }
     float pad = size * kTextPad;
     ImGui::SetNextWindowPos(ImVec2(pos.x - pad, pos.y - pad));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));

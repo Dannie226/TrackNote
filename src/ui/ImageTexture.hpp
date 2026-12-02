@@ -14,7 +14,8 @@ void DeleteTexture(uint32_t texture);
 
 /*
  * Draws an SVG file into a width x height texture. Returns 0 if the file
- * can't be read or parsed
+ * can't be read or parsed. `whiteInk` turns its black parts white, for
+ * logos on a dark background
  */
 uint32_t LoadSvgTexture(const std::filesystem::path& path, int width,
-                        int height);
+                        int height, bool whiteInk = false);

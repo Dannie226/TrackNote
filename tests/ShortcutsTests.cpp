@@ -29,6 +29,7 @@ static void TestIdsKeepTheirOrder() {
         "Next Page",
         "Zoom in",
         "Zoom out",
+        "Zoom to selection",
         "Previous view",
         "Draw on screen (in any app)",
     };

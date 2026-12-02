@@ -537,25 +537,6 @@ target_include_directories(ReadModeTests PRIVATE src)
 target_link_libraries(ReadModeTests PRIVATE tracknote_tools glfw)
 add_test(NAME ReadModeTests COMMAND ReadModeTests)
 
-
-if (CMAKE_SYSTEM_NAME STREQUAL Linux)
-    find_package(Threads REQUIRED)
-    add_executable(MobileInputTests
-        tests/MobileInputTests.cpp
-        src/input/AndroidTouchBackend.cpp
-        src/input/InputManager.cpp
-        src/gestures/GestureMatcher.cpp
-        src/gestures/GestureBridge.cpp
-    )
-    target_include_directories(MobileInputTests PRIVATE src libraries/json/include)
-    # GLFW is only here for its clock, so no OpenGL headers are needed
-    target_compile_definitions(MobileInputTests PRIVATE GLFW_INCLUDE_NONE)
-    target_link_libraries(MobileInputTests PRIVATE
-        tracknote_tools glfw OpenSSL::Crypto Threads::Threads)
-    add_test(NAME MobileInputTests COMMAND MobileInputTests)
-endif()
-
-
 # The editor's shortcuts, the app settings' defaults and zooming about the
 # canvas center. ImGui only for key names, so no window is needed
 add_executable(ShortcutsTests

@@ -65,11 +65,11 @@ void DrawPageBackground(ImDrawList* draw, PageBackground background,
     }
     // Zoomed out, every fourth line stays and the ones between fade away
     // as they close in, so the page zooms smoothly instead of jumping.
-    // Dots are one shape each, so they thin out sooner and go before
-    // there are tens of thousands
+    // Both fade over the whole step. Dots are one shape each, so they
+    // thin out sooner
     bool dots = background == PageBackground::Dotted;
     float gap = dots ? 16.0f : 8.0f;
-    float gone = dots ? 10.0f : 2.0f;
+    float gone = gap / 4;
     float step = kSpacing;
     while (step * scale < gap) {
         step *= 4;
@@ -100,9 +100,15 @@ void DrawPageBackground(ImDrawList* draw, PageBackground background,
         float y = j * fine;
         if (dots) {
             for (long i = xa; i <= xb; i++) {
-                ImU32 c = Coarse(i) && Coarse(j) ? color : faint;
-                draw->AddCircleFilled(at(i * fine, y), 1.5f,
-                                      thinned ? c : color, 6);
+                bool coarse = !thinned || (Coarse(i) && Coarse(j));
+                // Fading dots shrink too, and the faintest are skipped, which
+                // keeps the count near the old one
+                if (!coarse && fade < 0.4f) {
+                    continue;
+                }
+                draw->AddCircleFilled(at(i * fine, y),
+                                      coarse ? 1.5f : 1.5f * fade,
+                                      coarse ? color : faint, 6);
             }
         } else {
             draw->AddLine(at(world.x0, y), at(world.x1, y), shade(j));

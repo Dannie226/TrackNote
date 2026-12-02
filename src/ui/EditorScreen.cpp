@@ -2603,11 +2603,11 @@ void DrawEditorScreen(App& app) {
                    canvas.GetStrokes(), ui.canvasRect, ui.exportPath,
                    sizeof(ui.exportPath));
     ImGui::SameLine();
-    if (ImGui::Button("Shortcuts")) {
-        ToggleSettingsWindow(ui, SettingsTab::Shortcuts);
+    // Opens on the tab used last, so it works as a plain open and close
+    if (ImGui::Button("Settings")) {
+        ToggleSettingsWindow(ui, ui.settingsWindow.tab);
     }
-    ImGui::SetItemTooltip("The keys for the drawing mode, cue, tools, pages, "
-                          "zoom and trackpad area, in the Settings window");
+    ImGui::SetItemTooltip("Saving, shortcuts, the trackpad and appearance");
     ImGui::SameLine();
     if (ImGui::Button("Plugins")) {
         ui.showPluginCommands = !ui.showPluginCommands;

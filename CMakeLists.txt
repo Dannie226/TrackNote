@@ -659,7 +659,9 @@ if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         target_sources(TrackNote PRIVATE
                 src/LinuxDrawing/LinuxDrawingBackend.hpp
                 src/LinuxDrawing/LinuxDrawingBackend.cpp
+                src/input/AndroidTouchBackend.cpp
         )
+        target_include_directories(TrackNote PRIVATE libraries/json/include)
         target_compile_definitions(TrackNote PRIVATE TRACK_LINUX)
         add_subdirectory(src/LinuxDrawing/poll)
         # OpenFolder waits for xdg-open on a thread

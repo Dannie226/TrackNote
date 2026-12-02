@@ -50,7 +50,7 @@ enum class Screen : uint8_t {
 };
 
 // The tabs on the Settings screen, in the order they're shown
-enum class SettingsTab : uint8_t { Saving, Shortcuts, Trackpad, Appearance };
+enum class SettingsTab : uint8_t { Saving, Shortcuts, Trackpad, Appearance, Phone };
 
 struct SettingsUi {
     SettingsTab tab = SettingsTab::Saving; // the tab that's showing
@@ -406,6 +406,17 @@ struct AccountUi {
     std::future<std::string> deleteSending; // why it failed, if it did
 };
 
+// What the phone touchpad listens on, for the Phone tab in settings. main
+// fills it in once the listener starts. Not available where there's no
+// phone input (only Linux has it so far), or when the port was taken
+struct PhoneLink {
+    bool available = false;
+    std::string error;      // why it isn't available, shown in place of the code
+    std::string token;      // the pairing code
+    uint16_t port = 0;
+    std::function<bool()> connected; // a phone is paired right now
+};
+
 /*
  * State shared by every screen. Each screen is drawn by its own
  * function so screens stay independent of each other
@@ -487,6 +498,9 @@ struct App {
 
     // Mouse and trackpad strokes, from every backend main adds
     InputManager input;
+
+    // Address and pairing code of the phone touchpad, shown in settings
+    PhoneLink phoneLink;
 
     // The absolute tracking app, opened from the editor
     TrackingAppLauncher trackingApp;

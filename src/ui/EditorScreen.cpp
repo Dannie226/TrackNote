@@ -167,8 +167,23 @@ static void GoToPreviousView(EditorUi& ui) {
     }
 }
 
-// The pages window, quick view, comments and going back to the previous
-// view, which stay on the toolbar
+/*
+ * Fits the view to the lasso selection, so the part of the note it
+ * covers fills the canvas. The view it left is remembered for Previous
+ * view. Nothing selected, nothing happens
+ */
+static void ZoomToSelection(EditorUi& ui, const Canvas& canvas) {
+    Rect box;
+    if (!canvas.selectionBounds(box)) {
+        return;
+    }
+    ui.camera = JumpToBox(ui.viewHistory, ui.camera,
+                          WorldBox{box.x0, box.y0, box.x1, box.y1},
+                          ui.cameraCanvas);
+}
+
+// The pages window, quick view, comments, zooming to the selection and
+// going back to the previous view, which stay on the toolbar
 static void DrawViewButtons(EditorUi& ui, const Canvas& canvas) {
     if (ImGui::Button("Pages / Layers")) {
         ui.showLayers = !ui.showLayers;
@@ -191,7 +206,21 @@ static void DrawViewButtons(EditorUi& ui, const Canvas& canvas) {
     DrawCommentsButton(ui, canvas);
     ImGui::SameLine();
 
-    // Always there, so the toolbar doesn't shift when it becomes usable
+    // Both always there, so the toolbar doesn't shift when they become
+    // usable
+    ImGui::BeginDisabled(!canvas.hasSelection());
+    if (ImGui::Button("Zoom to selection")) {
+        ZoomToSelection(ui, canvas);
+    }
+    ImGui::EndDisabled();
+    std::string zoomKey = ShortcutName(ui.shortcuts, kShortcutZoomToSelection);
+    ImGui::SetItemTooltip(canvas.hasSelection()
+                              ? "Fit the view to what's lasso-selected (%s)"
+                              : "Lasso something first, then fit the view "
+                                "to it (%s)",
+                          zoomKey.c_str());
+    ImGui::SameLine();
+
     ImGui::BeginDisabled(!ui.viewHistory.CanGoBack());
     if (ImGui::Button("Previous view")) {
         GoToPreviousView(ui);
@@ -1203,6 +1232,9 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
         OnViewDelta(ui, canvas, input.viewDelta(), dSize);
     }
     HandleZoomKeys(ui, dSize);
+    if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutZoomToSelection)) {
+        ZoomToSelection(ui, canvas);
+    }
     HandleWheelZoom(ui, input, min, dSize, overCanvas);
     CommentUi& comments = ui.comments;
     bool exporting = ui.exporter.IsCapturing();

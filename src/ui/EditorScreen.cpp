@@ -1162,7 +1162,10 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
     }
 
     static const std::vector<BrushEvent> kNoEvents;
-    if (!ui.inputToOverlay) {
+    // In relative mode a pan or pinch over the bars or the side strip
+    // scrolls them, not the note. Absolute mode maps the pad to the
+    // canvas, so it pans wherever the pointer is
+    if (!ui.inputToOverlay && (ui.trackpad || overCanvas)) {
         OnViewDelta(ui, canvas, input.viewDelta(), dSize);
     }
     HandleZoomKeys(ui, dSize);
@@ -2679,6 +2682,21 @@ void DrawEditorScreen(App& app) {
         DrawCueToggle(ui, canvas);
     }
     ImGui::EndChild();
+    // The bands behind the title row and the toolbar. Drawn after the
+    // rows so the toolbar's band grows with the scrollbar, and they still
+    // sit under the rows, which are in their own window
+    {
+        const ImGuiStyle& style = ImGui::GetStyle();
+        ImVec2 pos = ImGui::GetWindowPos();
+        float right = pos.x + ImGui::GetWindowWidth();
+        float title = ImGui::GetItemRectMin().y + ImGui::GetFrameHeight() +
+                      style.ItemSpacing.y / 2;
+        float toolbar = ImGui::GetItemRectMax().y + style.ItemSpacing.y / 2;
+        ImDrawList* draw = ImGui::GetWindowDrawList();
+        draw->AddRectFilled(pos, ImVec2(right, title), Palette::HeaderBg);
+        draw->AddRectFilled(ImVec2(pos.x, title), ImVec2(right, toolbar),
+                            Palette::BarBg);
+    }
     ImGui::Separator();
 
     // TODO: load and render strokes through StrokeDrawer and save them

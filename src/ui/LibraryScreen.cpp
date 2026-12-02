@@ -282,12 +282,10 @@ static float DrawHeader(App& app, ImVec2 origin, float width) {
 }
 
 // Views first, then a chip per tag, then sort and layout on the right
-static void DrawFilterBar(App& app, ImVec2 origin, float width) {
+// Returns its height, taller while it shows a scrollbar
+static float DrawFilterBar(App& app, ImVec2 origin, float width) {
     LibraryUi& ui = app.libraryUi;
     LibraryQuery& query = ui.query;
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(origin, ImVec2(origin.x + width, origin.y + kBarHeight),
-                        Palette::BarBg);
 
     struct ViewChip {
         const char* label;
@@ -298,6 +296,31 @@ static void DrawFilterBar(App& app, ImVec2 origin, float width) {
                               {"Recently Edited", LibraryView::Recent},
                               {"Shared with Me", LibraryView::Shared},
                               {"My Cloud", LibraryView::Cloud}};
+    std::string sortText =
+        std::string(SortLabel(query.sortKey)) + "  " + Icon::ChevronDown;
+    float sortWidth = ui::Measure(app.fonts.medium, sortText.c_str()).x;
+
+    // The views and the sort and layout controls always show whole. A
+    // window too narrow for them scrolls the bar instead of overlapping
+    float viewsWidth = kPad;
+    for (const ViewChip& chip : views) {
+        bool star = chip.view == LibraryView::Favorites;
+        viewsWidth +=
+            ui::Measure(app.fonts.body, chip.label).x + 20 + (star ? 16 : 0) + 8;
+    }
+    float controlsWidth = sortWidth + 178 + kPad; // from the order button
+    float inner = std::max(width, viewsWidth + 16 + controlsWidth);
+    float height =
+        kBarHeight + (inner > width ? ImGui::GetStyle().ScrollbarSize : 0);
+    ImGui::SetCursorScreenPos(origin);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, Palette::BarBg);
+    ImGui::SetNextWindowContentSize(ImVec2(inner, kBarHeight));
+    ImGui::BeginChild("##filter-bar", ImVec2(width, height), 0,
+                      ImGuiWindowFlags_HorizontalScrollbar);
+    origin = ImGui::GetCursorScreenPos();
+    width = inner;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+
     ImGui::SetCursorScreenPos(ImVec2(origin.x + kPad, origin.y + 12));
     for (const ViewChip& chip : views) {
         bool selected = query.view == chip.view && query.tag.empty();
@@ -319,7 +342,7 @@ static void DrawFilterBar(App& app, ImVec2 origin, float width) {
     }
 
     // Tags stop before the sort controls instead of overlapping them
-    float tagLimit = origin.x + width - 360;
+    float tagLimit = origin.x + width - controlsWidth - 16;
     for (const std::string& tag : app.library.AllTags()) {
         float chipWidth = ui::Measure(app.fonts.body, tag.c_str()).x + 20;
         if (ImGui::GetCursorScreenPos().x + chipWidth > tagLimit) {
@@ -347,9 +370,6 @@ static void DrawFilterBar(App& app, ImVec2 origin, float width) {
     }
 
     // Sort by date opened, date created, tag, or name
-    std::string sortText =
-        std::string(SortLabel(query.sortKey)) + "  " + Icon::ChevronDown;
-    float sortWidth = ui::Measure(app.fonts.medium, sortText.c_str()).x;
     float sortX = right - 84 - sortWidth;
     ui::DrawText(draw, app.fonts.body, ImVec2(sortX - 56, origin.y + 17),
                  Palette::TextMuted, "Sort by:");
@@ -380,6 +400,9 @@ static void DrawFilterBar(App& app, ImVec2 origin, float width) {
         ImGui::EndPopup();
     }
     ImGui::PopStyleVar();
+    ImGui::EndChild();
+    ImGui::PopStyleColor();
+    return height;
 }
 
 // The path to the open folder. Click any part to go back up
@@ -987,14 +1010,14 @@ void DrawLibraryScreen(App& app) {
     float width = area.width;
 
     float header = DrawHeader(app, origin, width);
-    DrawFilterBar(app, ImVec2(origin.x, origin.y + header), width);
+    float bar = DrawFilterBar(app, ImVec2(origin.x, origin.y + header), width);
 
     LibraryQuery& query = app.libraryUi.query;
     query.now = app.now;
     std::vector<const NoteSummary*> notes = app.library.Query(query);
 
     // Scrolling content below the bars
-    float top = header + kBarHeight;
+    float top = header + bar;
     ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + top));
     ImGui::BeginChild("##library-content", ImVec2(width, size.y - top));
     ImGui::SetCursorPos(ImVec2(kPad, 22));

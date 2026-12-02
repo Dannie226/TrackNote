@@ -203,6 +203,13 @@ struct EditorUi {
     bool focusSettings = false;     // uncollapse and focus it next frame
     SettingsUi settingsWindow;      // its tab, apart from the screen's
     float headerWidth = 0.0f; // right-aligned header buttons, last frame
+    // The bars keep their full layout in a narrow window and scroll
+    // instead. They end at barsRight, the window's edge or past it to fit
+    // what the rows needed last frame (barsNeed), with this gap between
+    // the left and right groups
+    static constexpr float kBarsGap = 32.0f;
+    float barsRight = 0.0f;
+    float barsNeed = 0.0f;
     bool showHistory = false; // the undo tree window
     ShareUi sharing;
     TextEdit textEdit;

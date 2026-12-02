@@ -100,8 +100,9 @@ void DrawCueToggle(EditorUi& ui, Canvas& note) {
     float width = ImGui::CalcTextSize("Drawing mode").x + spacing +
                   modeWidth + spacing + CheckboxWidth("Cue");
     ImGui::SameLine();
-    float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
-    ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), right - width));
+    ui.barsNeed = std::max(ui.barsNeed, ImGui::GetCursorPosX() +
+                                            EditorUi::kBarsGap + width);
+    ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), ui.barsRight - width));
     ImGui::AlignTextToFramePadding();
     ui::ToolbarLabel("Drawing mode");
     ImGui::SameLine();

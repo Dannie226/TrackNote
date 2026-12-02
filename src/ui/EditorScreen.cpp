@@ -2474,6 +2474,8 @@ void DrawEditorScreen(App& app) {
     // The bars scroll sideways when the window is too narrow for them
     ImGui::BeginChild("##editor-bars", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY,
                       ImGuiWindowFlags_HorizontalScrollbar);
+    ui.barsRight = std::max(ImGui::GetContentRegionAvail().x, ui.barsNeed);
+    ui.barsNeed = 0;
     std::string back = std::string(Icon::ArrowLeft) + "  Library";
     ImGui::PushStyleColor(ImGuiCol_Text, Palette::Accent);
     bool leave = ImGui::Button(back.c_str());
@@ -2563,9 +2565,11 @@ void DrawEditorScreen(App& app) {
     // Right-aligned with last frame's width, since a group's width is
     // only known once it's drawn
     ImGui::SameLine();
-    float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
+    ui.barsNeed = std::max(ui.barsNeed, ImGui::GetCursorPosX() +
+                                            EditorUi::kBarsGap +
+                                            ui.headerWidth);
     ImGui::SetCursorPosX(
-        std::max(ImGui::GetCursorPosX(), right - ui.headerWidth));
+        std::max(ImGui::GetCursorPosX(), ui.barsRight - ui.headerWidth));
     ImGui::BeginGroup();
     if (ui.collaboration) {
         if (ui.collaborationOwned) {

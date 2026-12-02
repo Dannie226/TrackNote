@@ -34,8 +34,25 @@ void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
     brushes_vec.clear();
 
     std::vector<BrushDetails> raw;
+    TrackpadInfo pad;
+    bool padFromFingers = false;
     for (auto& backend : backends_vec) {
+        size_t before = raw.size();
         backend->poll(ctx, raw);
+        if (padFromFingers) {
+            continue;
+        }
+        for (size_t i = before; i < raw.size(); i++) {
+            if (raw[i].source != BrushSource::Touchpad) {
+                continue;
+            }
+            TrackpadInfo info = backend->trackpadInfo();
+            if (info.found) {
+                pad = info;
+                padFromFingers = true;
+            }
+            break;
+        }
     }
 
     // Touchpad contacts come in as fractions of the pad. In absolute mode
@@ -45,7 +62,9 @@ void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
                           ctx.canvasWidth, ctx.canvasHeight};
     mapping.trackpadArea = ctx.trackpadArea;
     mapping.rotation = ctx.trackpadRotation;
-    TrackpadInfo pad = trackpad();
+    if (!padFromFingers) {
+        pad = trackpad();
+    }
     float padWidth = pad.widthMm > 0 ? pad.widthMm : 1.0f;
     float padHeight = pad.heightMm > 0 ? pad.heightMm : 1.0f;
 

@@ -14,7 +14,9 @@
 #include <string>
 #include <vector>
 
-static constexpr float kHeaderHeight = 116.0f;
+// One row like the other screens, or two when the window is too narrow
+static constexpr float kHeaderHeight = 88.0f;
+static constexpr float kTallHeaderHeight = 116.0f;
 static constexpr float kBarHeight = 50.0f;
 static constexpr float kPad = 32.0f;
 static constexpr float kCardHeight = 210.0f;
@@ -200,12 +202,10 @@ static void DrawCopyDialog(App& app) {
     ImGui::EndPopup();
 }
 
-static void DrawHeader(App& app, ImVec2 origin, float width) {
+// Returns the header's height
+static float DrawHeader(App& app, ImVec2 origin, float width) {
     LibraryUi& ui = app.libraryUi;
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(origin,
-                        ImVec2(origin.x + width, origin.y + kHeaderHeight),
-                        Palette::HeaderBg);
 
     std::string greeting = "Welcome back, " + FirstName(app.UserName());
     std::string where = UsingDisk(app)
@@ -213,19 +213,33 @@ static void DrawHeader(App& app, ImVec2 origin, float width) {
                             : " sample notes";
     std::string summary =
         "You have " + std::to_string(app.library.CountNotes("")) + where;
-    ui::DrawText(draw, app.fonts.heading,
-                 ImVec2(origin.x + kPad, origin.y + 14), Palette::Text,
-                 greeting.c_str());
-    ui::DrawText(draw, app.fonts.body, ImVec2(origin.x + kPad, origin.y + 40),
-                 Palette::TextMuted,
-                 ui::Ellipsize(app.fonts.body, summary, width * 0.4f).c_str());
+
+    float folderWidth = ui::Measure(app.fonts.medium, "Notes Folder").x + 64;
+    float publicWidth = ui::Measure(app.fonts.medium, "Copy public note...").x + 24;
+    float newWidth = ui::Measure(app.fonts.medium, "New Note").x + 64;
+    float searchWidth = std::min(260.0f, std::max(140.0f, width * 0.22f));
+    float actions = folderWidth + publicWidth + newWidth + searchWidth + 36;
+    // The buttons go beside the greeting when it fits, and a long folder
+    // path in the summary is cut short to make room
+    float room = width - 2 * kPad - 24 - actions;
+    bool oneRow =
+        room >= std::max(160.0f, ui::Measure(app.fonts.heading,
+                                              greeting.c_str()).x);
+    summary = ui::Ellipsize(app.fonts.body, summary,
+                            oneRow ? room : width * 0.4f);
+    float height = oneRow ? kHeaderHeight : kTallHeaderHeight;
+    draw->AddRectFilled(origin, ImVec2(origin.x + width, origin.y + height),
+                        Palette::HeaderBg);
+    float textY = origin.y + (oneRow ? 24 : 14);
+    ui::DrawText(draw, app.fonts.heading, ImVec2(origin.x + kPad, textY),
+                 Palette::Text, greeting.c_str());
+    ui::DrawText(draw, app.fonts.body, ImVec2(origin.x + kPad, textY + 28),
+                 Palette::TextMuted, summary.c_str());
 
     // Laid out from the right edge
     float right = origin.x + width - kPad;
-    // Actions use a second row so public copying does not overlap the greeting.
-    float y = origin.y + 65;
+    float y = origin.y + (oneRow ? 25 : 65);
 
-    float folderWidth = ui::Measure(app.fonts.medium, "Notes Folder").x + 64;
     ImGui::SetCursorScreenPos(ImVec2(right - folderWidth, y));
     if (ui::Button("##notes-folder-button", app.fonts, Icon::HardDrive,
                    "Notes Folder", false)) {
@@ -235,13 +249,11 @@ static void DrawHeader(App& app, ImVec2 origin, float width) {
     DrawNotesFolderPopup(app);
 
     right -= folderWidth + 12;
-    float publicWidth = ui::Measure(app.fonts.medium, "Copy public note...").x + 24;
     ImGui::SetCursorScreenPos(ImVec2(right - publicWidth, y));
     ImGui::BeginDisabled(!app.server.Ready() || ui.copying.task.valid());
     if (ImGui::Button("Copy public note...", ImVec2(publicWidth, 38)))
         AskToCopy(app, nullptr, CopyUi::Kind::Public);
     ImGui::EndDisabled();
-    float newWidth = ui::Measure(app.fonts.medium, "New Note").x + 64;
     right -= publicWidth + 12;
     ImGui::SetCursorScreenPos(ImVec2(right - newWidth, y));
     if (ui::Button("##new-note", app.fonts, Icon::FilePlus, "New Note", true)) {
@@ -250,12 +262,12 @@ static void DrawHeader(App& app, ImVec2 origin, float width) {
     DrawTemplatePicker(app);
 
     right -= newWidth + 12;
-    float searchWidth = std::min(260.0f, std::max(140.0f, width * 0.22f));
     ImGui::SetCursorScreenPos(ImVec2(right - searchWidth, y + 1));
     if (ui::SearchBox("##search", app.fonts, ui.search, sizeof(ui.search),
                       searchWidth, "Search notes, tags...")) {
         ui.query.search = ui.search;
     }
+    return height;
 }
 
 // Views first, then a chip per tag, then sort and layout on the right
@@ -963,15 +975,15 @@ void DrawLibraryScreen(App& app) {
     ImVec2 origin = area.origin;
     float width = area.width;
 
-    DrawHeader(app, origin, width);
-    DrawFilterBar(app, ImVec2(origin.x, origin.y + kHeaderHeight), width);
+    float header = DrawHeader(app, origin, width);
+    DrawFilterBar(app, ImVec2(origin.x, origin.y + header), width);
 
     LibraryQuery& query = app.libraryUi.query;
     query.now = app.now;
     std::vector<const NoteSummary*> notes = app.library.Query(query);
 
     // Scrolling content below the bars
-    float top = kHeaderHeight + kBarHeight;
+    float top = header + kBarHeight;
     ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + top));
     ImGui::BeginChild("##library-content", ImVec2(width, size.y - top));
     ImGui::SetCursorPos(ImVec2(kPad, 22));

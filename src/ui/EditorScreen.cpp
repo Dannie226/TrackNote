@@ -1937,27 +1937,39 @@ static void DrawSaveButton(App& app, const NoteSummary& note,
         DrawSharedSaveButton(app, note, canvas);
         return;
     }
-    ImGui::AlignTextToFramePadding();
+    std::string status = "Unsaved changes";
+    ImU32 color = Palette::Warning;
+    std::string tip;
     if (!ui.saveError.empty()) {
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
-                           "Not saved");
-        ImGui::SetItemTooltip("%s", ui.saveError.c_str());
+        status = "Not saved";
+        color = Palette::Error;
+        tip = ui.saveError;
     } else if (canvas.IsSaved()) {
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
-                           ui.autosaved ? "%s  Autosaved" : "%s  Saved",
-                           Icon::Check);
+        status = std::string(Icon::Check) +
+                 (ui.autosaved ? "  Autosaved" : "  Saved");
+        color = Palette::TextMuted;
         if (ui.autosaved) {
-            ImGui::SetItemTooltip("Saved on this device when you stopped "
-                                  "editing");
+            tip = "Saved on this device when you stopped editing";
         }
-    } else {
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Warning),
-                           "Unsaved changes");
-        if (app.settings.autosaveLocal ||
-            (app.settings.autosaveCloud && app.server.Ready())) {
-            ImGui::SetItemTooltip("Autosaves when you stop editing for %d s",
-                                  app.settings.autosaveDelay);
-        }
+    } else if (app.settings.autosaveLocal ||
+               (app.settings.autosaveCloud && app.server.Ready())) {
+        tip = "Autosaves when you stop editing for " +
+              std::to_string(app.settings.autosaveDelay) + " s";
+    }
+    // Right-aligned in the width of the longest status, so the buttons
+    // don't move when the first stroke turns Saved into Unsaved changes
+    float slot = std::max(
+        {ImGui::CalcTextSize("Unsaved changes").x,
+         ImGui::CalcTextSize("Not saved").x,
+         ImGui::CalcTextSize((std::string(Icon::Check) + "  Autosaved").c_str())
+             .x});
+    ImGui::AlignTextToFramePadding();
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + slot -
+                         ImGui::CalcTextSize(status.c_str()).x);
+    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(color), "%s",
+                       status.c_str());
+    if (!tip.empty()) {
+        ImGui::SetItemTooltip("%s", tip.c_str());
     }
 
     ImGui::SameLine();
@@ -2474,11 +2486,15 @@ static void DrawPagesWindow(EditorUi& ui, Canvas& canvas,
 void DrawEditorScreen(App& app) {
     EditorUi& ui = app.editorUi;
     const NoteSummary* note = app.library.FindNote(app.openNoteId);
-    // The bars scroll sideways when the window is too narrow for them
-    ImGui::BeginChild("##editor-bars", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY,
-                      ImGuiWindowFlags_HorizontalScrollbar);
+    // The bars scroll sideways when the window is too narrow for them.
+    // Their width is set up front, so a group that grew this frame and
+    // is placed with last frame's width can't flash a scrollbar, which
+    // would push the canvas down for a frame
     ui.barsRight = std::max(ImGui::GetContentRegionAvail().x, ui.barsNeed);
     ui.barsNeed = 0;
+    ImGui::SetNextWindowContentSize(ImVec2(ui.barsRight, 0));
+    ImGui::BeginChild("##editor-bars", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY,
+                      ImGuiWindowFlags_HorizontalScrollbar);
     std::string back = std::string(Icon::ArrowLeft) + "  Library";
     ImGui::PushStyleColor(ImGuiCol_Text, Palette::Accent);
     bool leave = ImGui::Button(back.c_str());

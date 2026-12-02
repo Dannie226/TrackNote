@@ -207,7 +207,43 @@ static void TestBackAfterResize() {
     CHECK(Near(out.GetSize().y / out.GetSize().x, 600.0 / 1200.0));
 }
 
+// Zoom to a selection fits it and remembers the view it left, so Previous
+// view comes straight back
+static void TestJumpToBox() {
+    ViewHistory history;
+    Camera camera = StartCamera();
+    Camera before = camera;
+    WorldBox box{100, 200, 500, 260};
+
+    camera = JumpToBox(history, camera, box, kCanvas);
+    CHECK(SameCamera(camera, FitCameraToBox(before, box, kCanvas)));
+    CHECK(history.Size() == 1);
+
+    // Zooming to a second selection from there, then back twice
+    WorldBox small{300, 220, 320, 240};
+    Camera fitted = camera;
+    camera = JumpToBox(history, camera, small, kCanvas);
+    CHECK(history.Size() == 2);
+    CHECK(history.Back(kCanvas, camera) && SameCamera(camera, fitted));
+    CHECK(history.Back(kCanvas, camera) && SameCamera(camera, before));
+}
+
+// Nothing selected or nowhere to show it: no jump, and nothing to go
+// back to
+static void TestJumpToNothing() {
+    ViewHistory history;
+    Camera camera = StartCamera();
+    WorldBox insideOut{10, 10, 0, 0};
+    Camera same = JumpToBox(history, camera, insideOut, kCanvas);
+    CHECK(SameCamera(same, camera));
+    same = JumpToBox(history, camera, WorldBox{0, 0, 10, 10}, Vector2(0, 0));
+    CHECK(SameCamera(same, camera));
+    CHECK(!history.CanGoBack());
+}
+
 int main() {
+    TestJumpToBox();
+    TestJumpToNothing();
     TestWideBox();
     TestTallBox();
     TestKeepsShapeAndTurn();

@@ -162,3 +162,17 @@ private:
 
     std::vector<SavedView> views;
 };
+
+/*
+ * Zooming to a selection, the view that fits the box (FitCameraToBox),
+ * the view being left is kept first so Previous view comes back
+ * to it
+ */
+inline Camera JumpToBox(ViewHistory& history, const Camera& camera,
+                        const WorldBox& box, Vector2 canvas) {
+    if (canvas.x <= 0 || canvas.y <= 0 || box.x1 < box.x0 || box.y1 < box.y0) {
+        return camera;
+    }
+    history.Remember(camera, canvas);
+    return FitCameraToBox(camera, box, canvas);
+}

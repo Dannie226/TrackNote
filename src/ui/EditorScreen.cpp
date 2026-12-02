@@ -88,7 +88,7 @@ static int ToolShortcut(Tool tool) {
 // with a key can be picked with it too, but not mid stroke
 static void DrawCommentsButton(EditorUi& ui, const Canvas& canvas) {
     char label[48];
-    snprintf(label, sizeof(label), "Comments (%d)###commentsButton",
+    snprintf(label, sizeof(label), "View Comments (%d)###commentsButton",
              static_cast<int>(canvas.Comments().Open().size()));
     if (ImGui::Button(label)) {
         ui.comments.showPanel = !ui.comments.showPanel;
@@ -156,8 +156,12 @@ static void DrawTools(EditorUi& ui, bool idle, bool stacked) {
     }
 }
 
-// Quick view, comments and the pages window, which stay on the toolbar
+// The pages window, quick view and comments, which stay on the toolbar
 static void DrawViewButtons(EditorUi& ui, const Canvas& canvas) {
+    if (ImGui::Button("Pages / Layers")) {
+        ui.showLayers = !ui.showLayers;
+    }
+    ImGui::SameLine();
     if (ImGui::Button("Quick view")) {
         ui.quickView = true;
     }
@@ -165,18 +169,14 @@ static void DrawViewButtons(EditorUi& ui, const Canvas& canvas) {
     ImGui::SameLine();
 
     // Click the note to leave a comment there
-    if (ToolButton("Comment", ui.comments.tool,
-                   "Comment: click the note to add one")) {
+    if (ToolButton("Add Comment", ui.comments.tool,
+                   "Click the note to add a comment there")) {
         ui.comments.tool = !ui.comments.tool;
         ui.shapeTool = false;
         ui.selectTool = false;
         ui.placingShape = false;
     }
     DrawCommentsButton(ui, canvas);
-    ImGui::SameLine();
-    if (ImGui::Button("Pages / Layers")) {
-        ui.showLayers = !ui.showLayers;
-    }
 }
 
 // A slider on the toolbar, or a tall one in the side strip

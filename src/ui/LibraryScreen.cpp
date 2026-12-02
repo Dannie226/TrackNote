@@ -254,6 +254,17 @@ static float DrawHeader(App& app, ImVec2 origin, float width) {
     if (ImGui::Button("Copy public note...", ImVec2(publicWidth, 38)))
         AskToCopy(app, nullptr, CopyUi::Kind::Public);
     ImGui::EndDisabled();
+    // Says why it's grayed out, since a disabled button gets no tooltip
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled |
+                             ImGuiHoveredFlags_DelayNormal)) {
+        ImGui::SetTooltip("%s", !app.server.Ready()
+                                    ? "Log in to copy a public note from its "
+                                      "link or ID"
+                                : ui.copying.task.valid()
+                                    ? "Copying a note..."
+                                    : "Copy a public note into your library "
+                                      "from its link or ID");
+    }
     right -= publicWidth + 12;
     ImGui::SetCursorScreenPos(ImVec2(right - newWidth, y));
     if (ui::Button("##new-note", app.fonts, Icon::FilePlus, "New Note", true)) {

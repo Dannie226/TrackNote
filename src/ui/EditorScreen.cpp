@@ -2696,8 +2696,23 @@ void DrawEditorScreen(App& app) {
         if (!side) {
             DrawTools(ui, idle, false);
         }
-        DrawViewButtons(ui, canvas);
-        DrawPageMenu(app, *note, canvas);
+        // Pages / Layers through Template fold behind one arrow, closed
+        // at first, so the toolbar stays short
+        float arrow = ImGui::GetFrameHeight();
+        bool open = ui.showViewButtons;
+        if (ui::IconButton("##view-buttons", ImGui::GetFont(),
+                           open ? Icon::ChevronLeft : Icon::ChevronRight,
+                           ImVec2(arrow, arrow), false,
+                           open ? "Hide the page, comment and template buttons"
+                                : "Pages / Layers, Quick view, comments and "
+                                  "Template")) {
+            ui.showViewButtons = !open;
+        }
+        if (open) {
+            ImGui::SameLine();
+            DrawViewButtons(ui, canvas);
+            DrawPageMenu(app, *note, canvas);
+        }
         if (!side) {
             DrawSizeSlider(ui, false);
             DrawColorButtons(ui, false);

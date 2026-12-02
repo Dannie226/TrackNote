@@ -445,8 +445,8 @@ bool DrawIntroManual(App& app, ManualUi& introUi) {
     bool draw = true;
 
     if (introUi.manualName.empty()) {
-        LoadManualFile(introUi, "Introduction.man", app.editorUi.shortcuts);
-        introUi.manualName.append("Introduction.man");
+        LoadManualFile(introUi, "1_Introduction.man", app.editorUi.shortcuts);
+        introUi.manualName.append("Introduction");
     }
 
     ImGui::Begin("Introduction", &draw);

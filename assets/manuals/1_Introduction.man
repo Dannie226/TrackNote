@@ -1,12 +1,55 @@
 # Introduction
 
-Welcome to the app. This is the introductions, possibly 
-popped up in a window for your viewing pleasure. If you 
-ever want to skip the intro, you are free to do so by 
-clicking the x in the top right corner of this box.
+Welcome to the app. This is the introduction manual, 
+possibly popped up in a window for your viewing 
+pleasure because it is the first time you opened the 
+app. If you ever want to skip the rest of the intro, 
+you are free to do so by clicking the x in the top 
+right corner of this box.
 
 Otherwise, continue on with going through the introduction 
-to using this app. If you accidentially close out of it, the 
-introduction is also available in the manuals, however you 
-might want to open that up in a new window running this app 
-so you can follow along.
+to using this app. If you accidentially close out of this 
+window, the introduction is also available in the manuals, 
+however it is recommended to open it up in a new window 
+running this app so you can follow along more easily.
+
+## Library
+
+You are here on the library screen, which shows you all of 
+the notes that you have access to. Click on one to start 
+editing it, or click new note at the top of the screen to 
+open a new note, and select basic.
+
+## Editing
+
+On this screen, you have a few drawing tools. To learn more 
+about them, see the Editor manual in the sidebar when returning 
+to the library.
+
+For now, click the pen icon at the top of the sidebar, and hit 
+"$drawing_mode$". This puts the app in "Absolute" drawing mode 
+meaning that you can use your trackpad as an absolute input 
+device. Try it out, draw some things on screen. It takes a bit 
+to get used to, but you can figure it out quickly enough.
+
+After drawing a few strokes, you might have made a mistake. 
+Even if that didn't happen, you can undo using "Ctrl+Z", or 
+redo using "Ctrl+Shift+Z".
+
+If you at any point realize that you want to go back to a 
+previous point in history, click the third icon from the 
+left. That shows a full tree of the entire history of the 
+note. You can click back to any point you wish, and that 
+state will be returned to.
+
+To save a note, click the save button in the top-right corner 
+or hit "Ctrl+S".
+
+To return back to the library, hit "$drawing_mode$" again, and 
+then click the "Library" button in the top-left corner of the 
+editor screen.
+
+## Where to Next
+
+If you want to learn more about the app, then go checkout the 
+manuals, otherwise, just use the app, and learn as you go!

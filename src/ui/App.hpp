@@ -493,6 +493,7 @@ struct App {
     SettingsUi settingsUi;
     SavePromptUi savePrompt;
     bool quitting = false; // the main loop ends after this frame
+    bool drawIntro = false;
 
     /*
      * Recovery copies of unsaved notes, with crash recovery on, and the

@@ -10,12 +10,14 @@
 #include "plugins/PluginPaths.hpp"
 
 #include "imgui.h"
+#include "settings/AppPaths.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
+#include <fstream>
 #include <future>
 #include <memory>
 #include <string>
@@ -95,6 +97,15 @@ void App::LoadSettings() {
                             "it";
         }
     }
+
+    // std::string introFile = AppDataFolder() + "/intro";
+    // drawIntro = !std::filesystem::exists(introFile);
+
+    // std::ofstream(introFile) << "";
+
+    // Draw introduction for writing it.
+    drawIntro = true;
+
     // Only a change made after this gets written
     writtenSettings = CurrentSettings();
 }
@@ -1611,6 +1622,8 @@ static void DrawEditorBands() {
                         Palette::BarBg);
 }
 
+static ManualUi intro;
+
 void App::Frame() {
     now = std::time(nullptr);
     UpdateAccount(*this);
@@ -1666,6 +1679,10 @@ void App::Frame() {
     case Screen::Account:
         DrawAccountScreen(*this);
         break;
+    }
+
+    if (drawIntro && screen != Screen::Login) {
+        drawIntro = DrawIntroManual(*this, intro);
     }
 
     ImGui::End();

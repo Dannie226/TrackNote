@@ -96,10 +96,26 @@ static void DrawCommentsButton(EditorUi& ui, const Canvas& canvas) {
     ImGui::SetItemTooltip("List open and resolved comments");
 }
 
-// The drawing tools, in a row on the toolbar or a column in the side strip
+// A faint line between tool groups, across the side strip or down the
+// toolbar
+static void ToolDivider(bool stacked) {
+    if (stacked) {
+        ImGui::Separator();
+        return;
+    }
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    float height = ImGui::GetFrameHeight();
+    ImGui::GetWindowDrawList()->AddLine(ImVec2(p.x, p.y + 4),
+                                        ImVec2(p.x, p.y + height - 4),
+                                        Palette::CardBorder);
+    ImGui::Dummy(ImVec2(1, height));
+    ImGui::SameLine();
+}
+
+// The drawing tools, in a row on the toolbar or a column in the side
+// strip, grouped as ink, then erasing and selecting, then adding things
 static void DrawTools(EditorUi& ui, bool idle, bool stacked) {
-    for (int i = 0; i < kToolCount; i++) {
-        Tool tool = static_cast<Tool>(i);
+    auto drawTool = [&](Tool tool) {
         int shortcut = ToolShortcut(tool);
         std::string tip = ToolName(tool);
         if (shortcut >= 0) {
@@ -118,17 +134,25 @@ static void DrawTools(EditorUi& ui, bool idle, bool stacked) {
         if (clicked || pressed) {
             SelectTool(ui, tool);
         }
+    };
+    for (Tool tool : {Tool::Pen, Tool::Pencil, Tool::Brush, Tool::Highlighter}) {
+        drawTool(tool);
     }
+    ToolDivider(stacked);
+    drawTool(Tool::Eraser);
+    drawTool(Tool::Lasso);
+    if (ToolButton("Select", ui.selectTool, nullptr, stacked)) {
+        ui.selectTool = true;
+        ui.shapeTool = false;
+        ui.comments.tool = false;
+    }
+    ToolDivider(stacked);
+    drawTool(Tool::Text);
     if (ToolButton("Shapes", ui.shapeTool, nullptr, stacked)) {
         ui.shapeTool = true;
         ui.selectTool = false;
         ui.comments.tool = false;
         ui.showShapes = true;
-    }
-    if (ToolButton("Select", ui.selectTool, nullptr, stacked)) {
-        ui.selectTool = true;
-        ui.shapeTool = false;
-        ui.comments.tool = false;
     }
 }
 
@@ -294,15 +318,14 @@ static void DrawColorButtons(EditorUi& ui, bool stacked) {
 /*
  * The drawing tools, size and colors in a strip down the canvas's left,
  * when the Appearance tab puts the toolbar on the side. The canvas takes
- * the rest of the width. It scrolls with the wheel if the window is short
+ * the rest of the width. A short window gives it a scrollbar
  */
 static void DrawSideStrip(EditorUi& ui, bool idle) {
-    const ImGuiStyle& style = ImGui::GetStyle();
-    float width = ImGui::GetFrameHeight() + 2 * style.WindowPadding.x;
     ImGui::PushStyleColor(ImGuiCol_ChildBg, Palette::BarBg);
-    ImGui::BeginChild("##side-tools", ImVec2(width, 0),
-                      ImGuiChildFlags_AlwaysUseWindowPadding,
-                      ImGuiWindowFlags_NoScrollbar);
+    // Its width fits the tools, plus the scrollbar when it needs one
+    ImGui::BeginChild("##side-tools", ImVec2(0, 0),
+                      ImGuiChildFlags_AlwaysUseWindowPadding |
+                          ImGuiChildFlags_AutoResizeX);
     DrawTools(ui, idle, true);
     ImGui::Separator();
     DrawSizeSlider(ui, true);
@@ -2445,8 +2468,18 @@ static void DrawPagesWindow(EditorUi& ui, Canvas& canvas,
 void DrawEditorScreen(App& app) {
     EditorUi& ui = app.editorUi;
     const NoteSummary* note = app.library.FindNote(app.openNoteId);
-    if (ImGui::Button("< Library") || !note) {
-        if (ui.collaborationBusy()) return;
+    // The bars scroll sideways when the window is too narrow for them
+    ImGui::BeginChild("##editor-bars", ImVec2(0, 0), ImGuiChildFlags_AutoResizeY,
+                      ImGuiWindowFlags_HorizontalScrollbar);
+    std::string back = std::string(Icon::ArrowLeft) + "  Library";
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::Accent);
+    bool leave = ImGui::Button(back.c_str());
+    ImGui::PopStyleColor();
+    if (leave || !note) {
+        if (ui.collaborationBusy()) {
+            ImGui::EndChild();
+            return;
+        }
         StopEditingText(ui);
         if (ui.collaborationOwned && note) {
             ui.collaborationConfirmExit = true;
@@ -2465,6 +2498,7 @@ void DrawEditorScreen(App& app) {
             } else {
                 app.CloseEditor(); // the note is gone, so nothing to save
             }
+            ImGui::EndChild();
             return;
         }
     }
@@ -2642,6 +2676,7 @@ void DrawEditorScreen(App& app) {
         }
         DrawCueToggle(ui, canvas);
     }
+    ImGui::EndChild();
     ImGui::Separator();
 
     // TODO: load and render strokes through StrokeDrawer and save them

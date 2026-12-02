@@ -260,7 +260,7 @@ struct EditorUi {
 
     CommentUi comments; // placing, reading and listing comments
 
-    bool showLayers = true;       // the Pages and layers window
+    bool showLayers = false;      // the Pages and layers window
 
     bool showPluginCommands = false; // the Plugin commands window
     char pluginFilter[64] = "";

@@ -151,10 +151,7 @@ static void DrawViewButtons(EditorUi& ui, const Canvas& canvas) {
     DrawCommentsButton(ui, canvas);
     ImGui::SameLine();
     if (ImGui::Button("Pages / Layers")) {
-
-        ui.showLayers = !ui.showLayers;bool showLayers = true;       // the Pages and layers window
-        double pageToastUntil = 0;    // show "Page N of M" until this time
-
+        ui.showLayers = !ui.showLayers;
     }
 }
 

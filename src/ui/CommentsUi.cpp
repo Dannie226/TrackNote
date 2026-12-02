@@ -424,7 +424,8 @@ void DrawCommentMarkers(ImDrawList* draw, const Camera& camera,
             ImVec2 c = PinCenter(spot);
             ImVec2 a(c.x + kPinRadius + 6, c.y - size.y / 2 - 3);
             ImVec2 b(a.x + size.x + 10, a.y + size.y + 6);
-            draw->AddRectFilled(a, b, IM_COL32(255, 255, 255, 235), 6.0f);
+            // The theme's card, since the text is light in the dark theme
+            draw->AddRectFilled(a, b, Palette::CardBg, 6.0f);
             draw->AddRect(a, b,
                           comment->id == ui.selected ? Palette::Accent
                                                      : Palette::CardBorder,

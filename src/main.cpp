@@ -53,6 +53,7 @@ static LRESULT CALLBACK TouchpadSubclass(HWND hwnd, UINT msg, WPARAM wParam,
 
 #ifdef TRACK_LINUX
 #include "LinuxDrawing/LinuxDrawingBackend.hpp"
+#include "input/AndroidTouchBackend.h"
 #endif
 
 int main(int argc, char** argv) {
@@ -113,6 +114,24 @@ int main(int argc, char** argv) {
 #ifdef TRACK_LINUX
     app.input.addBackend(std::make_unique<LinuxDrawingBackend>());
 
+    // The phone touchpad
+    auto phone = std::make_unique<AndroidTouchBackend>();
+    if (!phone->start()) {
+        fprintf(stderr, "Phone input is off: port 5600 is not available\n");
+        app.phoneLink.error = "Phone input is off: port 5600 is not "
+                              "available. Another program may be using it.";
+    } else {
+        printf("Phone pairing code: %s\n", phone->token().c_str());
+        fflush(stdout);
+        // The backend moves into app.input below, which keeps it alive
+        // for as long as app.phoneLink can be called
+        AndroidTouchBackend* backend = phone.get();
+        app.phoneLink.available = true;
+        app.phoneLink.token = backend->token();
+        app.phoneLink.port = backend->port();
+        app.phoneLink.connected = [backend] { return backend->connected(); };
+    }
+    app.input.addBackend(std::move(phone));
 #endif
 
     glfwSetWindowUserPointer(window, &app);

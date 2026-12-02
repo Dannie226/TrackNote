@@ -6,6 +6,15 @@
 #include <algorithm>
 #include <cfloat>
 #include <string>
+#include <vector>
+
+#ifndef _WIN32
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#endif
 
 // The app's settings, one tab per kind, on the Settings screen and in the
 // editor's floating Settings window. The account's settings are on the
@@ -116,6 +125,103 @@ static void DrawTrackingAppButton(TrackingAppLauncher& trackingApp) {
     }
 }
 
+struct LocalAddress {
+    std::string iface;
+    std::string ip;
+};
+
+// This computer's IPv4 addresses on each network that is up, skipping
+// loopback. Asked again every couple of seconds, so a change of network
+// shows up without asking the system every frame. Empty on Windows, which
+// has no phone input to give an address for
+static const std::vector<LocalAddress>& LocalAddresses() {
+    static std::vector<LocalAddress> cache;
+#ifndef _WIN32
+    static double refreshed = -10.0;
+    double now = ImGui::GetTime();
+    if (now - refreshed < 2.0) {
+        return cache;
+    }
+    refreshed = now;
+    cache.clear();
+
+    ifaddrs* list = nullptr;
+    if (getifaddrs(&list) != 0) {
+        return cache;
+    }
+    for (ifaddrs* entry = list; entry; entry = entry->ifa_next) {
+        if (!entry->ifa_addr || entry->ifa_addr->sa_family != AF_INET ||
+            !(entry->ifa_flags & IFF_UP) || (entry->ifa_flags & IFF_LOOPBACK)) {
+            continue;
+        }
+        char text[INET_ADDRSTRLEN];
+        const auto* address =
+            reinterpret_cast<const sockaddr_in*>(entry->ifa_addr);
+        if (inet_ntop(AF_INET, &address->sin_addr, text, sizeof(text))) {
+            cache.push_back({entry->ifa_name, text});
+        }
+    }
+    freeifaddrs(list);
+#endif
+    return cache;
+}
+
+// A line of text with a Copy button after it
+static void CopyRow(const std::string& text, const std::string& note = "") {
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(text.c_str());
+    if (!note.empty()) {
+        ImGui::SameLine();
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
+                           "%s", note.c_str());
+    }
+    ImGui::SameLine();
+    ImGui::PushID(text.c_str());
+    if (ImGui::SmallButton("Copy")) {
+        ImGui::SetClipboardText(text.c_str());
+    }
+    ImGui::PopID();
+}
+
+// What to type in the phone app, and whether it has connected. The tab
+// draws the card (or the plain window) around this
+void DrawPhoneSettings(App& app) {
+    const PhoneLink& phone = app.phoneLink;
+    if (!phone.available) {
+        ImGui::PushStyleColor(ImGuiCol_Text,
+                              phone.error.empty() ? Palette::TextMuted
+                                                  : Palette::Error);
+        ImGui::TextWrapped("%s", phone.error.empty()
+                                     ? "Phone input isn't available on this "
+                                       "computer yet."
+                                     : phone.error.c_str());
+        ImGui::PopStyleColor();
+        return;
+    }
+
+    ImGui::TextUnformatted("Device address");
+    const std::vector<LocalAddress>& addresses = LocalAddresses();
+    if (addresses.empty()) {
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
+                           "No network found. Connect to Wi-Fi or "
+                           "Ethernet.");
+    }
+    for (const LocalAddress& address : addresses) {
+        CopyRow(address.ip + ":" + std::to_string(phone.port),
+                "(" + address.iface + ")");
+    }
+
+    ImGui::Dummy(ImVec2(0, 8));
+    ImGui::TextUnformatted("Pairing code");
+    CopyRow(phone.token);
+
+    ImGui::Dummy(ImVec2(0, 8));
+    bool connected = phone.connected && phone.connected();
+    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
+                       "%s", connected ? "Phone connected"
+                                       : "Waiting for a phone");
+}
+
 void DrawTrackpadSettings(App& app) {
     DrawKeyOptions(app.editorUi.drawKey);
     ImGui::Dummy(ImVec2(0, 4));
@@ -167,6 +273,10 @@ static const TabInfo kTabs[] = {
     {SettingsTab::Appearance, Icon::Palette, "Appearance",
      "The theme, accent color, size and layout. Changes show right away.",
      DrawAppearanceSettings},
+    {SettingsTab::Phone, Icon::Touchpad, "Phone",
+     "Enter an address and the pairing code in the TrackNote phone app. "
+     "The phone and this computer need to be on the same network.",
+     DrawPhoneSettings},
 };
 
 /*
@@ -284,8 +394,8 @@ void DrawSettingsScreen(App& app) {
                  "Settings");
     ui::DrawText(draw, app.fonts.body, ImVec2(origin.x + kPad, origin.y + 52),
                  Palette::TextMuted,
-                 "Saving, shortcuts, the trackpad and appearance. Changes "
-                 "are kept for next time.");
+                 "Saving, shortcuts, the trackpad, appearance and phone. "
+                 "Changes are kept for next time.");
 
     ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + kHeaderHeight));
     ImGui::BeginChild("##settings-content",

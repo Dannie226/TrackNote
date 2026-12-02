@@ -4,6 +4,7 @@
 
 #include "abstrack/tracking/Tracking.hpp"
 #include "abstrack/ui/HotkeyEditor.hpp"
+#include "settings/SettingsFile.hpp"
 
 struct Monitor {
     std::string name;
@@ -31,6 +32,11 @@ struct AppState {
     // Settings window
     abstrack::HotkeyEditor hotkeys;
     bool showSettings = false;
+
+    // abstrack.json in the user's TrackNote folder, empty if there's none.
+    // Save writes the areas, hotkeys are written as soon as they change
+    std::string settingsPath;
+    SavedTracking saved; // as of the last read or write
 };
 
 void InitState(AppState& state, TrackingBackend* backend, std::vector<Monitor> monitors);

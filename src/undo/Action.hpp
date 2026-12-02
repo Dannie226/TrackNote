@@ -82,7 +82,7 @@ struct GroupData {
 };
 
 struct Action {
-    Action() : itemId(0), data(std::monostate{}) {}
+    Action() : itemId(0), pageNumber(0), layerNumber(0), data(std::monostate{}) {}
     Action(uint64_t itemId, ActionData data, uint32_t pageNumber,
            uint32_t layerNumber)
         : itemId(itemId), data(std::move(data)), pageNumber(pageNumber),
@@ -97,4 +97,5 @@ struct Action {
     uint32_t pageNumber;
     uint32_t layerNumber;
     ActionData data;
+    uint64_t collaborationPage = 0, collaborationLayer = 0;
 };

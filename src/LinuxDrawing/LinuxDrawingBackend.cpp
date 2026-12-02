@@ -108,6 +108,7 @@ enum stdin_action : uint8_t {
     GetDeviceProps = 4,
     GetDeviceBounds = 5,
     TouchUpdate = 6,
+    SetGrab = 7,
 };
 
 void poll_input(std::shared_ptr<LinuxDrawingBackend::ProcessInfo> i,
@@ -157,6 +158,19 @@ void poll_input(std::shared_ptr<LinuxDrawingBackend::ProcessInfo> i,
 
                     std::cout << "Name: " << e.get() << ", Slots: " << numSlots
                               << std::endl;
+                }
+
+                // A new list means the old device is gone (or this is the
+                // first scan): drop its contacts and size, so a stroke on it
+                // ends and nothing is mapped with its bounds. The bounds of
+                // the new device follow
+                {
+                    std::scoped_lock<std::mutex> l(i->mut);
+                    for (auto& c : i->contacts) {
+                        c.id = -1;
+                    }
+                    i->x_min = i->x_max = 0;
+                    i->y_min = i->y_max = 0;
                 }
                 break;
             }
@@ -236,6 +250,10 @@ void poll_input(std::shared_ptr<LinuxDrawingBackend::ProcessInfo> i,
                 i->mut.unlock();
                 std::cout << "Got bounds" << std::endl;
 
+                break;
+            }
+
+            case SetGrab: {
                 break;
             }
 
@@ -341,6 +359,20 @@ void LinuxDrawingBackend::poll(const InputContext& ctx,
                            (d.x - i->x_min) / x_range,
                            (d.y - i->y_min) / y_range});
         }
+    }
+}
+
+void LinuxDrawingBackend::setSystemCursorOff(bool off) {
+    if (off == cursorOff || !poll_process) {
+        return;
+    }
+    cursorOff = off;
+
+    char command[] = {SetGrab, static_cast<char>(off ? 1 : 0)};
+    try {
+        poll_process->Write(command, sizeof(command));
+    } catch (const std::exception& e) {
+        std::cerr << "Could not talk to linux_poll: " << e.what() << std::endl;
     }
 }
 

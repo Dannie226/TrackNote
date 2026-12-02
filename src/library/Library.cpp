@@ -378,6 +378,16 @@ void Library::RemoveTag(const std::string& id, const std::string& tag) {
     }
 }
 
+void Library::SetBackground(const std::string& id, PageBackground background) {
+    NoteSummary* note = FindNote(id);
+    if (note && note->background != background) {
+        note->background = background;
+        if (!IsOnServer(id)) {
+            source->SaveTags(*note);
+        }
+    }
+}
+
 bool Library::LoadContent(const std::string& id, UndoTree& tree,
                           std::vector<Comment>& comments) {
     NoteSummary* note = FindNote(id);

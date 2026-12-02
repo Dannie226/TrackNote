@@ -96,6 +96,11 @@ public:
     // The touchpad this backend reads, if it reads one
     virtual TrackpadInfo trackpadInfo() const { return {}; }
 
+    // Absolute mode is drawing with the pad: the system's own cursor
+    // movement from it should be off, and back on when this is false.
+    // Called every frame, so it has to be cheap when nothing changes
+    virtual void setSystemCursorOff(bool off) { (void)off; }
+
 };
 
 class InputManager {
@@ -104,6 +109,12 @@ public:
     void addBackend(std::unique_ptr<InputBackend> backend);
 
     void update(const InputContext& ctx, bool uiWantsMouse);
+
+    // Call once per frame of the app, after the screens have been drawn.
+    // When update() wasn't called this frame (the editor isn't open) the
+    // pad is given back to the system, so leaving the editor in absolute
+    // mode can't leave the pad dead
+    void endFrame();
 
     const std::vector<BrushEvent>& events() const {return event_vec; }
 
@@ -131,6 +142,8 @@ private:
         return { (int)s.source, s.id };
     }
 
+    bool updatedThisFrame = false;
+
     std::vector<std::unique_ptr<InputBackend>> backends_vec;
     std::vector<BrushDetails> brushes_vec;
     std::vector<BrushEvent> event_vec;
@@ -147,6 +160,19 @@ private:
 
     GestureBridge gestures;
     ViewDelta view_delta;
+
+    // Drawing needs exactly one finger on the pad. Once two have been down
+    // the pad only gestures until every finger lifts, so a finger left over
+    // after a gesture doesn't start a stroke
+    bool padLatched = false;
+    // A lone finger waits a moment before inking, so a second finger that
+    // lands just after it starts a gesture and not a dot. This is when the
+    // lone finger landed, and (absolute mode) where, so a stroke that does
+    // start keeps its beginning
+    double padHoldSince = -1.0;
+    bool haveHold = false;
+    float holdX = 0;
+    float holdY = 0;
 
     bool padFingerDown = false;
     float padFingerX = 0;

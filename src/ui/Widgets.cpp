@@ -9,13 +9,18 @@
 
 namespace ui {
 
+// Sizes follow the UI scale, like ImGui's own text
+static float SizeOf(ImFont* font) {
+    return font->LegacySize * ImGui::GetStyle().FontScaleMain;
+}
+
 void DrawText(ImDrawList* draw, ImFont* font, ImVec2 pos, ImU32 color,
               const char* text, float wrapWidth) {
-    draw->AddText(font, font->LegacySize, pos, color, text, nullptr, wrapWidth);
+    draw->AddText(font, SizeOf(font), pos, color, text, nullptr, wrapWidth);
 }
 
 ImVec2 Measure(ImFont* font, const char* text) {
-    return font->CalcTextSizeA(font->LegacySize, FLT_MAX, 0, text);
+    return font->CalcTextSizeA(SizeOf(font), FLT_MAX, 0, text);
 }
 
 std::string Ellipsize(ImFont* font, const std::string& text, float maxWidth) {
@@ -36,8 +41,64 @@ void Tooltip(const char* text) {
     }
 }
 
+void BeginCard(const Fonts& fonts, const char* id, const char* title,
+               const char* subtitle, float width) {
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, Palette::CardBg);
+    ImGui::PushStyleColor(ImGuiCol_Border, Palette::CardBorder);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 12);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(24, 20));
+    ImGui::BeginChild(id, ImVec2(width, 0),
+                      ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY |
+                          ImGuiChildFlags_AlwaysUseWindowPadding);
+    ImGui::PushFont(fonts.cardTitle, fonts.cardTitle->LegacySize);
+    ImGui::TextUnformatted(title);
+    ImGui::PopFont();
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::TextMuted);
+    ImGui::TextWrapped("%s", subtitle);
+    ImGui::PopStyleColor();
+    ImGui::Dummy(ImVec2(0, 4));
+}
+
+void EndCard() {
+    ImGui::EndChild();
+    ImGui::PopStyleVar(2);
+    ImGui::PopStyleColor(2);
+    ImGui::Dummy(ImVec2(0, 16));
+}
+
+bool BeginTile(const char* id, ImVec2 size) {
+    ImVec2 pos = ImGui::GetCursorScreenPos();
+    bool hovered =
+        ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
+        ImGui::IsMouseHoveringRect(pos, ImVec2(pos.x + size.x, pos.y + size.y));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, Palette::CardBg);
+    ImGui::PushStyleColor(ImGuiCol_Border,
+                          hovered ? Palette::Accent : Palette::CardBorder);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 10);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10, 10));
+    // The theme turns child borders off, and a tile needs its outline
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1);
+    // The wheel scrolls whatever the tiles are in
+    ImGui::BeginChild(id, size,
+                      ImGuiChildFlags_Borders |
+                          ImGuiChildFlags_AlwaysUseWindowPadding,
+                      ImGuiWindowFlags_NoScrollbar |
+                          ImGuiWindowFlags_NoScrollWithMouse);
+    return hovered;
+}
+
+bool EndTile() {
+    bool clicked = ImGui::IsWindowHovered() &&
+                   ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+                   !ImGui::IsAnyItemHovered();
+    ImGui::EndChild();
+    ImGui::PopStyleVar(3);
+    ImGui::PopStyleColor(2);
+    return clicked;
+}
+
 void ToolbarLabel(const char* text) {
-    ImGui::PushStyleColor(ImGuiCol_Text, Palette::White);
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::BarText);
     ImGui::TextUnformatted(text);
     ImGui::PopStyleColor();
 }
@@ -53,7 +114,7 @@ bool IconButton(const char* id, ImFont* font, const char* icon, ImVec2 size,
     if (selected) {
         draw->AddRectFilled(ImVec2(pos.x, pos.y + 1), ImVec2(end.x, end.y + 1),
                             Palette::Shadow, 6);
-        draw->AddRectFilled(pos, end, Palette::White, 6);
+        draw->AddRectFilled(pos, end, Palette::CardBg, 6);
     } else if (hovered) {
         draw->AddRectFilled(pos, end, Palette::Rgb(0xFFFFFF, 70), 6);
     }
@@ -81,14 +142,14 @@ bool Chip(const char* id, ImFont* font, const char* label, bool selected,
     ImVec2 end(pos.x + size.x, pos.y + size.y);
 
     ImU32 background = selected  ? Palette::AccentSoft
-                       : hovered ? Palette::White
+                       : hovered ? Palette::CardBg
                                  : Palette::ChipBg;
     draw->AddRectFilled(pos, end, background, 6);
     draw->AddRect(pos, end, selected ? Palette::Accent : Palette::ChipBorder, 6,
                   0, selected ? 1.5f : 1.0f);
     if (star) {
         Star(draw, ImVec2(pos.x + 16, pos.y + size.y / 2), 5.5f, true,
-             Palette::BarBg);
+             Palette::TextFaint);
     }
     DrawText(draw, font,
              ImVec2(pos.x + 10 + iconWidth, pos.y + (size.y - text.y) / 2),
@@ -113,7 +174,7 @@ bool Button(const char* id, const Fonts& fonts, const char* icon,
             pos, end, hovered ? Palette::AccentHover : Palette::Accent, 8);
     } else {
         draw->AddRectFilled(pos, end,
-                            hovered ? Palette::ContentBg : Palette::White, 8);
+                            hovered ? Palette::ContentBg : Palette::CardBg, 8);
         draw->AddRect(pos, end, Palette::CardBorder, 8);
     }
     DrawText(draw, font, ImVec2(pos.x + 18, pos.y + (size.y - textSize.y) / 2),
@@ -127,7 +188,7 @@ bool SearchBox(const char* id, const Fonts& fonts, char* buffer,
     ImVec2 pos = ImGui::GetCursorScreenPos();
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->AddRectFilled(pos, ImVec2(pos.x + width, pos.y + kHeight),
-                        Palette::Rgb(0xF4F2EE), 6);
+                        Palette::PreviewBg, 6);
     DrawText(draw, fonts.body, ImVec2(pos.x + 12, pos.y + 9),
              Palette::TextMuted, Icon::Search);
 
@@ -209,6 +270,42 @@ std::string RelativeDate(int64_t time, int64_t now) {
     char buffer[16];
     std::strftime(buffer, sizeof(buffer), "%b %d", &a);
     return buffer;
+}
+
+bool AccentPicker(const char* id, ImU32& accent) {
+    constexpr float kRadius = 13.0f;
+    bool changed = false;
+    ImGui::PushID(id);
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    for (ImU32 color : kAccents) {
+        ImVec2 pos = ImGui::GetCursorScreenPos();
+        ImGui::PushID(static_cast<int>(color));
+        if (ImGui::InvisibleButton("##accent",
+                                   ImVec2(kRadius * 2, kRadius * 2))) {
+            accent = color;
+            changed = true;
+        }
+        ImGui::PopID();
+        ImVec2 center(pos.x + kRadius, pos.y + kRadius);
+        draw->AddCircleFilled(center, kRadius - 4, color);
+        if (accent == color) {
+            draw->AddCircle(center, kRadius - 1, color, 0, 2.0f);
+        }
+        ImGui::SameLine();
+    }
+    ImVec4 custom = ImGui::ColorConvertU32ToFloat4(accent);
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() +
+                         (kRadius * 2 - ImGui::GetFrameHeight()) / 2);
+    if (ImGui::ColorEdit3("##custom", &custom.x,
+                          ImGuiColorEditFlags_NoInputs |
+                              ImGuiColorEditFlags_NoLabel |
+                              ImGuiColorEditFlags_NoTooltip)) {
+        accent = ImGui::ColorConvertFloat4ToU32(custom);
+        changed = true;
+    }
+    Tooltip("Any other color");
+    ImGui::PopID();
+    return changed;
 }
 
 } // namespace ui

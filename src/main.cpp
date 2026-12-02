@@ -14,6 +14,7 @@
 #include "input/GlfwMouseBackend.h"
 #include "ui/App.hpp"
 #include "ui/ScreenCapture.hpp"
+#include "ui/ScreenOverlay.hpp"
 
 // Files dropped on the window are placed in the open note on the next frame
 static void OnDrop(GLFWwindow* window, int count, const char** paths) {
@@ -136,9 +137,24 @@ int main(int argc, char** argv) {
     glfwSetWindowUserPointer(window, &app);
     glfwSetDropCallback(window, OnDrop);
 
-    while (!glfwWindowShouldClose(window)) {
+    ScreenOverlay overlay;
+    overlay.Create(window, glslVersion);
+
+    while (!app.quitting) {
 
         glfwPollEvents();
+        // Gives the touchpad back to the system if the editor wasn't open
+        // last frame
+        app.input.endFrame();
+        // Closing the window asks about unsaved notes first. It stays open
+        // until the app is ready to quit
+        if (glfwWindowShouldClose(window)) {
+            glfwSetWindowShouldClose(window, GLFW_FALSE);
+            app.RequestQuit();
+            if (app.quitting) {
+                break;
+            }
+        }
 
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
@@ -165,8 +181,10 @@ int main(int argc, char** argv) {
             });
 
         glfwSwapBuffers(window);
+        overlay.Frame(app);
     }
 
+    overlay.Destroy();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();

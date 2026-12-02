@@ -273,7 +273,65 @@ static void TestRetaggingKeepsComments() {
     CHECK(comments[0].text == "Keep me");
 }
 
+static void TestChangeCapture() {
+    CommentBoard board;
+    std::vector<CommentBoard::Change> changes;
+    board.SetChangeObserver([&](const CommentBoard::Change& change) { changes.push_back(change); });
+    auto id = board.Add(1, 2, 3, kDavid, "question", 10);
+    auto reply = board.Reply(id, kAlex, "answer", 11);
+    CHECK(board.Edit(reply, kAlex, "updated", 12));
+    CHECK(board.Resolve(id, kDavid, 13));
+    CHECK(board.Reopen(id));
+    CHECK(board.Delete(reply, kAlex));
+    CHECK(board.Delete(id, kDavid));
+    using Kind = CommentBoard::Change::Kind;
+    CHECK(changes.size() == 7);
+    if (changes.size() == 7) {
+        CHECK(changes[0].kind == Kind::AddThread && changes[0].thread.text == "question");
+        CHECK(changes[1].kind == Kind::AddReply && changes[1].messageId == reply);
+        CHECK(changes[2].kind == Kind::Edit && changes[2].thread.replies[0].text == "updated");
+        CHECK(changes[3].kind == Kind::Resolve && changes[3].thread.resolved);
+        CHECK(changes[4].kind == Kind::Reopen && !changes[4].thread.resolved);
+        CHECK(changes[5].kind == Kind::DeleteReply && changes[5].messageId == reply);
+        CHECK(changes[6].kind == Kind::DeleteThread && changes[6].threadId == id);
+    }
+    CHECK(!board.Delete(id, kDavid));
+    CHECK(board.Add(0, 0, 0, kDavid, "", 0) == 0);
+    CHECK(changes.size() == 7);
+    board.Load({});
+    CHECK(changes.size() == 7);
+    board.Add(2, 0, 0, kDavid, "later", 1);
+    board.OnPageDeleted(1);
+    CHECK(changes.back().kind == Kind::PageDeleted);
+    CHECK(changes.back().page == 1);
+}
+
+static void TestApplyRemoteChanges() {
+    CommentBoard source, target;
+    int echoed = 0;
+    target.SetChangeObserver([&](const CommentBoard::Change&) { ++echoed; });
+    source.SetChangeObserver([&](const CommentBoard::Change& c) { CHECK(target.ApplyRemote(c)); });
+    auto id = source.Add(0, 1, 2, kDavid, "question", 1);
+    auto reply = source.Reply(id, kAlex, "answer", 2);
+    CHECK(source.Edit(reply, kAlex, "edited", 3));
+    CHECK(source.Resolve(id, kDavid, 4));
+    CHECK(target.Find(id) && target.Find(id)->resolved);
+    CHECK(target.Find(id)->replies[0].text == "edited");
+    CHECK(source.Reopen(id));
+    CHECK(source.Delete(reply, kAlex));
+    CHECK(target.Find(id) && target.Find(id)->replies.empty());
+    CHECK(source.Delete(id, kDavid));
+    CHECK(target.Find(id) == nullptr);
+    CHECK(echoed == 0);
+    CommentBoard::Change invalid{};
+    invalid.kind = CommentBoard::Change::Kind::DeleteThread;
+    invalid.threadId = 123;
+    CHECK(!target.ApplyRemote(invalid));
+}
+
 int main() {
+    TestApplyRemoteChanges();
+    TestChangeCapture();
     TestPlacingAComment();
     TestRepliesStayInTheThread();
     TestOnlyTheAuthorCanEditOrDelete();

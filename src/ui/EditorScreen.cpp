@@ -2598,7 +2598,9 @@ void DrawEditorScreen(App& app) {
                    canvas.GetStrokes(), ui.canvasRect, ui.exportPath,
                    sizeof(ui.exportPath));
     ImGui::SameLine();
-    if (ImGui::Button("Plugins")) {
+    // The box the sidebar's Installed Plugins uses
+    std::string plugins = std::string(Icon::Package) + "  Plugins";
+    if (ImGui::Button(plugins.c_str())) {
         ui.showPluginCommands = !ui.showPluginCommands;
     }
     ImGui::SetItemTooltip("Commands from installed plugins");

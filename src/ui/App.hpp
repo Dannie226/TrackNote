@@ -82,6 +82,9 @@ struct LoginUi {
     // logo couldn't be loaded.
     uint32_t providerIcons[static_cast<int>(OAuthProvider::Count)] = {};
     uint32_t logo = 0; // the TrackNote wordmark, 0 if it couldn't be loaded
+    // The same with black drawn white, for the dark theme's card
+    uint32_t providerIconsWhite[static_cast<int>(OAuthProvider::Count)] = {};
+    uint32_t logoWhite = 0;
     bool iconsLoaded = false;
 };
 

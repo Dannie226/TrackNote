@@ -7,9 +7,19 @@
 #include <algorithm>
 #include <chrono>
 #include <string>
+#include <vector>
 
-// Profile, password and account deletion. Changes are checked here
-// first, and only sent once the app has signed in to the server
+#ifndef _WIN32
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#endif
+
+// Profile, password and account deletion, and the phone touchpad's address
+// and code. Account changes are checked here first, and only sent once the
+// app has signed in to the server
 
 static constexpr float kSidebarWidth = 210.0f;
 static constexpr float kHeaderHeight = 88.0f;
@@ -352,6 +362,109 @@ static void DrawDeleteAccount(App& app, float width) {
     EndCard();
 }
 
+struct LocalAddress {
+    std::string iface;
+    std::string ip;
+};
+
+// This computer's IPv4 addresses on each network that is up, skipping
+// loopback. Asked again every couple of seconds, so a change of network
+// shows up without asking the system every frame. Empty on Windows, which
+// has no phone input to give an address for
+static const std::vector<LocalAddress>& LocalAddresses() {
+    static std::vector<LocalAddress> cache;
+#ifndef _WIN32
+    static double refreshed = -10.0;
+    double now = ImGui::GetTime();
+    if (now - refreshed < 2.0) {
+        return cache;
+    }
+    refreshed = now;
+    cache.clear();
+
+    ifaddrs* list = nullptr;
+    if (getifaddrs(&list) != 0) {
+        return cache;
+    }
+    for (ifaddrs* entry = list; entry; entry = entry->ifa_next) {
+        if (!entry->ifa_addr || entry->ifa_addr->sa_family != AF_INET ||
+            !(entry->ifa_flags & IFF_UP) || (entry->ifa_flags & IFF_LOOPBACK)) {
+            continue;
+        }
+        char text[INET_ADDRSTRLEN];
+        const auto* address =
+            reinterpret_cast<const sockaddr_in*>(entry->ifa_addr);
+        if (inet_ntop(AF_INET, &address->sin_addr, text, sizeof(text))) {
+            cache.push_back({entry->ifa_name, text});
+        }
+    }
+    freeifaddrs(list);
+#endif
+    return cache;
+}
+
+// A line of text with a Copy button after it
+static void CopyRow(const std::string& text, const std::string& note = "") {
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(text.c_str());
+    if (!note.empty()) {
+        ImGui::SameLine();
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
+                           "%s", note.c_str());
+    }
+    ImGui::SameLine();
+    ImGui::PushID(text.c_str());
+    if (ImGui::SmallButton("Copy")) {
+        ImGui::SetClipboardText(text.c_str());
+    }
+    ImGui::PopID();
+}
+
+// What to type in the phone app, and whether it has connected
+static void DrawPhone(App& app, float width) {
+    const PhoneLink& phone = app.phoneLink;
+    BeginCard(app, "##phone", "Phone touchpad",
+              "Enter an address and the pairing code in the TrackNote phone "
+              "app. The phone and this computer need to be on the same "
+              "network.",
+              width);
+    if (!phone.available) {
+        ImGui::PushStyleColor(ImGuiCol_Text,
+                              phone.error.empty() ? Palette::TextMuted
+                                                  : Palette::Error);
+        ImGui::TextWrapped("%s", phone.error.empty()
+                                     ? "Phone input isn't available on this "
+                                       "computer yet."
+                                     : phone.error.c_str());
+        ImGui::PopStyleColor();
+        EndCard();
+        return;
+    }
+
+    ImGui::TextUnformatted("Device address");
+    const std::vector<LocalAddress>& addresses = LocalAddresses();
+    if (addresses.empty()) {
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
+                           "No network found. Connect to Wi-Fi or "
+                           "Ethernet.");
+    }
+    for (const LocalAddress& address : addresses) {
+        CopyRow(address.ip + ":" + std::to_string(phone.port),
+                "(" + address.iface + ")");
+    }
+
+    ImGui::Dummy(ImVec2(0, 8));
+    ImGui::TextUnformatted("Pairing code");
+    CopyRow(phone.token);
+
+    ImGui::Dummy(ImVec2(0, 8));
+    bool connected = phone.connected && phone.connected();
+    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
+                       "%s", connected ? "Phone connected"
+                                       : "Waiting for a phone");
+    EndCard();
+}
+
 // Every screen greets by the account, so this runs from App::Frame
 void UpdateAccount(App& app) {
     AccountUi& ui = app.accountUi;
@@ -391,10 +504,10 @@ void DrawSettingsScreen(App& app) {
                         Palette::HeaderBg);
     ui::DrawText(draw, app.fonts.heading,
                  ImVec2(origin.x + kPad, origin.y + 24), Palette::Text,
-                 "Account Settings");
+                 "Settings");
     ui::DrawText(draw, app.fonts.body, ImVec2(origin.x + kPad, origin.y + 52),
                  Palette::TextMuted,
-                 "Manage your profile, password, and account.");
+                 "Manage your account and connected devices.");
 
     ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + kHeaderHeight));
     ImGui::BeginChild("##settings-content",
@@ -402,10 +515,22 @@ void DrawSettingsScreen(App& app) {
     float cardWidth = std::min(kCardWidth, width - kPad * 2);
     ImGui::SetCursorPos(ImVec2(kPad, 24));
     ImGui::BeginGroup();
-    DrawProfile(app, cardWidth);
-    DrawPassword(app, cardWidth);
-    DrawLogOut(app, cardWidth);
-    DrawDeleteAccount(app, cardWidth);
+    if (ImGui::BeginTabBar("##settings-tabs")) {
+        if (ImGui::BeginTabItem("Account")) {
+            ImGui::Dummy(ImVec2(0, 8));
+            DrawProfile(app, cardWidth);
+            DrawPassword(app, cardWidth);
+            DrawLogOut(app, cardWidth);
+            DrawDeleteAccount(app, cardWidth);
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Phone")) {
+            ImGui::Dummy(ImVec2(0, 8));
+            DrawPhone(app, cardWidth);
+            ImGui::EndTabItem();
+        }
+        ImGui::EndTabBar();
+    }
     ImGui::EndGroup();
     ImGui::EndChild();
 }

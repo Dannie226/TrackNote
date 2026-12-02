@@ -835,11 +835,16 @@ static void DrawZoomButtons(EditorUi& ui) {
     ImGui::SameLine(0, 2);
 
     double zoom = canvas.x > 0 ? canvas.x / ui.camera.GetSize().x : 1.0;
-    char label[32];
-    std::snprintf(label, sizeof(label), "%.0f%%###zoom-level", zoom * 100);
-    float width = ImGui::CalcTextSize("10000%").x +
-                  2 * ImGui::GetStyle().FramePadding.x;
-    if (ImGui::Button(label, ImVec2(width, 0)) && zoom > 0) {
+    // A percent near 100%, then a factor like x40 or ÷40 (see ZoomLabel)
+    std::string label = ZoomLabel(zoom) + "###zoom-level";
+    // Wide enough for the longest it gets, so the buttons after it don't
+    // move as the level changes
+    float width = 0;
+    for (const char* widest : {"1000%", "\xC3\xB7" "999k", "\xC3\xB7" "1e300"}) {
+        width = std::max(width, ImGui::CalcTextSize(widest).x);
+    }
+    width += 2 * ImGui::GetStyle().FramePadding.x;
+    if (ImGui::Button(label.c_str(), ImVec2(width, 0)) && zoom > 0) {
         ui.camera.ZoomAbout(Vector2(0, 0), 1.0 / zoom);
     }
     ImGui::SetItemTooltip("Zoom level. Click to go back to 100%%");

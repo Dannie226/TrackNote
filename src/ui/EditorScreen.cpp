@@ -820,6 +820,39 @@ static void HandleZoomKeys(EditorUi& ui, Vector2 canvas) {
     }
 }
 
+/*
+ * Zoom out, the zoom level and zoom in, on the toolbar. 
+ */
+static void DrawZoomButtons(EditorUi& ui) {
+    Vector2 canvas = ui.cameraCanvas;
+    float size = ImGui::GetFrameHeight();
+    std::string outTip =
+        "Zoom out (" + ShortcutName(ui.shortcuts, kShortcutZoomOut) + ")";
+    if (ui::IconButton("##zoom-out", ImGui::GetFont(), Icon::ZoomOut,
+                       ImVec2(size, size), false, outTip.c_str())) {
+        ZoomStep(ui, canvas, -1);
+    }
+    ImGui::SameLine(0, 2);
+
+    double zoom = canvas.x > 0 ? canvas.x / ui.camera.GetSize().x : 1.0;
+    char label[32];
+    std::snprintf(label, sizeof(label), "%.0f%%###zoom-level", zoom * 100);
+    float width = ImGui::CalcTextSize("10000%").x +
+                  2 * ImGui::GetStyle().FramePadding.x;
+    if (ImGui::Button(label, ImVec2(width, 0)) && zoom > 0) {
+        ui.camera.ZoomAbout(Vector2(0, 0), 1.0 / zoom);
+    }
+    ImGui::SetItemTooltip("Zoom level. Click to go back to 100%%");
+    ImGui::SameLine(0, 2);
+
+    std::string inTip =
+        "Zoom in (" + ShortcutName(ui.shortcuts, kShortcutZoomIn) + ")";
+    if (ui::IconButton("##zoom-in", ImGui::GetFont(), Icon::ZoomIn,
+                       ImVec2(size, size), false, inTip.c_str())) {
+        ZoomStep(ui, canvas, +1);
+    }
+}
+
 // The camera starts showing the canvas as it is. It keeps its position,
 // zoom and turn until another note is opened, and when the canvas is
 // resized it keeps the zoom
@@ -2754,6 +2787,8 @@ void DrawEditorScreen(App& app) {
                            note->owner.name.c_str());
         ImGui::SameLine();
         DrawCommentsButton(ui, canvas);
+        ImGui::SameLine();
+        DrawZoomButtons(ui);
     } else {
         DrawUndoButtons(ui, canvas);
         if (!side) {
@@ -2780,6 +2815,8 @@ void DrawEditorScreen(App& app) {
             DrawSizeSlider(ui, false);
             DrawColorButtons(ui, false);
         }
+        ImGui::SameLine();
+        DrawZoomButtons(ui);
         DrawCueToggle(ui, canvas);
     }
     ImGui::EndChild();

@@ -1,0 +1,46 @@
+# Mobile App Manual
+
+This is a manual page detailing how the mobile app 
+communicates with the desktop app.
+
+If you wish to, you can connect the desktop app to 
+the mobile app to use your phone as a drawing space.
+
+The overall headings are as follows (Hit "Ctrl+F" to search 
+for the headings, or use the search box above):
+
+Overview
+
+Mobile Pairing
+
+Desktop Pairing
+
+Drawing
+
+## Overview
+
+Upon opening the app a prompt will be given for the ip and 
+pairing token. When a correct ip and token are entered, the 
+app will be connected and drawing will automatically be 
+activated. The app can be unpaired by closing the app.
+
+## Mobile Pairing
+
+Upon opening the app a prompt will be given for the ip and 
+pairing token. When a correct ip and token are entered, the 
+app will be connected and drawing will automatically be 
+activated. The app can be unpaired by closing the app.
+
+## Desktop Pairing
+
+In the user settings there is a tab "Phone". Here the local 
+ip:port and pairing token will be shown. Tokens are generated 
+on the first time launching the app and will be saved to 
+~/.config/phone-pairing-code.
+
+## Drawing
+
+Once the phone is paired any inputs made will be mirrored to 
+the desktop app. Drawing will be disabled in relative mode, 
+but gestures will work. Drawing and gestures will be enabled 
+in absolute mode.

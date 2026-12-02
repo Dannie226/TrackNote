@@ -2530,42 +2530,6 @@ void DrawEditorScreen(App& app) {
     ImGui::SetCursorPosX(
         std::max(ImGui::GetCursorPosX(), right - ui.headerWidth));
     ImGui::BeginGroup();
-    if (app.server.Ready() &&
-        (app.library.IsOnServer(note->id) || app.library.IsInCloud(note->id))) {
-        ImGui::BeginDisabled(ui.collaborationBusy());
-        if (ui.collaboration || ui.collaborationOwned) {
-            if (ImGui::Button(ui.collaborationOwned ? "End collaboration" : "Leave collaboration")) {
-                if (ui.collaborationOwned) {
-                    StopEditingText(ui);
-                    ui.collaborationConfirmExit = false;
-                    ImGui::OpenPopup("End collaboration?");
-                } else {
-                    StopEditingText(ui);
-                    canvas.EndStroke();
-                    canvas.EndShape();
-                    canvas.EndErase();
-                    app.EndEditorCollaboration(false);
-                }
-            }
-        } else if (ImGui::Button(app.library.IsOnServer(note->id) ? "Join collaboration" : "Start collaboration")) {
-            StopEditingText(ui);
-            app.BeginCollaboration();
-        }
-        ImGui::EndDisabled();
-        if (ui.collaboration && ui.collaborationError.empty()) {
-            ImGui::SameLine();
-            ImGui::TextDisabled("%s", ui.collaborationLeaving ? "Sending final edits..." :
-                                ui.collaborationInitialized ? "Connected" : "Connecting...");
-        }
-        if (!ui.collaborationError.empty()) {
-            ImGui::SameLine();
-            ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error), "Session error");
-            ImGui::SetItemTooltip("%s", ui.collaborationError.c_str());
-        }
-        ImGui::SameLine();
-    }
-    DrawShareButton(app, *note);
-    ImGui::SameLine();
     if (ui.collaboration) {
         if (ui.collaborationOwned) {
             auto saving = ui.collaborationSave != EditorUi::CollaborationSave::Idle;
@@ -2604,6 +2568,44 @@ void DrawEditorScreen(App& app) {
         ui.showPluginCommands = !ui.showPluginCommands;
     }
     ImGui::SetItemTooltip("Commands from installed plugins");
+    ImGui::SameLine();
+    // Sharing sits by Settings at the right end, so the save status
+    // starts the group
+    if (app.server.Ready() &&
+        (app.library.IsOnServer(note->id) || app.library.IsInCloud(note->id))) {
+        ImGui::BeginDisabled(ui.collaborationBusy());
+        if (ui.collaboration || ui.collaborationOwned) {
+            if (ImGui::Button(ui.collaborationOwned ? "End collaboration" : "Leave collaboration")) {
+                if (ui.collaborationOwned) {
+                    StopEditingText(ui);
+                    ui.collaborationConfirmExit = false;
+                    ImGui::OpenPopup("End collaboration?");
+                } else {
+                    StopEditingText(ui);
+                    canvas.EndStroke();
+                    canvas.EndShape();
+                    canvas.EndErase();
+                    app.EndEditorCollaboration(false);
+                }
+            }
+        } else if (ImGui::Button(app.library.IsOnServer(note->id) ? "Join collaboration" : "Start collaboration")) {
+            StopEditingText(ui);
+            app.BeginCollaboration();
+        }
+        ImGui::EndDisabled();
+        if (ui.collaboration && ui.collaborationError.empty()) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s", ui.collaborationLeaving ? "Sending final edits..." :
+                                ui.collaborationInitialized ? "Connected" : "Connecting...");
+        }
+        if (!ui.collaborationError.empty()) {
+            ImGui::SameLine();
+            ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error), "Session error");
+            ImGui::SetItemTooltip("%s", ui.collaborationError.c_str());
+        }
+        ImGui::SameLine();
+    }
+    DrawShareButton(app, *note);
     ImGui::SameLine();
     // Opens on the tab used last, so it works as a plain open and close
     std::string settings = std::string(Icon::Settings) + "  Settings";

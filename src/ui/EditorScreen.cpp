@@ -156,7 +156,34 @@ static void DrawTools(EditorUi& ui, bool idle, bool stacked) {
     }
 }
 
-// The pages window, quick view and comments, which stay on the toolbar
+/*
+ * Puts back the view from before the last jump, like a zoom to a
+ * selection. Earlier jumps stay to go back through after it
+ */
+static void GoToPreviousView(EditorUi& ui) {
+    Camera previous = ui.camera;
+    if (ui.viewHistory.Back(ui.cameraCanvas, previous)) {
+        ui.camera = previous;
+    }
+}
+
+/*
+ * Fits the view to the lasso selection, so the part of the note it
+ * covers fills the canvas. The view it left is remembered for Previous
+ * view. Nothing selected, nothing happens
+ */
+static void ZoomToSelection(EditorUi& ui, const Canvas& canvas) {
+    Rect box;
+    if (!canvas.selectionBounds(box)) {
+        return;
+    }
+    ui.camera = JumpToBox(ui.viewHistory, ui.camera,
+                          WorldBox{box.x0, box.y0, box.x1, box.y1},
+                          ui.cameraCanvas);
+}
+
+// The pages window, quick view, comments, zooming to the selection and
+// going back to the previous view, which stay on the toolbar
 static void DrawViewButtons(EditorUi& ui, const Canvas& canvas) {
     if (ImGui::Button("Pages / Layers")) {
         ui.showLayers = !ui.showLayers;
@@ -177,6 +204,34 @@ static void DrawViewButtons(EditorUi& ui, const Canvas& canvas) {
         ui.placingShape = false;
     }
     DrawCommentsButton(ui, canvas);
+    ImGui::SameLine();
+
+    // Both always there, so the toolbar doesn't shift when they become
+    // usable
+    ImGui::BeginDisabled(!canvas.hasSelection());
+    if (ImGui::Button("Zoom to selection")) {
+        ZoomToSelection(ui, canvas);
+    }
+    ImGui::EndDisabled();
+    std::string zoomKey = ShortcutName(ui.shortcuts, kShortcutZoomToSelection);
+    ImGui::SetItemTooltip(canvas.hasSelection()
+                              ? "Fit the view to what's lasso-selected (%s)"
+                              : "Lasso something first, then fit the view "
+                                "to it (%s)",
+                          zoomKey.c_str());
+    ImGui::SameLine();
+
+    ImGui::BeginDisabled(!ui.viewHistory.CanGoBack());
+    if (ImGui::Button("Previous view")) {
+        GoToPreviousView(ui);
+    }
+    ImGui::EndDisabled();
+    std::string key = ShortcutName(ui.shortcuts, kShortcutPreviousView);
+    ImGui::SetItemTooltip(ui.viewHistory.CanGoBack()
+                              ? "Back to the view before the last zoom to a "
+                                "selection (%s)"
+                              : "Goes back after a zoom to a selection (%s)",
+                          key.c_str());
 }
 
 // A slider on the toolbar, or a tall one in the side strip
@@ -760,6 +815,47 @@ static void HandleZoomKeys(EditorUi& ui, Vector2 canvas) {
     if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutZoomOut)) {
         ZoomStep(ui, canvas, -1);
     }
+    if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutPreviousView)) {
+        GoToPreviousView(ui);
+    }
+}
+
+/*
+ * Zoom out, the zoom level and zoom in, on the toolbar. 
+ */
+static void DrawZoomButtons(EditorUi& ui) {
+    Vector2 canvas = ui.cameraCanvas;
+    float size = ImGui::GetFrameHeight();
+    std::string outTip =
+        "Zoom out (" + ShortcutName(ui.shortcuts, kShortcutZoomOut) + ")";
+    if (ui::IconButton("##zoom-out", ImGui::GetFont(), Icon::ZoomOut,
+                       ImVec2(size, size), false, outTip.c_str())) {
+        ZoomStep(ui, canvas, -1);
+    }
+    ImGui::SameLine(0, 2);
+
+    double zoom = canvas.x > 0 ? canvas.x / ui.camera.GetSize().x : 1.0;
+    // A percent near 100%, then a factor like x40 or ÷40 (see ZoomLabel)
+    std::string label = ZoomLabel(zoom) + "###zoom-level";
+    // Wide enough for the longest it gets, so the buttons after it don't
+    // move as the level changes
+    float width = 0;
+    for (const char* widest : {"1000%", "\xC3\xB7" "999k", "\xC3\xB7" "1e300"}) {
+        width = std::max(width, ImGui::CalcTextSize(widest).x);
+    }
+    width += 2 * ImGui::GetStyle().FramePadding.x;
+    if (ImGui::Button(label.c_str(), ImVec2(width, 0)) && zoom > 0) {
+        ui.camera.ZoomAbout(Vector2(0, 0), 1.0 / zoom);
+    }
+    ImGui::SetItemTooltip("Zoom level. Click to go back to 100%%");
+    ImGui::SameLine(0, 2);
+
+    std::string inTip =
+        "Zoom in (" + ShortcutName(ui.shortcuts, kShortcutZoomIn) + ")";
+    if (ui::IconButton("##zoom-in", ImGui::GetFont(), Icon::ZoomIn,
+                       ImVec2(size, size), false, inTip.c_str())) {
+        ZoomStep(ui, canvas, +1);
+    }
 }
 
 // The camera starts showing the canvas as it is. It keeps its position,
@@ -770,6 +866,8 @@ static void FitCamera(EditorUi& ui, const std::string& noteId, Vector2 canvas) {
         ui.camera.SetSize(canvas);
         ui.camera.SetPosition(canvas / 2);
         ui.camera.SetRotation(0.0);
+        // The views to go back to were of the note that was open before
+        ui.viewHistory.Clear();
     } else if (!(canvas == ui.cameraCanvas)) {
         double zoom = ui.camera.GetSize().x / ui.cameraCanvas.x;
         ui.camera.SetSize(canvas * zoom);
@@ -1172,6 +1270,9 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
         OnViewDelta(ui, canvas, input.viewDelta(), dSize);
     }
     HandleZoomKeys(ui, dSize);
+    if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutZoomToSelection)) {
+        ZoomToSelection(ui, canvas);
+    }
     HandleWheelZoom(ui, input, min, dSize, overCanvas);
     CommentUi& comments = ui.comments;
     bool exporting = ui.exporter.IsCapturing();
@@ -2691,6 +2792,8 @@ void DrawEditorScreen(App& app) {
                            note->owner.name.c_str());
         ImGui::SameLine();
         DrawCommentsButton(ui, canvas);
+        ImGui::SameLine();
+        DrawZoomButtons(ui);
     } else {
         DrawUndoButtons(ui, canvas);
         if (!side) {
@@ -2717,6 +2820,8 @@ void DrawEditorScreen(App& app) {
             DrawSizeSlider(ui, false);
             DrawColorButtons(ui, false);
         }
+        ImGui::SameLine();
+        DrawZoomButtons(ui);
         DrawCueToggle(ui, canvas);
     }
     ImGui::EndChild();

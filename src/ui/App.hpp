@@ -9,6 +9,7 @@
 #include "editor/Canvas.hpp"
 #include "editor/Overlay.hpp"
 #include "editor/SaveRules.hpp"
+#include "editor/ViewZoom.hpp"
 #include "recovery/RecoveryStore.hpp"
 #include "recovery/RestoreRules.hpp"
 #include "files/export/ExportController.hpp"
@@ -253,6 +254,9 @@ struct EditorUi {
     // when the canvas is resized
     std::string cameraNoteId;
     Vector2 cameraCanvas = Vector2(0, 0);
+    // Where jumps like a zoom to a selection left the view, for Previous
+    // view. Cleared when another note opens
+    ViewHistory viewHistory;
     Canvas cueCanvas; // cue mode strokes, cleared when cue mode ends
     // The screen overlay is up and reading the input, so the note under
     // it doesn't draw too

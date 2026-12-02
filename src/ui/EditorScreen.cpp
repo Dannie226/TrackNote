@@ -2600,16 +2600,18 @@ void DrawEditorScreen(App& app) {
                    canvas.GetStrokes(), ui.canvasRect, ui.exportPath,
                    sizeof(ui.exportPath));
     ImGui::SameLine();
-    // Opens on the tab used last, so it works as a plain open and close
-    if (ImGui::Button("Settings")) {
-        ToggleSettingsWindow(ui, ui.settingsWindow.tab);
-    }
-    ImGui::SetItemTooltip("Saving, shortcuts, the trackpad and appearance");
-    ImGui::SameLine();
     if (ImGui::Button("Plugins")) {
         ui.showPluginCommands = !ui.showPluginCommands;
     }
     ImGui::SetItemTooltip("Commands from installed plugins");
+    ImGui::SameLine();
+    // Opens on the tab used last, so it works as a plain open and close
+    std::string settings = std::string(Icon::Settings) + "  Settings";
+    if (ImGui::Button(settings.c_str())) {
+        ToggleSettingsWindow(ui, ui.settingsWindow.tab);
+    }
+    ImGui::SetItemTooltip("Saving, shortcuts, the trackpad area and "
+                          "appearance");
     ImGui::EndGroup();
     ui.headerWidth = ImGui::GetItemRectSize().x;
 

@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
+#include <string>
 #include <vector>
 
 // How much one notch of the wheel zooms in, or out when divided by
@@ -175,4 +177,59 @@ inline Camera JumpToBox(ViewHistory& history, const Camera& camera,
     }
     history.Remember(camera, canvas);
     return FitCameraToBox(camera, box, canvas);
+}
+
+// Zoom levels shown as a percent. Past them the readout is a factor
+constexpr double kPercentMin = 0.1; // 10%
+constexpr double kPercentMax = 10.0; // 1000%
+
+/*
+ * A count kept short for a toolbar: 250, then 2.5k, 25k, then M and B,
+ * and an exponent past those
+ */
+inline std::string ShortNumber(double n) {
+    char text[32];
+    const struct {
+        double size;
+        const char* suffix;
+    } kUnits[] = {{1e9, "B"}, {1e6, "M"}, {1e3, "k"}};
+    if (n >= 1e12 * 0.9995) {
+        // Like 3e14, the power of ten it's nearest
+        std::snprintf(text, sizeof(text), "1e%.0f", std::round(std::log10(n)));
+        return text;
+    }
+    for (const auto& unit : kUnits) {
+        // Just under a unit goes up to it, so 999.6 shows as 1.0k and not
+        // 1000, and 999,999 as 1.0M and not 1000k
+        if (n >= unit.size * 0.9995) {
+            double scaled = n / unit.size;
+            std::snprintf(text, sizeof(text),
+                          scaled < 9.95 ? "%.1f%s" : "%.0f%s", scaled,
+                          unit.suffix);
+            return text;
+        }
+    }
+    std::snprintf(text, sizeof(text), "%.0f", n);
+    return text;
+}
+
+/*
+ * The zoom level for the toolbar, zoom being the canvas width over the
+ * camera's (1 is 100%). From 10% to 1000% it's a percent. Further in it's
+ * how many times bigger (x40), and further out how many times smaller
+ * (÷40), so it never rounds down to 0% however far out the view goes
+ */
+inline std::string ZoomLabel(double zoom) {
+    if (!(zoom > 0) || std::isinf(zoom)) {
+        return "?";
+    }
+    if (zoom > kPercentMax) {
+        return "\xC3\x97" + ShortNumber(zoom); // ×
+    }
+    if (zoom < kPercentMin) {
+        return "\xC3\xB7" + ShortNumber(1 / zoom); // ÷
+    }
+    char text[16];
+    std::snprintf(text, sizeof(text), "%.0f%%", zoom * 100);
+    return text;
 }

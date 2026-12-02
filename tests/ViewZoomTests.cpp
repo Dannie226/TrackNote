@@ -7,6 +7,7 @@
 #include "editor/ViewZoom.hpp"
 
 #include <cmath>
+#include <string>
 
 static bool Near(double a, double b) { return std::fabs(a - b) < 1e-9; }
 
@@ -241,7 +242,58 @@ static void TestJumpToNothing() {
     CHECK(!history.CanGoBack());
 }
 
+static const std::string kTimes = "\xC3\x97"; // ×
+static const std::string kOver = "\xC3\xB7";  // ÷
+
+// Near 100% the level reads as a percent
+static void TestZoomLabelPercent() {
+    CHECK(ZoomLabel(1.0) == "100%");
+    CHECK(ZoomLabel(1.25) == "125%");
+    CHECK(ZoomLabel(0.5) == "50%");
+    CHECK(ZoomLabel(kPercentMin) == "10%");
+    CHECK(ZoomLabel(kPercentMax) == "1000%");
+}
+
+// Further in or out it's a factor, the same either way, and never 0%
+static void TestZoomLabelFactor() {
+    CHECK(ZoomLabel(40) == kTimes + "40");
+    CHECK(ZoomLabel(1.0 / 40) == kOver + "40");
+    CHECK(ZoomLabel(0.004) == kOver + "250"); // what used to read 0%
+    CHECK(ZoomLabel(2500) == kTimes + "2.5k");
+    CHECK(ZoomLabel(1.0 / 25000) == kOver + "25k");
+    CHECK(ZoomLabel(3.2e6) == kTimes + "3.2M");
+    CHECK(ZoomLabel(1.0 / 7e9) == kOver + "7.0B");
+    CHECK(ZoomLabel(1e15) == kTimes + "1e15");
+    CHECK(ZoomLabel(1e-20) == kOver + "1e20");
+    // However far out, it's never a zero
+    for (double zoom = 1; zoom > 1e-300; zoom /= 7) {
+        std::string label = ZoomLabel(zoom);
+        CHECK(label != "0%" && label != kOver + "0");
+    }
+}
+
+// Just under a unit rounds up to it, not to 1000 of the smaller one
+static void TestShortNumberEdges() {
+    CHECK(ShortNumber(999) == "999");
+    CHECK(ShortNumber(999.6) == "1.0k");
+    CHECK(ShortNumber(9999) == "10k");
+    CHECK(ShortNumber(999999) == "1.0M");
+    CHECK(ShortNumber(9.997e11) == "1e12");
+}
+
+// Not a zoom at all: a mark instead of a number
+static void TestZoomLabelBroken() {
+    CHECK(ZoomLabel(0) == "?");
+    CHECK(ZoomLabel(-2) == "?");
+    CHECK(ZoomLabel(std::nan("")) == "?");
+    CHECK(ZoomLabel(INFINITY) == "?");
+}
+
 int main() {
+    TestZoomLabelPercent();
+    TestZoomLabelFactor();
+    TestShortNumberEdges();
+    TestZoomLabelBroken();
     TestJumpToBox();
     TestJumpToNothing();
     TestWideBox();

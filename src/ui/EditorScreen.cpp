@@ -1965,7 +1965,7 @@ static void DrawSaveButton(App& app, const NoteSummary& note,
 // The paper behind the note's pages, and saving it as a template
 static void DrawPageMenu(App& app, const NoteSummary& note, Canvas& canvas) {
     ImGui::SameLine();
-    if (ImGui::Button("Page")) {
+    if (ImGui::Button("Template")) {
         ImGui::OpenPopup("##page-menu");
     }
     ImGui::SetItemTooltip("Blank, lined, grid or dotted pages, or save the "

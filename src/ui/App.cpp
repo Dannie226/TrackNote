@@ -98,13 +98,10 @@ void App::LoadSettings() {
         }
     }
 
-    // std::string introFile = AppDataFolder() + "/intro";
-    // drawIntro = !std::filesystem::exists(introFile);
+    std::string introFile = AppDataFolder() + "/intro";
+    drawIntro = !std::filesystem::exists(introFile);
 
-    // std::ofstream(introFile) << "";
-
-    // Draw introduction for writing it.
-    drawIntro = true;
+    std::ofstream(introFile) << "";
 
     // Only a change made after this gets written
     writtenSettings = CurrentSettings();

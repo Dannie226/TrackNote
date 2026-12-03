@@ -1,6 +1,6 @@
 #include "./CanvasCue.hpp"
-#include "./Icons.hpp"
 #include "./Widgets.hpp"
+#include "ui/PageBackground.hpp"
 #include "tools/Cue.hpp"
 #include "./editor/Canvas.hpp"
 
@@ -12,11 +12,12 @@ void DrawToolCursor(const EditorUi& ui, ImVec2 at, ImVec2 min, ImVec2 max) {
     if (!ui.shapeTool && ui.tool == Tool::Eraser) {
         return;
     }
-    Color color = ui.showCue ? kCueColor : ui.color;
+    Color color = ui.showCue ? kCueColor : ShownInk(ui.color, DarkPages());
 
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->PushClipRect(min, max, true);
-    ImU32 outline = IM_COL32(90, 90, 90, 255);
+    ImU32 outline =
+        DarkPages() ? IM_COL32(170, 170, 170, 255) : IM_COL32(90, 90, 90, 255);
     if (ui.shapeTool) {
         std::vector<ImVec2> points;
         for (const InputPoint& p : ShapeCue(ui.shape, {at.x, at.y})) {
@@ -72,15 +73,11 @@ void DrawCueToggle(EditorUi& ui, Canvas& note) {
     if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutCue)) {
         ui.showCue = !ui.showCue;
     }
-    // Opens the trackpad area window expanded and in front. Closes it
-    // only when it's already open and expanded, like the button
+    // Opens the Settings window on its Trackpad tab, expanded and in
+    // front. Closes it only when it's already showing that tab, like the
+    // button
     if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutTrackpadArea)) {
-        if (ui.showTrackpadArea && !ui.trackpadAreaCollapsed) {
-            ui.showTrackpadArea = false;
-        } else {
-            ui.showTrackpadArea = true;
-            ui.expandTrackpadArea = true;
-        }
+        ToggleSettingsWindow(ui, SettingsTab::Trackpad);
     }
     // The draw key toggle only lasts while it's the chosen kind and the
     // mode is relative
@@ -100,13 +97,12 @@ void DrawCueToggle(EditorUi& ui, Canvas& note) {
     float modeWidth =
         ImGui::CalcTextSize("Absolute").x + style.FramePadding.x * 2;
     float spacing = style.ItemSpacing.x;
-    float iconSize = ImGui::GetFrameHeight();
     float width = ImGui::CalcTextSize("Drawing mode").x + spacing +
-                  modeWidth + spacing + iconSize + spacing +
-                  CheckboxWidth("Cue");
+                  modeWidth + spacing + CheckboxWidth("Cue");
     ImGui::SameLine();
-    float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
-    ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), right - width));
+    ui.barsNeed = std::max(ui.barsNeed, ImGui::GetCursorPosX() +
+                                            EditorUi::kBarsGap + width);
+    ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), ui.barsRight - width));
     ImGui::AlignTextToFramePadding();
     ui::ToolbarLabel("Drawing mode");
     ImGui::SameLine();
@@ -142,18 +138,8 @@ void DrawCueToggle(EditorUi& ui, Canvas& note) {
                               drawKey.c_str(), modeKey.c_str());
     }
     ImGui::SameLine();
-    std::string areaTip = "Trackpad area: the part of the pad that maps onto "
-                          "the canvas (" +
-                          ShortcutName(ui.shortcuts, kShortcutTrackpadArea) +
-                          ")";
-    if (ui::IconButton("##trackpadArea", ImGui::GetFont(), Icon::Settings,
-                       ImVec2(iconSize, iconSize), ui.showTrackpadArea,
-                       areaTip.c_str())) {
-        ui.showTrackpadArea = !ui.showTrackpadArea;
-    }
-    ImGui::SameLine();
     // Only the label uses the text color, the check mark keeps its own
-    ImGui::PushStyleColor(ImGuiCol_Text, Palette::White);
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::BarText);
     ImGui::Checkbox("Cue", &ui.showCue);
     ImGui::PopStyleColor();
     ImGui::SetItemTooltip("Cue mode: try strokes in red without adding them "

@@ -109,6 +109,11 @@ static ImVec2 DrawCodeBlock(ImDrawList* draw, const Fonts& fonts, ImVec2 pos,
 
 ImVec2 DrawMarkdown(ImDrawList* draw, const Fonts& fonts, ImVec2 pos,
                     float width, float size, const std::string& text) {
+    // A canvas squeezed to no width has no scale, and ImGui can't make a
+    // font that small
+    if (!(size > 0)) {
+        return ImVec2(0, 0);
+    }
     float y = pos.y;
     float widest = 0;
     std::vector<Block> blocks = ParseMarkdown(text);

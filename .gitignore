@@ -37,3 +37,10 @@ imgui.ini
 
 # Server build
 /server/tracknote_server
+
+# machine learning pipeline test files
+
+page_strokes.json
+page_result.txt
+page_result.json
+error.txt

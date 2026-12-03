@@ -5,9 +5,10 @@
 /*
  * Which part of the trackpad maps onto the canvas in absolute mode. The
  * absolute tracking app's trackpad editor, with the canvas standing in
- * for its screen area, so only the trackpad side can be changed
+ * for its screen area, so only the trackpad side can be changed. Drawn
+ * in the Settings window's Trackpad tab
  */
-void DrawTrackpadAreaWindow(EditorUi& ui, const InputManager& input);
+void DrawTrackpadAreaEditor(EditorUi& ui, const InputManager& input);
 
 /*
  * While the aspect ratio is locked, gives the trackpad area the canvas's

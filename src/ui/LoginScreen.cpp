@@ -64,12 +64,16 @@ static std::filesystem::path AssetDir() {
 static void LoadProviderIcons(LoginUi& login) {
     int size = static_cast<int>(kProviderIcon * 2);
     for (const ProviderButtonInfo& info : kProviders) {
-        login.providerIcons[static_cast<int>(info.provider)] =
-            LoadSvgTexture(AssetDir() / "oauth" / info.logo, size, size);
+        int i = static_cast<int>(info.provider);
+        std::filesystem::path path = AssetDir() / "oauth" / info.logo;
+        login.providerIcons[i] = LoadSvgTexture(path, size, size);
+        login.providerIconsWhite[i] = LoadSvgTexture(path, size, size, true);
     }
-    login.logo = LoadSvgTexture(AssetDir() / "tracknote-logo.svg",
-                                static_cast<int>(kLogoWidth * 2),
-                                static_cast<int>(kLogoHeight * 2));
+    std::filesystem::path logo = AssetDir() / "tracknote-logo.svg";
+    int logoWidth = static_cast<int>(kLogoWidth * 2);
+    int logoHeight = static_cast<int>(kLogoHeight * 2);
+    login.logo = LoadSvgTexture(logo, logoWidth, logoHeight);
+    login.logoWhite = LoadSvgTexture(logo, logoWidth, logoHeight, true);
     login.iconsLoaded = true;
 }
 
@@ -95,7 +99,8 @@ static void Header(const LoginUi& login, const Fonts& fonts, ImVec2 pos,
     ImDrawList* draw = ImGui::GetWindowDrawList();
     if (login.logo != 0) {
         float x = pos.x + (width - kLogoWidth) / 2;
-        draw->AddImage(static_cast<ImTextureID>(static_cast<intptr_t>(login.logo)),
+        uint32_t logo = DarkPages() ? login.logoWhite : login.logo;
+        draw->AddImage(static_cast<ImTextureID>(static_cast<intptr_t>(logo)),
                        ImVec2(x, pos.y),
                        ImVec2(x + kLogoWidth, pos.y + kLogoHeight));
     } else {
@@ -183,8 +188,8 @@ static bool ProviderButton(const ProviderButtonInfo& info, const char* label,
     bool hovered = ImGui::IsItemHovered();
     ImDrawList* draw = ImGui::GetWindowDrawList();
     ImVec2 end(pos.x + width, pos.y + kRowHeight);
-    draw->AddRectFilled(pos, end, hovered ? Palette::ContentBg : Palette::White,
-                        8);
+    draw->AddRectFilled(pos, end,
+                        hovered ? Palette::ContentBg : Palette::CardBg, 8);
     draw->AddRect(pos, end, Palette::CardBorder, 8);
 
     if (icon != 0) {
@@ -205,7 +210,7 @@ static bool ProviderButton(const ProviderButtonInfo& info, const char* label,
 // Outlined like the provider buttons, for stopping a provider sign-in
 static bool CancelButton(const Fonts& fonts, float width) {
     ImGui::PushFont(fonts.medium, fonts.medium->LegacySize);
-    ImGui::PushStyleColor(ImGuiCol_Button, Palette::White);
+    ImGui::PushStyleColor(ImGuiCol_Button, Palette::CardBg);
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Palette::ContentBg);
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, Palette::ContentBg);
     ImGui::PushStyleColor(ImGuiCol_Border, Palette::CardBorder);
@@ -315,7 +320,9 @@ void DrawLoginScreen(App& app) {
 
     Divider(app.fonts, inner);
     for (const ProviderButtonInfo& info : kProviders) {
-        uint32_t icon = login.providerIcons[static_cast<int>(info.provider)];
+        int i = static_cast<int>(info.provider);
+        uint32_t icon = DarkPages() ? login.providerIconsWhite[i]
+                                    : login.providerIcons[i];
         const char* label = registering ? info.signUpLabel : info.label;
         // Starting again drops the one that's waiting, so the button works
         // after the browser tab was closed

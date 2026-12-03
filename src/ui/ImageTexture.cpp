@@ -26,8 +26,20 @@ uint32_t UploadTexture(const FileImporter::Bitmap& bitmap, uint32_t old) {
 }
 
 uint32_t LoadSvgTexture(const std::filesystem::path& path, int width,
-                        int height) {
-    return UploadTexture(FileImporter::rasterizeSvgFile(path, width, height));
+                        int height, bool whiteInk) {
+    FileImporter::Bitmap bitmap =
+        FileImporter::rasterizeSvgFile(path, width, height);
+    if (whiteInk) {
+        // Only black and near black, so colored parts keep their color.
+        // Alpha is left alone, which keeps the edges smooth
+        for (size_t i = 0; i + 3 < bitmap.pixels.size(); i += 4) {
+            uint8_t* p = &bitmap.pixels[i];
+            if (p[0] < 64 && p[1] < 64 && p[2] < 64) {
+                p[0] = p[1] = p[2] = 255;
+            }
+        }
+    }
+    return UploadTexture(bitmap);
 }
 
 void DeleteTexture(uint32_t texture) {

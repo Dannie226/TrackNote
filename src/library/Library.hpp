@@ -128,6 +128,7 @@ public:
                              const std::string& parentId);
     std::string CopyLocalNote(const std::string& id, const std::string& destination,
                               int64_t now);
+    std::string MoveNote(const std::string& id, const std::string& folderId);
     std::string CreateNote(const std::string& folderId, int64_t now);
 
     /*
@@ -145,6 +146,10 @@ public:
      */
     bool AddTag(const std::string& id, const std::string& tag);
     void RemoveTag(const std::string& id, const std::string& tag);
+    /*
+     * Saved right away like tags, so unsaved edits stay unsaved
+     */
+    void SetBackground(const std::string& id, PageBackground background);
 
     /*
      * The note's strokes, history and comments, see NoteSource

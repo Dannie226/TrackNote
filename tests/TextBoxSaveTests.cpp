@@ -138,7 +138,138 @@ static void TestSaveAndLoad() {
     std::filesystem::remove(path);
 }
 
+static void TestStructureObserver() {
+    Canvas canvas;
+    std::vector<Canvas::StructureChange> changes;
+    canvas.SetStructureObserver([&](const Canvas::StructureChange& change) { changes.push_back(change); });
+    canvas.newPage();
+    canvas.addLayer();
+    canvas.setLayerVisible(1, false);
+    canvas.setLayerVisible(1, false); // no change
+    canvas.moveLayer(1, -1);
+    canvas.deleteLayer(0);
+    canvas.deletePage(1);
+    canvas.deletePage(0); // last page cannot be removed
+    using Kind = Canvas::StructureChange::Kind;
+    CHECK(changes.size() == 6);
+    if (changes.size() == 6) {
+        CHECK(changes[0].kind == Kind::AddPage && changes[0].page == 1);
+        CHECK(changes[1].kind == Kind::AddLayer && changes[1].page == 1 && changes[1].index == 1);
+        CHECK(changes[2].kind == Kind::SetLayerVisibility && !changes[2].visible);
+        CHECK(changes[3].kind == Kind::MoveLayer && changes[3].index == 1 && changes[3].destination == 0);
+        CHECK(changes[4].kind == Kind::DeleteLayer && changes[4].index == 0);
+        CHECK(changes[5].kind == Kind::DeletePage && changes[5].page == 1);
+    }
+    canvas.appendPage();
+    CHECK(changes.size() == 7 && changes.back().kind == Kind::AddPage);
+    canvas.goToPage(1);
+    canvas.prevPage();
+    CHECK(changes.size() == 7); // navigation is local
+}
+
+static void TestApplyRemoteStructure() {
+    Canvas source, target;
+    int echoed = 0;
+    target.SetStructureObserver([&](const Canvas::StructureChange&) { ++echoed; });
+    source.SetStructureObserver([&](const Canvas::StructureChange& c) { CHECK(target.ApplyRemoteStructure(c)); });
+    source.newPage();
+    source.addLayer();
+    source.setLayerVisible(1, false);
+    CHECK(target.pageCount() == 2);
+    CHECK(target.page(1).layers.size() == 2 && !target.page(1).layers[1].visible);
+    source.moveLayer(1, -1);
+    CHECK(!target.page(1).layers[0].visible);
+    source.deleteLayer(0);
+    source.deletePage(1);
+    CHECK(target.pageCount() == 1);
+    CHECK(echoed == 0);
+    CHECK(!target.ApplyRemoteStructure({Canvas::StructureChange::Kind::DeletePage, 0}));
+}
+
+static void TestHistoryObserver() {
+    Canvas canvas;
+    std::vector<std::pair<UndoTree::ChangeKind, uint64_t>> changes;
+    canvas.GetTree().SetChangeObserver([&](UndoTree::ChangeKind kind, const Action& action) {
+        changes.emplace_back(kind, action.itemId);
+    });
+    auto root = canvas.GetTree().GetCurrent();
+    CHECK(canvas.AddStroke(Tool::Pen, Color(0x123456), 2.0f, {{1, 2}, {3, 4}}));
+    auto stroke = canvas.GetTree().GetCurrent();
+    uint64_t id = stroke->action->itemId;
+    canvas.Undo();
+    canvas.Redo();
+    canvas.GoTo(root);
+    canvas.GoTo(stroke);
+    CHECK(changes.size() == 5);
+    if (changes.size() == 5) {
+        CHECK(changes[0].first == UndoTree::ChangeKind::Add);
+        CHECK(changes[1].first == UndoTree::ChangeKind::Undo);
+        CHECK(changes[2].first == UndoTree::ChangeKind::Redo);
+        CHECK(changes[3].first == UndoTree::ChangeKind::Undo);
+        CHECK(changes[4].first == UndoTree::ChangeKind::Redo);
+        for (const auto& change : changes) CHECK(change.second == id);
+    }
+    canvas.GetTree().SetChangeObserver({});
+    canvas.Undo();
+    CHECK(changes.size() == 5);
+}
+
+static void TestStrokeLocationsSurviveReload() {
+    Canvas original;
+    original.appendPage();
+    original.goToPage(1);
+    original.addLayer();
+    CHECK(original.AddStroke(Tool::Pen, Color(0x123456), 2.0f,
+                             {{1, 2}, {3, 4}}));
+    ShapeParams shape;
+    CHECK(original.AddShape(shape));
+    NoteSummary note;
+    std::string bytes;
+    CHECK(WriteNoteBytes(note, original.GetTree(), {}, bytes));
+    Canvas loaded;
+    CHECK(ReadNoteBytes(bytes, note, &loaded.GetTree()));
+    loaded.Replay();
+    CHECK(loaded.pageCount() == 2);
+    if (loaded.pageCount() == 2) {
+        CHECK(loaded.page(1).layers.size() == 2);
+        if (loaded.page(1).layers.size() == 2) {
+            CHECK(loaded.page(1).layers[0].strokes.empty());
+            CHECK(loaded.page(1).layers[1].strokes.size() == 2);
+        }
+    }
+}
+
+static void TestCanvasLayoutRoundTrip() {
+    Canvas source, restored;
+    source.newPage();
+    source.addLayer();
+    CHECK(source.AddStroke(Tool::Pen, Color(0x123456), 2, {{1, 2}, {3, 4}}));
+    source.moveLayer(1, -1);
+    source.setLayerVisible(0, false);
+    source.deletePage(0);
+    source.appendPage();
+    source.InitializeCollaborationLayout();
+    source.CaptureLayout();
+    std::string bytes;
+    NoteSummary note;
+    CHECK(WriteNoteBytes(note, source.GetTree(), {}, bytes));
+    CHECK(ReadNoteBytes(bytes, note, &restored.GetTree()));
+    restored.Replay();
+    CHECK(restored.pageCount() == 2);
+    CHECK(restored.page(0).layers.size() == 2);
+    CHECK(!restored.page(0).layers[0].visible);
+    CHECK(restored.page(0).layers[0].strokes.size() == 1);
+    CHECK(restored.page(1).layers[0].strokes.empty());
+    restored.Undo();
+    CHECK(restored.page(0).layers[0].strokes.empty());
+}
+
 int main() {
+    TestCanvasLayoutRoundTrip();
+    TestApplyRemoteStructure();
+    TestStructureObserver();
+    TestHistoryObserver();
+    TestStrokeLocationsSurviveReload();
     TestUndoRedo();
     TestMoveResizeDelete();
     TestNoChangeRecordsNothing();

@@ -39,6 +39,30 @@ func UploadNoteFile(storage *storage.FileStore) http.HandlerFunc {
 			return
 		}
 
+		fileHash := userSel.GetDataHash([]byte(fileName))
+
+		noteId, err := q.GetNoteID(r.Context(), userId, fileHash)
+
+		if err != nil {
+			logger.Error("Failed to get note id", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		collab, err := q.GetNoteCollab(r.Context(), noteId)
+
+		if err != nil {
+			logger.Error("Failed to get if note is collaborating", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		if collab {
+			logger.Error("Note is being collaborated on")
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
 		err = storage.StoreNote(r.Context(), r.Body, fileName, userId, userSel, q)
 
 		if err != nil {
@@ -124,6 +148,20 @@ func UploadSharedNoteFile(storage *storage.FileStore) http.HandlerFunc {
 
 		if err != nil {
 			logger.Error("Failed to get shared note id", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		collab, err := q.GetNoteCollab(r.Context(), noteId)
+
+		if err != nil {
+			logger.Error("Failed to get if note is collaborating", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		if collab {
+			logger.Error("Note is being collaborated on")
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
@@ -447,6 +485,29 @@ func CopySharedNote(storage *storage.FileStore) http.HandlerFunc {
 			return
 		}
 
+		nameHash := ownerSel.GetDataHash([]byte(info.FileName))
+
+		noteId, err := q.GetNoteID(r.Context(), ownerId, nameHash)
+
+		if err != nil {
+			logger.Error("Failed to get note id", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		// If the perm doesn't exist, then the query will
+		// return no rows, and an error, so I don't actually
+		// need the permissions returned, just that they are there.
+		// You should be able to copy a note you only have share
+		// access to.
+		_, err = q.GetSharePermission(r.Context(), copierId, noteId)
+
+		if err != nil {
+			logger.Error("Failed to get note permission", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
 		err = storage.CopyNote(
 			r.Context(),
 			info.FileName, info.CopyName,
@@ -643,6 +704,30 @@ func DeleteNoteFile(storage *storage.FileStore) http.HandlerFunc {
 		}
 
 		q, tx := middleware.GetQueries(r.Context())
+
+		nameHash := userSel.GetDataHash([]byte(info.FileName))
+
+		noteId, err := q.GetNoteID(r.Context(), userId, nameHash)
+
+		if err != nil {
+			logger.Error("Failed to get note id", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		collab, err := q.GetNoteCollab(r.Context(), noteId)
+
+		if err != nil {
+			logger.Error("Failed to get if note is collaborating", "error", err)
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+
+		if collab {
+			logger.Error("Note is being collaborated on")
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 
 		err = storage.DeleteNote(r.Context(), info.FileName, userId, userSel, q)
 

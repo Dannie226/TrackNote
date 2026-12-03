@@ -1,5 +1,6 @@
 #include "Tree.hpp"
 #include <algorithm>
+#include <random>
 #include <stdexcept>
 #include <variant>
 
@@ -18,9 +19,40 @@ void UndoTree::AddAction(Action a) {
     current->nextAction = childIndex;
     current->redoIndex = childIndex + 1;
     current = current->children[childIndex];
+    if (changeObserver) changeObserver(ChangeKind::Add, *current->action);
 }
 
-size_t UndoTree::GetItemID() { return nextItemId++; }
+uint64_t UndoTree::GetItemID() {
+    if (!collaborationIds) return nextItemId++;
+    static thread_local std::mt19937_64 random(std::random_device{}());
+    return (random() & ((uint64_t{1} << 62) - 1)) | (uint64_t{1} << 62);
+}
+
+SharedRef<UndoTree::Node> UndoTree::CopyFrom(const UndoTree& source,
+                                            const SharedRef<Node>& saved) {
+    SharedRef<Node> newSaved;
+    root = MakeShared<Node>();
+    std::vector<std::pair<SharedRef<Node>, SharedRef<Node>>> work{{source.root, root}};
+    while (!work.empty()) {
+        auto [original, copy] = std::move(work.back());
+        work.pop_back();
+        copy->action = original->action;
+        copy->nextAction = original->nextAction;
+        copy->redoIndex = original->redoIndex;
+        if (original == saved) newSaved = copy;
+        if (original == source.current) current = copy;
+        for (const auto& child : original->children) {
+            auto node = MakeShared<Node>();
+            node->parentRef = WeakRef<Node>(copy);
+            copy->children.push_back(node);
+            work.emplace_back(child, node);
+        }
+    }
+    nextItemId = source.nextItemId;
+    layout = source.layout;
+    layoutLocations = source.layoutLocations;
+    return newSaved;
+}
 
 bool UndoTree::CanUndo() const { return current.Data() != root.Data(); }
 bool UndoTree::CanRedo() const {
@@ -38,6 +70,7 @@ SharedRef<Action> UndoTree::Undo() {
     current->redoIndex = current->nextAction;
     current->nextAction = current->children.size();
 
+    if (changeObserver) changeObserver(ChangeKind::Undo, *undone->action);
     return undone->action;
 }
 
@@ -55,6 +88,7 @@ SharedRef<Action> UndoTree::Redo() {
 
     current = next;
 
+    if (changeObserver) changeObserver(ChangeKind::Redo, *next->action);
     return next->action;
 }
 
@@ -152,4 +186,8 @@ void UndoTree::GotoNode(SharedRef<Node> node,
     // Finally, update the current node
     // to be the set node
     current = node;
+    if (changeObserver) {
+        for (const auto& action : undos) changeObserver(ChangeKind::Undo, *action);
+        for (const auto& action : redos) changeObserver(ChangeKind::Redo, *action);
+    }
 }

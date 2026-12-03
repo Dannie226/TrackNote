@@ -1,7 +1,11 @@
 cmake_minimum_required(VERSION 3.20)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-set(CMAKE_BUILD_TYPE DEBUG)
+# set(CMAKE_BUILD_TYPE DEBUG)
+
+if (NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release)
+endif()
 
 # Oldest macOS the app runs on. Set before project(), ignored elsewhere
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Oldest macOS to run on")
@@ -26,12 +30,16 @@ add_executable(TrackNote
     src/main.cpp
     src/auth/Auth.cpp
     src/auth/Http.cpp
+    src/auth/DuplexStream.cpp
+    src/auth/CollaborationSession.cpp
     src/auth/ProviderLogin.cpp
     src/auth/Session.cpp
     src/ui/App.cpp
     src/ui/LoginScreen.cpp
     src/ui/LibraryScreen.cpp
     src/ui/CanvasCue.cpp
+    src/ui/PageBackground.cpp
+    src/ui/TemplatePicker.cpp
     src/ui/Theme.cpp
     src/ui/Widgets.cpp
     src/ui/Sidebar.cpp
@@ -39,7 +47,10 @@ add_executable(TrackNote
     src/ui/PluginsScreen.cpp
     src/ui/PluginCommandsWindow.cpp
     src/ui/OpenFolder.cpp
+    src/ui/AccountScreen.cpp
     src/ui/SettingsScreen.cpp
+    src/ui/SavePrompt.cpp
+    src/ui/RecoveryPrompt.cpp
     src/ui/ShareDialog.cpp
     src/ui/MarkdownView.cpp
     src/ui/EditorScreen.cpp
@@ -50,6 +61,9 @@ add_executable(TrackNote
     src/ui/ImageTexture.cpp
     src/ui/TrackpadAreaWindow.cpp
     src/ui/Shortcuts.cpp
+    src/ui/ScreenOverlay.cpp
+    src/ui/GlobalHotkey.cpp
+    src/ui/AppearanceSettings.cpp
 
     src/abstrack/Launcher.cpp
     src/abstrack/ui/AreaEditor.cpp
@@ -83,6 +97,16 @@ add_executable(TrackNote
 
     # Lets plugins draw on the open note
     src/plugins/CanvasPluginHost.cpp
+
+        src/ml/GlyphImage.cpp
+
+        ../packaging/AppPaths.cpp
+        src/ml/StrokeExport.h
+        src/ml/NoteIndex.h
+        src/ml/TextIndex.h
+        src/ml/Speech.h
+        src/audio/Audio.cpp
+
 )
 # MT's DrawingController isn't built into the app. Its Stroke and Color
 # share names with the app's, and two types with one name crash at runtime
@@ -99,6 +123,7 @@ target_include_directories(TrackNote PRIVATE
 )
 
 target_include_directories(TrackNote PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/libraries/miniaudio
     ${CMAKE_CURRENT_SOURCE_DIR}/libraries/stb_image
 )
 
@@ -170,6 +195,9 @@ target_link_libraries(TrackNote PRIVATE
         tracknote_tools
         tracknote_plugin_runtime
         tracknote_account
+        tracknote_settings
+        tracknote_templates
+        tracknote_recovery
 )
 
 # Fonts are read from the source tree, so the app runs from any folder
@@ -192,7 +220,7 @@ add_executable(AbsTrackGui
     src/ui/Theme.cpp
 )
 target_include_directories(AbsTrackGui PRIVATE src)
-target_link_libraries(AbsTrackGui PRIVATE glfw imgui glad)
+target_link_libraries(AbsTrackGui PRIVATE glfw imgui glad tracknote_settings)
 target_compile_definitions(AbsTrackGui PRIVATE
     TRACKNOTE_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets"
 )
@@ -220,7 +248,8 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_executable(abstrack_linux_poll
         src/abstrack/tracking/linux_poll/poll.c
         src/abstrack/tracking/linux_poll/device.c
-        src/abstrack/tracking/linux_poll/write.c)
+        src/abstrack/tracking/linux_poll/write.c
+    )
     set_target_properties(abstrack_linux_poll PROPERTIES
         OUTPUT_NAME linux_poll
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/abstrack")
@@ -266,6 +295,9 @@ add_library(tracknote_tools STATIC
     src/editor/Canvas.cpp
     src/editor/CommentBoard.cpp
     src/editor/PageJump.cpp
+    src/editor/Autosave.cpp
+    src/editor/Overlay.cpp
+    src/editor/SaveRules.cpp
     src/undo/Tree.cpp
 )
 
@@ -322,6 +354,64 @@ target_include_directories(tracknote_library PUBLIC src)
 # The note file holds the undo tree
 target_link_libraries(tracknote_library PUBLIC tracknote_tools)
 
+# Settings kept between runs, for TrackNote and the absolute tracking app,
+# and the user folder they and plugins go in. No UI code. The hotkey map
+# it reads and writes (src/abstrack/ui/Hotkeys.cpp) is built into each
+# program that uses it
+add_library(tracknote_settings STATIC
+    src/settings/AppPaths.cpp
+    src/settings/SettingsFile.cpp
+)
+target_include_directories(tracknote_settings PUBLIC src)
+target_include_directories(tracknote_settings PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/json/include
+)
+
+add_executable(SettingsFileTests
+    tests/SettingsFileTests.cpp
+    src/abstrack/ui/Hotkeys.cpp
+)
+target_link_libraries(SettingsFileTests PRIVATE tracknote_settings)
+add_test(NAME SettingsFileTests COMMAND SettingsFileTests)
+
+# Templates new notes start from, kept in the user folder. No UI code
+add_library(tracknote_templates STATIC
+    src/templates/Templates.cpp
+)
+target_include_directories(tracknote_templates PUBLIC src)
+target_link_libraries(tracknote_templates PUBLIC
+    tracknote_library
+    tracknote_settings
+)
+
+# Recovery copies of unsaved notes, kept in the user's TrackNote folder
+# so a crash doesn't lose them. Plain files, no UI code
+add_library(tracknote_recovery STATIC
+    src/recovery/RecoveryStore.cpp
+    src/recovery/RestoreRules.cpp
+)
+target_include_directories(tracknote_recovery PUBLIC src)
+target_include_directories(tracknote_recovery PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/libraries/json/include
+)
+target_link_libraries(tracknote_recovery PUBLIC tracknote_settings)
+
+add_executable(RecoveryStoreTests
+    tests/RecoveryStoreTests.cpp
+    src/abstrack/ui/Hotkeys.cpp
+)
+target_link_libraries(RecoveryStoreTests PRIVATE tracknote_recovery
+                      tracknote_library)
+add_test(NAME RecoveryStoreTests COMMAND RecoveryStoreTests)
+
+add_executable(RestoreRulesTests
+    tests/RestoreRulesTests.cpp
+    src/abstrack/ui/Hotkeys.cpp
+)
+target_link_libraries(RestoreRulesTests PRIVATE tracknote_recovery
+                      tracknote_tools)
+add_test(NAME RestoreRulesTests COMMAND RestoreRulesTests)
+
 # Plugin manifests (see PluginFormat.md). No Lua or UI code, so tests
 # can link it without a window
 add_library(tracknote_plugins STATIC
@@ -336,6 +426,8 @@ add_library(tracknote_plugins STATIC
 )
 
 target_include_directories(tracknote_plugins PUBLIC src)
+# The plugins folder is in the user folder AppDataFolder finds
+target_link_libraries(tracknote_plugins PUBLIC tracknote_settings)
 # nlohmann/json reads plugin.json. Only the .cpp files include it
 target_include_directories(tracknote_plugins PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/libraries/json/include
@@ -391,7 +483,7 @@ target_compile_definitions(ExamplePluginsTests PRIVATE
 )
 add_test(NAME ExamplePluginsTests COMMAND ExamplePluginsTests)
 set_tests_properties(ExamplePluginsTests PROPERTIES TIMEOUT 60)
-# 
+#
 # add_executable(LibraryTests tests/LibraryTests.cpp)
 # target_link_libraries(LibraryTests PRIVATE tracknote_library)
 # add_test(NAME LibraryTests COMMAND LibraryTests)
@@ -421,6 +513,29 @@ add_executable(TextBoxSaveTests tests/TextBoxSaveTests.cpp)
 target_link_libraries(TextBoxSaveTests PRIVATE tracknote_library)
 add_test(NAME TextBoxSaveTests COMMAND TextBoxSaveTests)
 
+# The screen overlay's state and saving its drawing as a note
+add_executable(OverlayTests tests/OverlayTests.cpp)
+target_link_libraries(OverlayTests PRIVATE tracknote_library)
+add_test(NAME OverlayTests COMMAND OverlayTests)
+
+# Templates, making notes from them, and page backgrounds
+add_executable(TemplateTests tests/TemplateTests.cpp)
+target_link_libraries(TemplateTests PRIVATE tracknote_templates)
+add_test(NAME TemplateTests COMMAND TemplateTests)
+
+# When autosave decides the open note should be saved
+add_executable(AutosaveTests tests/AutosaveTests.cpp)
+target_link_libraries(AutosaveTests PRIVATE tracknote_tools)
+add_test(NAME AutosaveTests COMMAND AutosaveTests)
+
+add_executable(ViewZoomTests tests/ViewZoomTests.cpp)
+target_link_libraries(ViewZoomTests PRIVATE tracknote_tools)
+add_test(NAME ViewZoomTests COMMAND ViewZoomTests)
+
+add_executable(SaveRulesTests tests/SaveRulesTests.cpp)
+target_link_libraries(SaveRulesTests PRIVATE tracknote_tools)
+add_test(NAME SaveRulesTests COMMAND SaveRulesTests)
+
 # Typing a page number to jump to in quick view
 add_executable(PageJumpTests tests/PageJumpTests.cpp)
 target_link_libraries(PageJumpTests PRIVATE tracknote_tools)
@@ -437,6 +552,50 @@ add_executable(ReadModeTests
 target_include_directories(ReadModeTests PRIVATE src)
 target_link_libraries(ReadModeTests PRIVATE tracknote_tools glfw)
 add_test(NAME ReadModeTests COMMAND ReadModeTests)
+
+if (CMAKE_SYSTEM_NAME STREQUAL Linux)
+    find_package(Threads REQUIRED)
+    add_executable(MobileInputTests
+        tests/MobileInputTests.cpp
+        src/input/AndroidTouchBackend.cpp
+        src/input/InputManager.cpp
+        src/gestures/GestureMatcher.cpp
+        src/gestures/GestureBridge.cpp
+    )
+    target_include_directories(MobileInputTests PRIVATE src libraries/json/include)
+    # GLFW is only here for its clock, so no OpenGL headers are needed
+    target_compile_definitions(MobileInputTests PRIVATE GLFW_INCLUDE_NONE)
+    target_link_libraries(MobileInputTests PRIVATE
+        tracknote_tools glfw OpenSSL::Crypto Threads::Threads)
+    add_test(NAME MobileInputTests COMMAND MobileInputTests)
+endif()
+
+
+# The editor's shortcuts, the app settings' defaults and zooming about the
+# canvas center. ImGui only for key names, so no window is needed
+add_executable(ShortcutsTests
+    tests/ShortcutsTests.cpp
+    src/ui/Shortcuts.cpp
+    src/abstrack/ui/HotkeyEditor.cpp
+    src/abstrack/ui/Hotkeys.cpp
+)
+target_include_directories(ShortcutsTests PRIVATE src)
+target_link_libraries(ShortcutsTests PRIVATE tracknote_tools imgui)
+add_test(NAME ShortcutsTests COMMAND ShortcutsTests)
+
+# Switching themes, the accent and the UI scale. ImGui only for its
+# style, so no window is needed. The fonts aren't loaded
+add_executable(ThemeTests tests/ThemeTests.cpp src/ui/Theme.cpp
+    src/ui/PageBackground.cpp)
+if(APPLE)
+    target_sources(ThemeTests PRIVATE src/MacBundle/BundlePaths.cpp)
+endif()
+target_include_directories(ThemeTests PRIVATE src)
+target_compile_definitions(ThemeTests PRIVATE
+    TRACKNOTE_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+)
+target_link_libraries(ThemeTests PRIVATE imgui tracknote_tools)
+add_test(NAME ThemeTests COMMAND ThemeTests)
 
 # Markdown for text boxes. No UI code
 add_library(tracknote_markdown STATIC
@@ -477,6 +636,10 @@ add_test(NAME PluginTransferTests COMMAND PluginTransferTests)
 # Account checks done before anything goes to the server
 add_library(tracknote_account STATIC
     src/account/Account.cpp
+    src/account/Collaboration.cpp
+    src/account/CollaborationLog.cpp
+    src/account/CollaborationProtocol.cpp
+    src/account/CollaborationEvents.cpp
     src/account/Sharing.cpp
     src/account/SharedNotes.cpp
     src/account/CloudNotes.cpp
@@ -506,16 +669,46 @@ target_link_libraries(CloudNotesTests PRIVATE tracknote_account)
 target_include_directories(CloudNotesTests PRIVATE libraries/json/include)
 add_test(NAME CloudNotesTests COMMAND CloudNotesTests)
 
+add_executable(CollaborationLogTests tests/CollaborationLogTests.cpp)
+target_link_libraries(CollaborationLogTests PRIVATE tracknote_account)
+add_test(NAME CollaborationLogTests COMMAND CollaborationLogTests)
+
+add_executable(CollaborationProtocolTests tests/CollaborationProtocolTests.cpp)
+target_link_libraries(CollaborationProtocolTests PRIVATE tracknote_account)
+target_include_directories(CollaborationProtocolTests PRIVATE libraries/json/include)
+add_test(NAME CollaborationProtocolTests COMMAND CollaborationProtocolTests)
+
+add_executable(CollaborationSessionTests
+    tests/CollaborationSessionTests.cpp
+    src/auth/CollaborationSession.cpp
+    src/auth/DuplexStream.cpp
+    src/auth/Http.cpp
+    src/auth/Session.cpp
+)
+target_link_libraries(CollaborationSessionTests PRIVATE tracknote_account tracknote_tools tracknote_oidc CURL::libcurl)
+target_include_directories(CollaborationSessionTests PRIVATE libraries/json/include)
+add_test(NAME CollaborationSessionTests COMMAND CollaborationSessionTests)
+
 if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         target_sources(TrackNote PRIVATE
                 src/LinuxDrawing/LinuxDrawingBackend.hpp
                 src/LinuxDrawing/LinuxDrawingBackend.cpp
+                src/input/AndroidTouchBackend.cpp
         )
+        target_include_directories(TrackNote PRIVATE libraries/json/include)
         target_compile_definitions(TrackNote PRIVATE TRACK_LINUX)
         add_subdirectory(src/LinuxDrawing/poll)
         # OpenFolder waits for xdg-open on a thread
         find_package(Threads REQUIRED)
         target_link_libraries(TrackNote PRIVATE Threads::Threads)
+        # The overlay's key in every app, with XGrabKey. Without Xlib it
+        # works in TrackNote only, like on Wayland
+        find_package(X11)
+        if (X11_FOUND)
+                target_link_libraries(TrackNote PRIVATE X11::X11)
+                target_compile_definitions(TrackNote PRIVATE TRACKNOTE_X11)
+        endif()
+        target_link_libraries(TrackNote PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
 
         install(TARGETS TrackNote linux_poll DESTINATION bin)
         install(CODE "execute_process (
@@ -541,6 +734,18 @@ elseif (CMAKE_SYSTEM_NAME STREQUAL Windows)
                 comctl32
                 shell32 # ShellExecuteW, for Open folder
         )
+        if (MINGW)
+            # So users don't need the compiler's runtime DLLs
+            target_link_options(TrackNote PRIVATE -static-libgcc -static-libstdc++ -static)
+            target_link_options(AbsTrackGui PRIVATE -static-libgcc -static-libstdc++ -static)
+        endif()
+
+        install(TARGETS TrackNote AbsTrackGui RUNTIME DESTINATION .)
+        if (TARGET pdfium)
+            install(FILES "${PDFium_DIR}/bin/pdfium.dll" DESTINATION .)
+        endif()
+        install(DIRECTORY assets/ DESTINATION assets)
+        install(FILES libraries/LICENSES.md DESTINATION .)
 elseif (CMAKE_SYSTEM_NAME STREQUAL Darwin)
     target_sources(TrackNote PRIVATE
         src/MacTrackpad/MacTouchpadBackend.cpp
@@ -549,9 +754,18 @@ elseif (CMAKE_SYSTEM_NAME STREQUAL Darwin)
     target_compile_definitions(TrackNote PRIVATE TRACK_MACOS)
     # MultitouchSupport is private, so it isn't on the default path
     target_link_options(TrackNote PRIVATE
+            -F/System/Library/PrivateFrameworks
+            "SHELL:-framework MultitouchSupport"
+            "SHELL:-framework CoreFoundation"
+            "SHELL:-framework CoreAudio"
+            "SHELL:-framework AudioToolbox"
+    )
+    target_link_options(TrackNote PRIVATE
         -F/System/Library/PrivateFrameworks
         "SHELL:-framework MultitouchSupport"
         "SHELL:-framework CoreFoundation"
+        # Hot keys for the overlay's key in every app
+        "SHELL:-framework Carbon"
     )
 endif()
 

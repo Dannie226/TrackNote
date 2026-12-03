@@ -14,8 +14,9 @@
 #include <string>
 #include <vector>
 
-static constexpr float kSidebarWidth = 210.0f;
-static constexpr float kHeaderHeight = 116.0f;
+// One row like the other screens, or two when the window is too narrow
+static constexpr float kHeaderHeight = 88.0f;
+static constexpr float kTallHeaderHeight = 116.0f;
 static constexpr float kBarHeight = 50.0f;
 static constexpr float kPad = 32.0f;
 static constexpr float kCardHeight = 210.0f;
@@ -201,12 +202,10 @@ static void DrawCopyDialog(App& app) {
     ImGui::EndPopup();
 }
 
-static void DrawHeader(App& app, ImVec2 origin, float width) {
+// Returns the header's height
+static float DrawHeader(App& app, ImVec2 origin, float width) {
     LibraryUi& ui = app.libraryUi;
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(origin,
-                        ImVec2(origin.x + width, origin.y + kHeaderHeight),
-                        Palette::HeaderBg);
 
     std::string greeting = "Welcome back, " + FirstName(app.UserName());
     std::string where = UsingDisk(app)
@@ -214,19 +213,33 @@ static void DrawHeader(App& app, ImVec2 origin, float width) {
                             : " sample notes";
     std::string summary =
         "You have " + std::to_string(app.library.CountNotes("")) + where;
-    ui::DrawText(draw, app.fonts.heading,
-                 ImVec2(origin.x + kPad, origin.y + 14), Palette::Text,
-                 greeting.c_str());
-    ui::DrawText(draw, app.fonts.body, ImVec2(origin.x + kPad, origin.y + 40),
-                 Palette::TextMuted,
-                 ui::Ellipsize(app.fonts.body, summary, width * 0.4f).c_str());
+
+    float folderWidth = ui::Measure(app.fonts.medium, "Notes Folder").x + 64;
+    float publicWidth = ui::Measure(app.fonts.medium, "Copy public note...").x + 24;
+    float newWidth = ui::Measure(app.fonts.medium, "New Note").x + 64;
+    float searchWidth = std::min(260.0f, std::max(140.0f, width * 0.22f));
+    float actions = folderWidth + publicWidth + newWidth + searchWidth + 36;
+    // The buttons go beside the greeting when it fits, and a long folder
+    // path in the summary is cut short to make room
+    float room = width - 2 * kPad - 24 - actions;
+    bool oneRow =
+        room >= std::max(160.0f, ui::Measure(app.fonts.heading,
+                                              greeting.c_str()).x);
+    summary = ui::Ellipsize(app.fonts.body, summary,
+                            oneRow ? room : width * 0.4f);
+    float height = oneRow ? kHeaderHeight : kTallHeaderHeight;
+    draw->AddRectFilled(origin, ImVec2(origin.x + width, origin.y + height),
+                        Palette::HeaderBg);
+    float textY = origin.y + (oneRow ? 24 : 14);
+    ui::DrawText(draw, app.fonts.heading, ImVec2(origin.x + kPad, textY),
+                 Palette::Text, greeting.c_str());
+    ui::DrawText(draw, app.fonts.body, ImVec2(origin.x + kPad, textY + 28),
+                 Palette::TextMuted, summary.c_str());
 
     // Laid out from the right edge
     float right = origin.x + width - kPad;
-    // Actions use a second row so public copying does not overlap the greeting.
-    float y = origin.y + 65;
+    float y = origin.y + (oneRow ? 25 : 65);
 
-    float folderWidth = ui::Measure(app.fonts.medium, "Notes Folder").x + 64;
     ImGui::SetCursorScreenPos(ImVec2(right - folderWidth, y));
     if (ui::Button("##notes-folder-button", app.fonts, Icon::HardDrive,
                    "Notes Folder", false)) {
@@ -236,38 +249,43 @@ static void DrawHeader(App& app, ImVec2 origin, float width) {
     DrawNotesFolderPopup(app);
 
     right -= folderWidth + 12;
-    float publicWidth = ui::Measure(app.fonts.medium, "Copy public note...").x + 24;
     ImGui::SetCursorScreenPos(ImVec2(right - publicWidth, y));
     ImGui::BeginDisabled(!app.server.Ready() || ui.copying.task.valid());
     if (ImGui::Button("Copy public note...", ImVec2(publicWidth, 38)))
         AskToCopy(app, nullptr, CopyUi::Kind::Public);
     ImGui::EndDisabled();
-    float newWidth = ui::Measure(app.fonts.medium, "New Note").x + 64;
+    // Says why it's grayed out, since a disabled button gets no tooltip
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled |
+                             ImGuiHoveredFlags_DelayNormal)) {
+        ImGui::SetTooltip("%s", !app.server.Ready()
+                                    ? "Log in to copy a public note from its "
+                                      "link or ID"
+                                : ui.copying.task.valid()
+                                    ? "Copying a note..."
+                                    : "Copy a public note into your library "
+                                      "from its link or ID");
+    }
     right -= publicWidth + 12;
     ImGui::SetCursorScreenPos(ImVec2(right - newWidth, y));
     if (ui::Button("##new-note", app.fonts, Icon::FilePlus, "New Note", true)) {
-        std::string id = app.library.CreateNote(ui.query.folderId, app.now);
-        if (!id.empty()) {
-            app.OpenNote(id);
-        }
+        OpenTemplatePicker(app);
     }
+    DrawTemplatePicker(app);
 
     right -= newWidth + 12;
-    float searchWidth = std::min(260.0f, std::max(140.0f, width * 0.22f));
     ImGui::SetCursorScreenPos(ImVec2(right - searchWidth, y + 1));
     if (ui::SearchBox("##search", app.fonts, ui.search, sizeof(ui.search),
                       searchWidth, "Search notes, tags...")) {
         ui.query.search = ui.search;
     }
+    return height;
 }
 
 // Views first, then a chip per tag, then sort and layout on the right
-static void DrawFilterBar(App& app, ImVec2 origin, float width) {
+// Returns its height, taller while it shows a scrollbar
+static float DrawFilterBar(App& app, ImVec2 origin, float width) {
     LibraryUi& ui = app.libraryUi;
     LibraryQuery& query = ui.query;
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(origin, ImVec2(origin.x + width, origin.y + kBarHeight),
-                        Palette::BarBg);
 
     struct ViewChip {
         const char* label;
@@ -278,6 +296,31 @@ static void DrawFilterBar(App& app, ImVec2 origin, float width) {
                               {"Recently Edited", LibraryView::Recent},
                               {"Shared with Me", LibraryView::Shared},
                               {"My Cloud", LibraryView::Cloud}};
+    std::string sortText =
+        std::string(SortLabel(query.sortKey)) + "  " + Icon::ChevronDown;
+    float sortWidth = ui::Measure(app.fonts.medium, sortText.c_str()).x;
+
+    // The views and the sort and layout controls always show whole. A
+    // window too narrow for them scrolls the bar instead of overlapping
+    float viewsWidth = kPad;
+    for (const ViewChip& chip : views) {
+        bool star = chip.view == LibraryView::Favorites;
+        viewsWidth +=
+            ui::Measure(app.fonts.body, chip.label).x + 20 + (star ? 16 : 0) + 8;
+    }
+    float controlsWidth = sortWidth + 178 + kPad; // from the order button
+    float inner = std::max(width, viewsWidth + 16 + controlsWidth);
+    float height =
+        kBarHeight + (inner > width ? ImGui::GetStyle().ScrollbarSize : 0);
+    ImGui::SetCursorScreenPos(origin);
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, Palette::BarBg);
+    ImGui::SetNextWindowContentSize(ImVec2(inner, kBarHeight));
+    ImGui::BeginChild("##filter-bar", ImVec2(width, height), 0,
+                      ImGuiWindowFlags_HorizontalScrollbar);
+    origin = ImGui::GetCursorScreenPos();
+    width = inner;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+
     ImGui::SetCursorScreenPos(ImVec2(origin.x + kPad, origin.y + 12));
     for (const ViewChip& chip : views) {
         bool selected = query.view == chip.view && query.tag.empty();
@@ -299,7 +342,7 @@ static void DrawFilterBar(App& app, ImVec2 origin, float width) {
     }
 
     // Tags stop before the sort controls instead of overlapping them
-    float tagLimit = origin.x + width - 360;
+    float tagLimit = origin.x + width - controlsWidth - 16;
     for (const std::string& tag : app.library.AllTags()) {
         float chipWidth = ui::Measure(app.fonts.body, tag.c_str()).x + 20;
         if (ImGui::GetCursorScreenPos().x + chipWidth > tagLimit) {
@@ -327,12 +370,9 @@ static void DrawFilterBar(App& app, ImVec2 origin, float width) {
     }
 
     // Sort by date opened, date created, tag, or name
-    std::string sortText =
-        std::string(SortLabel(query.sortKey)) + "  " + Icon::ChevronDown;
-    float sortWidth = ui::Measure(app.fonts.medium, sortText.c_str()).x;
     float sortX = right - 84 - sortWidth;
     ui::DrawText(draw, app.fonts.body, ImVec2(sortX - 56, origin.y + 17),
-                 Palette::Rgb(0x5E574B), "Sort by:");
+                 Palette::TextMuted, "Sort by:");
     ImGui::SetCursorScreenPos(ImVec2(sortX, origin.y + 11));
     if (ImGui::InvisibleButton("##sort", ImVec2(sortWidth, 28))) {
         ImGui::OpenPopup("##sort-menu");
@@ -360,6 +400,9 @@ static void DrawFilterBar(App& app, ImVec2 origin, float width) {
         ImGui::EndPopup();
     }
     ImGui::PopStyleVar();
+    ImGui::EndChild();
+    ImGui::PopStyleColor();
+    return height;
 }
 
 // The path to the open folder. Click any part to go back up
@@ -608,6 +651,186 @@ static void AskToDelete(App& app, const NoteSummary& note, bool fromCloud) {
     app.libraryUi.openDeleteDialog = true;
 }
 
+struct MoveUi {
+
+    bool askToOpen = false;
+    std::string noteId;
+    std::string folder;
+    std::string error;
+
+};
+
+static MoveUi gMove;
+static std::string gMoveNotice;
+
+static void AskToMove(const NoteSummary& note) {
+
+    gMove.noteId = note.id;
+    gMove.folder = note.folderId;
+    gMove.error.clear();
+    gMove.askToOpen = true;
+
+}
+
+static void ListFolders(App& app, const std::string& parent, int depth, std::vector<std::pair<const Folder*, int>>& out) {
+
+    if (depth > 16) {
+
+        return;
+
+    }
+
+    for (const Folder* folder : app.library.ChildFolders(parent)) {
+
+        out.push_back({folder, depth});
+        ListFolders(app, folder->id, depth + 1, out);
+
+    }
+
+}
+
+static std::string MoveNote(App& app, const NoteSummary& note, const std::string& folder) {
+
+    if (app.library.IsOnServer(note.id)) {
+
+        return "Only notes on this computer can be moved";
+
+    }
+
+    if (folder == note.folderId) {
+
+        return "It's already in that folder";
+
+    }
+
+    std::string name = note.id.substr(note.id.rfind('/') == std::string::npos ? 0 : note.id.rfind('/') + 1);
+    std::string dest = (folder.empty() ? "" : folder + "/") + name;
+
+    if (!DiskNoteSource::IsSafeNoteId(dest)) {
+
+        return "Cannot use that folder";
+
+    }
+
+    if (CopyNameTaken(app, dest)) {
+
+        return "A note of the same name already exists in that folder. Please rename one of the files and try again";
+
+    }
+
+    std::string title = note.title;
+
+    if (app.MoveNote(note.id, folder).empty()) {
+
+        return "Couldn't move the note. Check the folder permissions";
+
+    }
+
+    gMoveNotice = "Moved \"" + title + "\" to " + (folder.empty() ? std::string("My Library") : folder) + ".";
+    ShowCopyDestination(app, false, folder);
+    return "";
+
+}
+
+static void DrawMoveDialog(App& app) {
+
+    if (gMove.askToOpen) {
+
+        ImGui::OpenPopup("Move note");
+        gMove.askToOpen = false;
+
+    }
+
+    ImGui::SetNextWindowSize(ImVec2(420, 0));
+
+    if (!ImGui::BeginPopupModal("Move note", nullptr, ImGuiWindowFlags_NoResize)) {
+
+        return;
+
+    }
+
+    const NoteSummary* note = app.library.FindNote(gMove.noteId);
+
+    if (!note) {
+
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+
+    }
+
+    ImGui::TextWrapped("Move \"%s\" to:", note->title.c_str());
+    std::vector<std::pair<const Folder*, int>> folders;
+    ListFolders(app, "", 0, folders);
+
+    ImGui::BeginChild("##move-folders", ImVec2(0, 220), true);
+
+    if (ImGui::Selectable("My Library", gMove.folder.empty())) {
+
+        gMove.folder.clear();
+
+    }
+
+    for (const auto& [folder, depth] : folders) {
+
+        ImGui::PushID(folder->id.c_str());
+        ImGui::Indent(14.0 * (depth + 1));
+
+        if (ImGui::Selectable(folder->name.c_str(), gMove.folder == folder->id)) {
+
+            gMove.folder = folder->id;
+
+        }
+
+        ImGui::Unindent(14.0 * (depth + 1));
+        ImGui::PopID();
+
+    }
+
+    ImGui::EndChild();
+
+    bool same = gMove.folder == note->folderId;
+    ImGui::BeginDisabled(same);
+    bool move = ImGui::Button("Move");
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+
+    bool cancel = ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape);
+
+    if (same) {
+
+        ImGui::TextDisabled("It's already in that folder");
+
+    }
+
+    if (!gMove.error.empty()) {
+
+        ImGui::TextWrapped("%s", gMove.error.c_str());
+
+    }
+
+    if (move) {
+
+        gMove.error = MoveNote(app, *note, gMove.folder);
+
+        if (gMove.error.empty()) {
+
+            gMove.noteId.clear();
+            ImGui::CloseCurrentPopup();
+
+        }
+
+    } else if (cancel) {
+
+        gMove.noteId.clear();
+        ImGui::CloseCurrentPopup();
+
+    }
+
+    ImGui::EndPopup();
+
+}
+
 // What can be done to a note besides opening it. Notes shared with the
 // user can only be deleted by their owner
 static void DrawNoteMenu(App& app, const NoteSummary& note) {
@@ -623,6 +846,9 @@ static void DrawNoteMenu(App& app, const NoteSummary& note) {
     if (onDevice && UsingDisk(app) &&
         ImGui::MenuItem("Copy on this computer...", nullptr, false, !app.libraryUi.copying.task.valid()))
         AskToCopy(app, &note, CopyUi::Kind::Local);
+    if (onDevice && UsingDisk(app) && ImGui::MenuItem("Move to folder...")) {
+        AskToMove(note);
+    }
     bool shared = library.IsOnServer(note.id) && !cloudOnly;
     if ((library.IsInCloud(note.id) || shared) &&
         ImGui::MenuItem("Copy in cloud...", nullptr, false,
@@ -860,6 +1086,8 @@ static void FinishDownload(App& app) {
             canvas->second.Replay();
             canvas->second.Comments().Load(std::move(comments));
             canvas->second.MarkSaved();
+            // The listing doesn't say how the owner's pages look
+            app.library.SetBackground(result.id, stored.background);
         } else {
             app.editorUi.canvases.erase(canvas);
             result.error = "the file couldn't be read";
@@ -958,33 +1186,39 @@ void DrawLibraryScreen(App& app) {
     UpdateSharedNotes(app);
     FinishDownload(app);
     app.FinishCloudDelete();
-    DrawSidebar(app, kSidebarWidth);
+    ContentArea area = DrawSidebar(app);
 
-    ImVec2 window = ImGui::GetWindowPos();
     ImVec2 size = ImGui::GetWindowSize();
-    ImVec2 origin(window.x + kSidebarWidth, window.y);
-    float width = size.x - kSidebarWidth;
+    ImVec2 origin = area.origin;
+    float width = area.width;
 
-    DrawHeader(app, origin, width);
-    DrawFilterBar(app, ImVec2(origin.x, origin.y + kHeaderHeight), width);
+    float header = DrawHeader(app, origin, width);
+    float bar = DrawFilterBar(app, ImVec2(origin.x, origin.y + header), width);
 
     LibraryQuery& query = app.libraryUi.query;
     query.now = app.now;
     std::vector<const NoteSummary*> notes = app.library.Query(query);
 
     // Scrolling content below the bars
-    float top = kHeaderHeight + kBarHeight;
+    float top = header + bar;
     ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + top));
     ImGui::BeginChild("##library-content", ImVec2(width, size.y - top));
     ImGui::SetCursorPos(ImVec2(kPad, 22));
     float inner = ImGui::GetContentRegionAvail().x - kPad;
     DrawBreadcrumbs(app);
     if (!app.libraryUi.copying.notice.empty()) {
+        ImGui::SetCursorPosX(kPad);
         ImGui::TextWrapped("%s", app.libraryUi.copying.notice.c_str());
         if (app.libraryUi.copying.cloudNotice && !app.libraryUi.sharedError.empty()) {
+            ImGui::SetCursorPosX(kPad);
             ImGui::TextWrapped("The copy was created, but the list could not be refreshed.");
+            ImGui::SetCursorPosX(kPad);
             if (ImGui::Button("Refresh notes")) app.libraryUi.refreshShared = true;
         }
+    }
+    if (!gMoveNotice.empty()) {
+        ImGui::SetCursorPosX(kPad);
+        ImGui::TextWrapped("%s", gMoveNotice.c_str());
     }
     if (query.view == LibraryView::Shared ||
         query.view == LibraryView::Cloud) {
@@ -1034,4 +1268,5 @@ void DrawLibraryScreen(App& app) {
     ImGui::EndChild();
     DrawDeleteDialog(app);
     DrawCopyDialog(app);
+    DrawMoveDialog(app);
 }

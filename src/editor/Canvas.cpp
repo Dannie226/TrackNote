@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <random>
 #include <unordered_set>
 
 constexpr float kTapDist = 8.0;
@@ -50,6 +51,7 @@ void Canvas::BeginStroke(Tool tool, Color color, float width, InputPoint point,
     strokeLayer = activeLayer();
 
     drawing = true;
+    strokeStartMs = timeSource ? timeSource() : -1;
 
     InputPoint mapped = LocalToWorld(point, cam, canvasSize);
 
@@ -190,7 +192,9 @@ void Canvas::EndStroke() {
 
     stroke.id = strokeId;
     where[strokeId] = {strokePage, strokeLayer};
-    Record(Action(strokeId, std::move(d), 0, 0));
+    Mark(strokeId, strokeStartMs);
+    strokeStartMs = -1;
+    Record(Action(strokeId, std::move(d), strokePage, strokeLayer));
 }
 
 bool Canvas::AddStroke(Tool tool, Color color, float width,
@@ -203,6 +207,7 @@ bool Canvas::AddStroke(Tool tool, Color color, float width,
     strokeLayer = activeLayer();
     layer.strokes.push_back({tool, color, width, points, {}});
     Reshape(layer.strokes.back());
+    strokeStartMs = timeSource ? timeSource() : -1;
     // EndStroke records whatever stroke is being drawn
     drawing = true;
     EndStroke();
@@ -210,6 +215,12 @@ bool Canvas::AddStroke(Tool tool, Color color, float width,
 }
 
 void Canvas::Record(Action action) {
+    if (action.pageNumber < pages.size()) {
+        const auto& page = pages[action.pageNumber];
+        action.collaborationPage = page.collaborationId;
+        if (action.layerNumber < page.layers.size())
+            action.collaborationLayer = page.layers[action.layerNumber].collaborationId;
+    }
     if (grouping) {
         grouped.push_back(std::move(action));
     } else {
@@ -253,8 +264,10 @@ void Canvas::RecordShape() {
     uint64_t shapeId = tree.GetItemID();
     ShapeData data{*shape.shape};
     shape.id = shapeId;
+    Mark(shapeId, strokeStartMs);
+    strokeStartMs = -1;
     where[shapeId] = {strokePage, strokeLayer};
-    Record(Action(shapeId, std::move(data), 0, 0));
+    Record(Action(shapeId, std::move(data), strokePage, strokeLayer));
 }
 
 bool Canvas::AddShape(const ShapeParams& params) {
@@ -269,6 +282,7 @@ bool Canvas::AddShape(const ShapeParams& params) {
 
     strokePage = curPage;
     strokeLayer = activeLayer();
+    strokeStartMs = timeSource ? timeSource() : -1;
     layer.strokes.push_back(MakeShapeStroke(params));
     RecordShape();
     return true;
@@ -287,6 +301,7 @@ void Canvas::BeginShape(const ShapeParams& base, InputPoint start) {
 
     shapeBase = base;
     shapeStart = start;
+    strokeStartMs = timeSource ? timeSource() : -1;
     layer.strokes.push_back(MakeShapeStroke(ShapeFromDrag(base, start, start)));
     shaping = true;
 }
@@ -406,10 +421,14 @@ void Canvas::Remove(uint64_t id) {
 
 // Ids grow with each new item, so the drawing order is the id order
 void Canvas::Restore(uint64_t id) {
+    if (FindStroke(id)) return;
     auto it = erased.find(id);
     if (it == erased.end()) {
         return;
     }
+    auto location = where.find(id);
+    if (location != where.end() && (location->second.page < 0 || location->second.layer < 0))
+        return;
     std::vector<Stroke>& list = LayerFor(id).strokes;
     auto at = std::find_if(list.begin(), list.end(),
                            [&](const Stroke& s) { return s.id > id; });
@@ -431,12 +450,24 @@ void Canvas::RecordTextBox(int page, const TextBox& before,
         a.fixedWidth == b.fixedWidth && a.text == b.text) {
         return;
     }
+    where[before.id] = {page, -2};
+    Record(Action(before.id, std::move(d), page, 0));
+
+    if (timeSource && times.count(before.id) == 0) {
+
+        Mark(before.id, timeSource());
+
+    }
     tree.AddAction(Action(before.id, std::move(d), page, 0));
 }
 
 // Ids grow with each new item, so boxes stay in the order they were made.
 // A note's pages aren't saved, so a box on a later page adds pages
 void Canvas::SetTextBox(uint64_t id, int page, const TextBoxState& state) {
+    auto location = where.find(id);
+    if (location != where.end()) page = location->second.page;
+    if (page < 0) return;
+    where[id] = {page, -2};
     while (static_cast<int>(pages.size()) <= page) {
         pages.push_back(makePage());
     }
@@ -464,6 +495,82 @@ void Canvas::SetTextBox(uint64_t id, int page, const TextBoxState& state) {
     }
 }
 
+void Canvas::CopyDocumentFrom(const Canvas& source, bool preserveView) {
+    int oldPage = curPage;
+    uint64_t oldPageId = pages[curPage].collaborationId;
+    std::map<uint64_t, uint64_t> active;
+    if (preserveView)
+        for (const auto& page : pages)
+            if (page.collaborationId)
+                active[page.collaborationId] = page.layers[page.activeLayer].collaborationId;
+    ResetInteraction();
+    pages = source.pages;
+    int retainedPage = preserveView && oldPageId ? FindPage(oldPageId) : -1;
+    curPage = retainedPage >= 0 ? retainedPage :
+              std::min(preserveView ? oldPage : source.curPage, pageCount() - 1);
+    for (int i = 0; i < pageCount(); ++i) {
+        auto it = active.find(pages[i].collaborationId);
+        if (it != active.end()) {
+            int layer = FindLayer(i, it->second);
+            if (layer >= 0) pages[i].activeLayer = layer;
+        }
+    }
+    where = source.where;
+    erased = source.erased;
+    erasing.clear();
+    saved = tree.CopyFrom(source.tree, source.saved);
+    commentBoard.CopyFrom(source.commentBoard);
+    structureRevision = source.structureRevision;
+    savedStructure = source.savedStructure;
+}
+
+Action Canvas::InvertAction(const Action& action) const {
+    const auto id = action.itemId;
+    const auto page = action.pageNumber;
+    const auto layer = action.layerNumber;
+    if (std::holds_alternative<StrokeData>(action.data) ||
+        std::holds_alternative<ShapeData>(action.data))
+        return Action(id, DeleteData{}, page, layer);
+    if (const auto* move = std::get_if<MoveData>(&action.data))
+        return Action(id, MoveData{Vector2(-move->positionDelta.x, -move->positionDelta.y)}, page, layer);
+    if (const auto* text = std::get_if<TextBoxData>(&action.data))
+        return Action(id, TextBoxData{text->after, text->before}, page, layer);
+    if (const auto* group = std::get_if<GroupData>(&action.data)) {
+        GroupData inverse;
+        for (auto it = group->actions.rbegin(); it != group->actions.rend(); ++it)
+            inverse.actions.push_back(InvertAction(*it));
+        return Action(0, std::move(inverse), page, layer);
+    }
+    if (std::holds_alternative<DeleteData>(action.data)) {
+        const auto stroke = erased.find(id);
+        const auto location = where.find(id);
+        if (stroke != erased.end() && location != where.end() &&
+            location->second.page >= 0 && location->second.layer >= 0) {
+            const auto& item = stroke->second;
+            const auto loc = location->second;
+            if (item.shape) return Action(id, ShapeData{*item.shape}, loc.page, loc.layer);
+            StrokeData data{item.width, {}, item.color, item.tool};
+            for (const auto point : item.input) data.points.emplace_back(point.x, point.y);
+            return Action(id, std::move(data), loc.page, loc.layer);
+        }
+    }
+    return Action(0, std::monostate{}, 0, 0);
+}
+
+void Canvas::ApplyRemoteHistory(UndoTree::ChangeKind kind, Action action) {
+    if (kind == UndoTree::ChangeKind::Undo) action = InvertAction(action);
+    if (std::holds_alternative<std::monostate>(action.data)) return;
+    RedoAction(action);
+    tree.AddAction(std::move(action));
+}
+
+Stroke* Canvas::FindStroke(uint64_t id) {
+    auto& strokes = LayerFor(id).strokes;
+    auto found = std::find_if(strokes.begin(), strokes.end(),
+                              [id](const Stroke& stroke) { return stroke.id == id; });
+    return found == strokes.end() ? nullptr : &*found;
+}
+
 void Canvas::UndoAction(const Action& a) {
     switch (a.data.index()) {
     case 1:
@@ -471,15 +578,19 @@ void Canvas::UndoAction(const Action& a) {
         Remove(a.itemId);
         break;
 
+    case 4:
+        if (auto* stroke = FindStroke(a.itemId)) {
+            const auto delta = std::get<MoveData>(a.data).positionDelta;
+            TranslateStroke(*stroke, -delta.x, -delta.y);
+        }
+        break;
     case 7:
         Restore(a.itemId);
         break;
 
     case 8: {
         const auto& actions = std::get<GroupData>(a.data).actions;
-        for (auto it = actions.rbegin(); it != actions.rend(); ++it) {
-            UndoAction(*it);
-        }
+        for (auto it = actions.rbegin(); it != actions.rend(); ++it) UndoAction(*it);
         break;
     }
 
@@ -494,6 +605,21 @@ void Canvas::UndoAction(const Action& a) {
 }
 
 void Canvas::RedoAction(const Action& a) {
+    // A loaded tree has no in-memory location map. Reconstruct it from
+    // the action before replaying a newly created stroke or shape.
+    if ((a.data.index() == 1 || a.data.index() == 9) &&
+        where.find(a.itemId) == where.end()) {
+        while (pages.size() <= a.pageNumber) pages.push_back(makePage());
+        auto& layers = pages[a.pageNumber].layers;
+        while (layers.size() <= a.layerNumber)
+            layers.push_back({"Layer " + std::to_string(layers.size() + 1), true, {}});
+        where[a.itemId] = {static_cast<int>(a.pageNumber),
+                           static_cast<int>(a.layerNumber)};
+    }
+    if (a.data.index() == 1 || a.data.index() == 9) {
+        const auto loc = where.at(a.itemId);
+        if (loc.page < 0 || loc.layer < 0 || FindStroke(a.itemId)) return;
+    }
     switch (a.data.index()) {
     case 1: {
         std::vector<InputPoint> pts;
@@ -508,6 +634,7 @@ void Canvas::RedoAction(const Action& a) {
         list.push_back({d.strokeType, d.strokeColor, (float)d.strokeWidth, pts, {}});
         Reshape(list.back());       // without its ink the redone stroke has nothing to draw
         list.back().id = a.itemId;
+        erased.erase(a.itemId);
         break;
     }
 
@@ -515,9 +642,16 @@ void Canvas::RedoAction(const Action& a) {
         std::vector<Stroke>& list = LayerFor(a.itemId).strokes;
         list.push_back(MakeShapeStroke(std::get<ShapeData>(a.data).params));
         list.back().id = a.itemId;
+        erased.erase(a.itemId);
         break;
     }
 
+    case 4:
+        if (auto* stroke = FindStroke(a.itemId)) {
+            const auto delta = std::get<MoveData>(a.data).positionDelta;
+            TranslateStroke(*stroke, delta.x, delta.y);
+        }
+        break;
     case 7: {
         std::vector<Stroke>& list = LayerFor(a.itemId).strokes;
         auto it = std::find_if(list.begin(), list.end(),
@@ -529,11 +663,10 @@ void Canvas::RedoAction(const Action& a) {
         break;
     }
 
-    case 8:
-        for (const Action& child : std::get<GroupData>(a.data).actions) {
-            RedoAction(child);
-        }
+    case 8: {
+        for (const auto& child : std::get<GroupData>(a.data).actions) RedoAction(child);
         break;
+    }
 
     case 10:
         SetTextBox(a.itemId, a.pageNumber,
@@ -559,7 +692,28 @@ void Canvas::Redo() {
     }
 }
 
+void Canvas::CaptureLayout() {
+    tree.layout.clear();
+    tree.layoutLocations.clear();
+    for (const auto& [id, loc] : where)
+        tree.layoutLocations.push_back({id, loc.page, loc.layer});
+    for (const auto& page : pages) {
+        UndoTree::PageLayout layout;
+        layout.id = page.collaborationId;
+        for (const auto& layer : page.layers) {
+            UndoTree::LayerLayout item{layer.name, layer.visible, {}, layer.collaborationId};
+            for (const auto& stroke : layer.strokes) item.strokes.push_back(stroke.id);
+            layout.layers.push_back(std::move(item));
+        }
+        for (const auto& box : page.textBoxes) layout.textBoxes.push_back(box.id);
+        tree.layout.push_back(std::move(layout));
+    }
+}
+
 void Canvas::Replay() {
+    pages.assign(1, makePage());
+    curPage = 0;
+    where.clear();
     for (Page& page : pages) {
         for (Layer& layer : page.layers)
             layer.strokes.clear();
@@ -568,6 +722,42 @@ void Canvas::Replay() {
     erased.clear();
     tree.TraverseCurrentTree(
         [&](SharedRef<UndoTree::Node> n, size_t) { RedoAction(*n->action); });
+    if (tree.layout.empty()) return;
+
+    std::map<uint64_t, Stroke> strokes;
+    std::map<uint64_t, TextBox> boxes;
+    for (auto& page : pages) {
+        for (auto& layer : page.layers)
+            for (auto& stroke : layer.strokes) strokes.emplace(stroke.id, std::move(stroke));
+        for (auto& box : page.textBoxes) boxes.emplace(box.id, std::move(box));
+    }
+    for (const auto& entry : strokes) where[entry.first] = {-1, -1};
+    for (const auto& entry : boxes) where[entry.first] = {-1, -2};
+    pages.clear();
+    for (const auto& layout : tree.layout) {
+        Page page;
+        page.collaborationId = layout.id;
+        for (const auto& spec : layout.layers) {
+            Layer layer{spec.name, spec.visible, {}, spec.id};
+            for (uint64_t id : spec.strokes) {
+                auto it = strokes.find(id);
+                if (it == strokes.end()) continue;
+                where[id] = {static_cast<int>(pages.size()), static_cast<int>(page.layers.size())};
+                layer.strokes.push_back(std::move(it->second));
+                strokes.erase(it);
+            }
+            page.layers.push_back(std::move(layer));
+        }
+        for (uint64_t id : layout.textBoxes) {
+            auto it = boxes.find(id);
+            if (it == boxes.end()) continue;
+            where[id] = {static_cast<int>(pages.size()), -2};
+            page.textBoxes.push_back(std::move(it->second));
+            boxes.erase(it);
+        }
+        pages.push_back(std::move(page));
+    }
+    for (const auto& loc : tree.layoutLocations) where[loc.id] = {loc.page, loc.layer};
 }
 
 void Canvas::GoTo(const SharedRef<UndoTree::Node>& node) {
@@ -702,6 +892,7 @@ void Canvas::beginSelect(InputPoint point) {
     if (selectionBounds(box) && point.x >=  box.x0 && point.x <= box.x1 && point.y >=  box.y0 && point.y <= box.y1) {
 
         moving = true;
+        selectionDelta = Vector2(0, 0);
 
     } else {
 
@@ -716,6 +907,7 @@ void Canvas::beginSelect(InputPoint point) {
 void Canvas::dragSelect(InputPoint point) {
 
     if (moving) {
+        selectionDelta += Vector2(point.x - lastPtr.x, point.y - lastPtr.y);
 
         std::vector<Stroke>& strokes = StrokesOf(pages, curPage, activeLayer());
 
@@ -740,6 +932,15 @@ void Canvas::dragSelect(InputPoint point) {
 }
 
 void Canvas::endSelect() {
+    if (moving && !(selectionDelta == Vector2(0, 0))) {
+        BeginGroup();
+        for (int index : selected) {
+            const auto& strokes = GetStrokes();
+            if (index >= 0 && index < static_cast<int>(strokes.size()))
+                Record(Action(strokes[index].id, MoveData{selectionDelta}, curPage, activeLayer()));
+        }
+        EndGroup();
+    }
 
     if (lassoing) {
 
@@ -864,6 +1065,9 @@ void Canvas::deleteSelection() {
 
         if (selected[k] >= 0 && selected[k] < static_cast<int>(strokes.size())) {
 
+            auto& stroke = strokes[selected[k]];
+            erasing.emplace_back(stroke.id, DeleteData{}, curPage, activeLayer());
+            erased[stroke.id] = std::move(stroke);
             strokes.erase(strokes.begin() + selected[k]);
 
         }
@@ -871,7 +1075,34 @@ void Canvas::deleteSelection() {
     }
 
     selected.clear();
+    EndErase();
 
+}
+
+Canvas::RemovedStrokes Canvas::TakeSelection() {
+    RemovedStrokes out;
+    out.page = curPage;
+    out.layer = activeLayer();
+    std::vector<Stroke>& strokes = StrokesOf(pages, curPage, out.layer);
+
+    std::vector<int> chosen = selected;
+    std::sort(chosen.begin(), chosen.end());
+    for (int i : chosen) {
+        if (i >= 0 && i < static_cast<int>(strokes.size())) out.strokes.push_back(strokes[i]);
+    }
+    for (int k = static_cast<int>(chosen.size()) - 1; k >= 0; k--) {
+        if (chosen[k] >= 0 && chosen[k] < static_cast<int>(strokes.size()))
+            strokes.erase(strokes.begin() + chosen[k]);
+    }
+    selected.clear();
+    return out;
+}
+
+void Canvas::PutBack(const RemovedStrokes& removed) {
+    if (removed.page < 0 || removed.page >= static_cast<int>(pages.size())) return;
+    if (removed.layer < 0 || removed.layer >= static_cast<int>(pages[removed.page].layers.size())) return;
+    std::vector<Stroke>& strokes = StrokesOf(pages, removed.page, removed.layer);
+    for (const Stroke& s : removed.strokes) strokes.push_back(s);
 }
 
 void Canvas::pasteClipboard() {
@@ -926,13 +1157,16 @@ void Canvas::pasteClipboard() {
 
     selected.clear();
 
+    BeginGroup();
     for (Stroke s : clipboard) {
 
         TranslateStroke(s, offX, offY);
-        layer.strokes.push_back(std::move(s));
+        if (s.shape) AddShape(*s.shape);
+        else AddStroke(s.tool, s.color, s.width, s.input);
         selected.push_back(static_cast<int>(layer.strokes.size()) - 1);
 
     }
+    EndGroup();
 
 }
 
@@ -946,17 +1180,145 @@ void Canvas::clearSelection() {
 
 }
 
+namespace {
+uint64_t NewLayoutId() {
+    static thread_local std::mt19937_64 random(std::random_device{}());
+    return random() | (uint64_t{1} << 63);
+}
+}
+
+void Canvas::InitializeCollaborationLayout() {
+    uint64_t nextPage = 1;
+    for (auto& page : pages) {
+        if (!page.collaborationId) {
+            while (FindPage(nextPage) >= 0) ++nextPage;
+            page.collaborationId = nextPage++;
+        }
+        uint64_t nextLayer = 1;
+        for (auto& layer : page.layers) {
+            if (layer.collaborationId) continue;
+            auto used = [&](uint64_t id) {
+                return std::any_of(page.layers.begin(), page.layers.end(),
+                                   [id](const Layer& item) { return item.collaborationId == id; });
+            };
+            while (used(nextLayer)) ++nextLayer;
+            layer.collaborationId = nextLayer++;
+        }
+    }
+}
+
+int Canvas::FindPage(uint64_t id) const {
+    for (int i = 0; i < pageCount(); ++i)
+        if (pages[i].collaborationId == id) return i;
+    return -1;
+}
+
+int Canvas::FindLayer(int page, uint64_t id) const {
+    const auto& layers = pages[page].layers;
+    for (size_t i = 0; i < layers.size(); ++i)
+        if (layers[i].collaborationId == id) return static_cast<int>(i);
+    return -1;
+}
+
+void Canvas::NotifyStructure(StructureChange change) {
+    if (!structureObserver) return;
+    if (!change.pageId) change.pageId = pages[change.page].collaborationId;
+    structureObserver(change);
+}
+
+void Canvas::ShiftPageLocations(int page) {
+    for (auto& entry : where) {
+        auto& loc = entry.second;
+        if (loc.page == page) loc.page = -1;
+        else if (loc.page > page) --loc.page;
+    }
+}
+
+void Canvas::ShiftLayerLocations(int page, int index, int destination) {
+    for (auto& entry : where) {
+        auto& loc = entry.second;
+        if (loc.page != page) continue;
+        if (loc.layer == index) loc.layer = destination;
+        else if (destination >= 0 && loc.layer == destination) loc.layer = index;
+        else if (destination < 0 && loc.layer > index) --loc.layer;
+    }
+}
+
 void Canvas::newPage() {
 
     ResetInteraction();
-    pages.push_back(makePage());
-    curPage = static_cast<int>(pages.size()) - 1;
+    curPage = appendPage();
 
+}
+
+bool Canvas::ApplyRemoteStructure(const StructureChange& incoming) {
+    auto change = incoming;
+    using Kind = StructureChange::Kind;
+    if (change.kind == Kind::AddPage) {
+        if (change.pageId ? FindPage(change.pageId) >= 0 : change.page != pageCount()) return false;
+        pages.push_back(makePage());
+        pages.back().collaborationId = change.pageId;
+        if (change.pageId) pages.back().layers.front().collaborationId = 1;
+        ++structureRevision;
+        return true;
+    }
+    if (change.pageId) change.page = FindPage(change.pageId);
+    if (change.page < 0 || change.page >= static_cast<int>(pages.size())) return false;
+    if (change.kind == Kind::DeletePage) {
+        if (pages.size() <= 1) return false;
+        ResetInteraction();
+        ShiftPageLocations(change.page);
+        pages.erase(pages.begin() + change.page);
+        CommentBoard::Change c{};
+        c.kind = CommentBoard::Change::Kind::PageDeleted;
+        c.page = change.page;
+        commentBoard.ApplyRemote(c);
+        if (curPage > change.page) --curPage;
+        else if (curPage >= static_cast<int>(pages.size())) curPage = static_cast<int>(pages.size()) - 1;
+        ++structureRevision;
+        return true;
+    }
+    Page& page = pages[change.page];
+    const int count = static_cast<int>(page.layers.size());
+    if (change.kind == Kind::AddLayer) {
+        if (change.layerId ? FindLayer(change.page, change.layerId) >= 0 : change.index != count)
+            return false;
+        page.layers.push_back({"Layer " + std::to_string(count + 1), true, {}, change.layerId});
+        ++structureRevision;
+        return true;
+    }
+    if (change.layerId) change.index = FindLayer(change.page, change.layerId);
+    if (change.index < 0 || change.index >= count) return false;
+    if (change.kind == Kind::DeleteLayer) {
+        if (count <= 1) return false;
+        ShiftLayerLocations(change.page, change.index);
+        page.layers.erase(page.layers.begin() + change.index);
+        if (change.index < page.activeLayer) --page.activeLayer;
+        page.activeLayer = std::min(page.activeLayer, static_cast<int>(page.layers.size()) - 1);
+    } else if (change.kind == Kind::MoveLayer) {
+        if (change.destinationId) change.destination = FindLayer(change.page, change.destinationId);
+        if (change.destination < 0 || change.destination >= count || change.destination == change.index) return false;
+        ShiftLayerLocations(change.page, change.index, change.destination);
+        std::swap(page.layers[change.index], page.layers[change.destination]);
+        if (page.activeLayer == change.index) page.activeLayer = change.destination;
+        else if (page.activeLayer == change.destination) page.activeLayer = change.index;
+    } else if (change.kind == Kind::SetLayerVisibility) {
+        page.layers[change.index].visible = change.visible;
+    } else return false;
+    ++structureRevision;
+    return true;
 }
 
 int Canvas::appendPage() {
 
     pages.push_back(makePage());
+    ++structureRevision;
+    if (structureObserver) {
+        int page = static_cast<int>(pages.size()) - 1;
+        pages.back().collaborationId = NewLayoutId();
+        pages.back().layers.front().collaborationId = 1;
+        NotifyStructure({StructureChange::Kind::AddPage, page, page});
+    }
     return static_cast<int>(pages.size()) - 1;
 
 }
@@ -970,6 +1332,8 @@ void Canvas::deletePage(int i) {
     }
 
     ResetInteraction();
+    auto pageId = pages[i].collaborationId;
+    ShiftPageLocations(i);
     pages.erase(pages.begin() + i);
     commentBoard.OnPageDeleted(i);
 
@@ -982,6 +1346,9 @@ void Canvas::deletePage(int i) {
         curPage = static_cast<int>(pages.size()) - 1;
 
     }
+
+    ++structureRevision;
+    NotifyStructure({StructureChange::Kind::DeletePage, i, i, 0, true, pageId});
 
 }
 
@@ -1015,6 +1382,12 @@ void Canvas::addLayer() {
     page.layers.push_back(
         {"Layer " + std::to_string(page.layers.size() + 1), true, {}});
     page.activeLayer = static_cast<int>(page.layers.size()) - 1;
+    ++structureRevision;
+    if (structureObserver) {
+        page.layers.back().collaborationId = NewLayoutId();
+        NotifyStructure({StructureChange::Kind::AddLayer, curPage, page.activeLayer, 0,
+                         true, page.collaborationId, page.layers.back().collaborationId});
+    }
 
 }
 
@@ -1028,6 +1401,8 @@ void Canvas::deleteLayer(int i) {
     }
 
     ResetInteraction();
+    auto layerId = page.layers[i].collaborationId;
+    ShiftLayerLocations(curPage, i);
     page.layers.erase(page.layers.begin() + i);
 
     if (i < page.activeLayer) {
@@ -1037,6 +1412,8 @@ void Canvas::deleteLayer(int i) {
     }
 
     page.activeLayer = std::min(page.activeLayer, static_cast<int>(page.layers.size()) - 1);
+    ++structureRevision;
+    NotifyStructure({StructureChange::Kind::DeleteLayer, curPage, i, 0, true, page.collaborationId, layerId});
 
 }
 
@@ -1045,13 +1422,14 @@ void Canvas::moveLayer(int i, int dir) {
     int j = i + dir;
     int count = static_cast<int>(page.layers.size());
 
-    if (i < 0 || j < 0 || i >= count || j >= count) {
+    if (i < 0 || j < 0 || i >= count || j >= count || i == j) {
 
         return;
 
     }
 
     ResetInteraction();
+    ShiftLayerLocations(curPage, i, j);
     std::swap(page.layers[i], page.layers[j]);
 
     if (page.activeLayer == i) {
@@ -1063,6 +1441,18 @@ void Canvas::moveLayer(int i, int dir) {
         page.activeLayer = i;
 
     }
+    ++structureRevision;
+    NotifyStructure({StructureChange::Kind::MoveLayer, curPage, i, j, true, page.collaborationId,
+                     page.layers[j].collaborationId, page.layers[i].collaborationId});
+}
+
+void Canvas::setLayerVisible(int i, bool visible) {
+    auto& list = pages[curPage].layers;
+    if (i < 0 || i >= static_cast<int>(list.size()) || list[i].visible == visible) return;
+    list[i].visible = visible;
+    ++structureRevision;
+    NotifyStructure({StructureChange::Kind::SetLayerVisibility, curPage, i, 0, visible,
+                     pages[curPage].collaborationId, list[i].collaborationId});
 }
 
 void Canvas::setActiveLayer(int i) {
@@ -1075,5 +1465,245 @@ void Canvas::setActiveLayer(int i) {
     }
     ResetInteraction();
     page.activeLayer = i;
+
+}
+
+
+static constexpr int64_t kSamePieceGapMs = 2500;
+static constexpr int64_t kLongestPieceMs = 15000;
+
+void Canvas::Mark(uint64_t id, int64_t ms) {
+
+    if (id != 0 && ms >= 0) {
+
+        times[id] = ms;
+
+    }
+
+}
+
+static bool StrokeBox(const Stroke& stroke, Rect& box) {
+
+    bool first = true;
+
+    auto add = [&](float x, float y, float pad) {
+
+        if (first) {
+
+            box = {x - pad, y - pad, x + pad, y + pad};
+            first = false;
+
+        } else {
+
+            box.x0 = std::min(box.x0, x - pad);
+            box.x1 = std::max(box.x1, x + pad);
+            box.y0 = std::min(box.y0, y - pad);
+            box.y1 = std::max(box.y1, y + pad);
+
+        }
+
+    };
+
+    if (!stroke.ink.empty()) {
+
+        for (const InkPoint& point : stroke.ink) {
+
+            add(point.x, point.y, point.width / 2 + kBoundsPadding);
+
+        }
+
+    } else {
+
+        for (const InputPoint& point : stroke.input) {
+
+            add(point.x, point.y, kBoundsPadding);
+
+        }
+
+    }
+
+    return !first;
+
+}
+
+static Rect TextBoxArea(const TextBox& box) {
+
+    int lines = 1 + static_cast<int>(std::count(box.text.begin(), box.text.end(), '\n'));
+    return { box.x, box.y, box.x + box.width, box.y + box.size * 1.4f * lines};
+
+}
+
+namespace {
+
+    struct TimedItem {
+
+        int64_t ms;
+        uint64_t id;
+        Rect box;
+
+    };
+
+}
+
+bool Canvas::WrittenAt(int64_t ms, Written& out) const {
+
+    int bestPage = -1;
+    int64_t bestMs = -1;
+    uint64_t bestId = 0;
+    std::vector<std::vector<TimedItem>> perPage(pages.size());
+
+    for (size_t page = 0; page < pages.size(); page++) {
+
+        auto take = [&](uint64_t id, const Rect& box) {
+
+            auto it = times.find(id);
+
+            if (it == times.end() || it->second > ms) {
+
+                return;
+
+            }
+
+            perPage[page].push_back( {it->second, id, box} );
+
+            if (it->second > bestMs || (it->second == bestMs && id > bestId)) {
+
+                bestMs = it->second;
+                bestId = id;
+                bestPage = static_cast<int>(page);
+
+            }
+
+        };
+
+        for (const Layer& layer : pages[page].layers) {
+
+            if (!layer.visible) {
+
+                continue;
+
+            }
+
+            for (const Stroke& stroke : layer.strokes) {
+
+                Rect box;
+
+                if (times.count(stroke.id) && StrokeBox(stroke, box)) {
+
+                    take(stroke.id, box);
+
+                }
+
+            }
+
+        }
+
+        for (const TextBox& box : pages[page].textBoxes) {
+
+            if (times.count(box.id)) {
+
+                take(box.id, TextBoxArea(box));
+
+            }
+
+        }
+
+    }
+
+    if (bestPage < 0) {
+
+        return false;
+
+    }
+
+    std::vector<TimedItem>& items = perPage[bestPage];
+
+    std::sort(items.begin(), items.end(), [](const TimedItem& a, const TimedItem& b) {
+
+        return a.ms != b.ms ? a.ms > b.ms : a.id > b.id;
+
+    });
+
+    Rect box = items.front().box;
+    int64_t prev = items.front().ms;
+
+    for (size_t i = 1; i < items.size(); i++) {
+
+        if (prev - items[i].ms > kSamePieceGapMs || bestMs - items[i].ms > kLongestPieceMs) {
+
+            break;
+
+        }
+
+        box.x0 = std::min(box.x0, items[i].box.x0);
+        box.y0 = std::min(box.y0, items[i].box.y0);
+        box.x1 = std::max(box.x1, items[i].box.x1);
+        box.y1 = std::max(box.y1, items[i].box.y1);
+        prev = items[i].ms;
+
+    }
+
+    out.page = bestPage;
+    out.box = box;
+    out.id = bestId;
+    out.startMs = bestMs;
+    return true;
+
+}
+
+bool Canvas::WrittenUnder(InputPoint world, float radius, Written& out) const {
+
+    const Page& page = pages[curPage];
+
+    for (size_t l = page.layers.size(); l-- > 0;) {
+
+        const Layer& layer = page.layers[l];
+
+        if (!layer.visible) {
+
+            continue;
+
+        }
+
+        for (size_t s = layer.strokes.size(); s-- > 0;) {
+
+            const Stroke& stroke = layer.strokes[s];
+
+            auto it = times.find(stroke.id);
+            if (it == times.end() || !Touches(stroke, world, radius)) {
+
+                continue;
+
+            }
+
+            out.page = curPage;
+            out.id = stroke.id;
+            out.startMs = it->second;
+            StrokeBox(stroke, out.box);
+            return true;
+
+        }
+
+    }
+
+    for (size_t b = page.textBoxes.size(); b-- > 0;) {
+
+        const TextBox& box = page.textBoxes[b];
+        auto it = times.find(box.id);
+        Rect area = TextBoxArea(box);
+
+        if (it != times.end() && world.x >= area.x0 && world.x <= area.x1 && world.y >= area.y0 && world.y <= area.y1) {
+
+            out.page = curPage;
+            out.id = box.id;
+            out.startMs = it->second;
+            out.box = area;
+            return true;
+
+        }
+
+    }
+
+    return false;
 
 }

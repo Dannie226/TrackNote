@@ -1,0 +1,93 @@
+# AI Features Manual
+
+This is a manual page detailing the AI features we have 
+in the app.
+
+All AI models are included in the project itself, and they 
+all run locally. If you update the model, it is local only.
+
+The overall headings are as follows (Hit "Ctrl+F" to search 
+for the headings, or use the search box above):
+
+Page Indexing
+
+Note Searching
+
+Model Retraining
+
+Text To Speech
+
+## Page Indexing
+
+Most of the features in this section rely on indexing the page, 
+and setting it up to have the information of what was written on 
+it.
+
+To index a note, or just a single page of a note, open one of a 
+few windows, and click either the "Index this page" button, or the 
+"Index all pages" button. The windows that allow indexing also 
+allow searching, and so are detailed in the next section.
+
+## Note Searching
+
+Our app allows you to search for things you have written down in 
+notes, both the note you have open in the editor, and related notes.
+
+As stated previously, this relies on having the note indexed so the 
+app can figure out what the strokes are, and where they are on the page.
+
+### Finding handwriting within the note
+
+To search for text within the open note, hit "Ctrl+F" or click the 
+"Find" button in the top right corner of the screen. This will 
+pop up a window that allows you to search for words and phrases 
+within the note you have open, or index the note/pages of the note. 
+If the word or phrase is found within the note, the word or phrase 
+will be panned to so it appears on screen with a box surrounding it.
+
+### Finding handwriting in Related Notes
+
+To search for text within related notes, click the "Handwriting" 
+button in the top right corner of the screen. This opens up a 
+window that allows you to search for text in notes that share 
+tags, provided both notes are indexed, or to index the current 
+note. Below the indexing buttons, you can put in a word or 
+phrase, and the app will list the notes that are related and 
+have that same word or phrase.
+
+### Converting the entire page to plaintext
+
+If you want to have a plaintext readout of everything that is 
+in the note, you can do that by going to the "Recognition test" 
+window, and clicking the "Convert page" button at the bottom.
+
+### LaTeX conversion
+
+If you have some math symbol written out in the canvas, you 
+can convert it to plaintext, copyable LaTeX. To do this, 
+open the LaTeX window, lasso a symbol, and click "Convert 
+to LaTeX". This will replace all the strokes with a textbox 
+containing the plaintext that represents the symbol in latex.
+
+## Model Retraining
+
+Because handwriting is a very hard thing to properly handle, we 
+added a way for you to retrain the AI model so that it recognizes 
+your handwriting better. To use this feature, open the recognition 
+test window, lasso a letter or word, and depending on whether it 
+was a letter or a word, put in the respective text box, and click 
+the button below. For a letter, it is the top section, and the 
+button says "Test recognize". For a word, it is the bottom section, 
+and the button says "Save stroke sample".
+
+## Text To Speech
+
+There is a text to speech feature built into the app. It takes the 
+indexed note information, and reads it out at varying speeds.
+
+To use this feature, open the "Read aloud" window. At the bottom, 
+you can select the speed at which you want the text to be read, 
+and at the top, you can select whether you want the app to read 
+aloud the whole page or the whole note. If the app is reading 
+something out, you can click the Stop button to make it stop 
+reading.

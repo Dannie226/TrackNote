@@ -1771,7 +1771,7 @@ static void DrawFindWindow(EditorUi& ui, Canvas& canvas,
         f.message = textindex::IndexPage(canvas, canvas.curPageIndex(), noteId);
     }
     ImGui::SameLine();
-    if (ImGui::SmallButton("Index all")) {
+    if (ImGui::SmallButton("Index all pages")) {
         f.message.clear();
         for (int i = 0; i < canvas.pageCount() && f.message.empty(); i++)
             f.message = textindex::IndexPage(canvas, i, noteId);
@@ -3800,7 +3800,7 @@ static void DrawTextWindow(App& app, Canvas& canvas, const NoteSummary& note) {
     }
     if (related.empty())
         ImGui::TextDisabled(
-            "None yet. Index this note and another one that shares a topic.");
+            "None yet. Index this note and another one that shares a tag.");
     for (int i = 0; i < static_cast<int>(related.size()); i++) {
         const NoteSummary* n = app.library.FindNote(related[i].noteId);
         if (!n)

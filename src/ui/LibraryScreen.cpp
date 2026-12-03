@@ -154,20 +154,35 @@ static void DrawCopyDialog(App& app) {
         ImGui::EndPopup();
         return;
     }
-    bool local = ui.kind == CopyUi::Kind::Local;
     bool busy = ui.task.valid();
+    ImGui::BeginDisabled(busy);
+    const NoteSummary* source = app.library.FindNote(ui.sourceId);
+    if ((ui.kind == CopyUi::Kind::Local || ui.kind == CopyUi::Kind::Owned) &&
+        source && UsingDisk(app) && !app.library.IsOnServer(source->id) &&
+        app.library.IsInCloud(source->id) && app.server.Ready()) {
+        ImGui::TextUnformatted("Copy destination");
+        if (ImGui::RadioButton("This computer only",
+                               ui.kind == CopyUi::Kind::Local)) {
+            ui.kind = CopyUi::Kind::Local;
+            ui.error.clear();
+        }
+        ImGui::SameLine();
+        if (ImGui::RadioButton("My Cloud only",
+                               ui.kind == CopyUi::Kind::Owned)) {
+            ui.kind = CopyUi::Kind::Owned;
+            ui.error.clear();
+        }
+    }
+    bool local = ui.kind == CopyUi::Kind::Local;
     ImGui::TextWrapped(
         "%s",
-        local
-            ? "Copy the last saved file on this computer. Unsaved edits are "
-              "not included."
-            : "Copy the version saved on the server into your cloud account.");
+        local ? "Creates a local copy from the last version saved on this computer."
+              : "Creates a cloud copy from the version saved on the server.");
     if (!ui.file.empty())
         ImGui::TextWrapped("Source: %s", ui.file.c_str());
     ImGui::TextWrapped("Destination: %s / %s",
                        local ? "This computer" : "My Cloud",
                        ui.folder.empty() ? "Library" : ui.folder.c_str());
-    ImGui::BeginDisabled(busy);
     if (ui.kind == CopyUi::Kind::Public) {
         ImGui::SetNextItemWidth(-1);
         ImGui::InputTextWithHint("##public-source", "Public note link or ID",
@@ -176,7 +191,7 @@ static void DrawCopyDialog(App& app) {
     ImGui::SetNextItemWidth(-1);
     ImGui::InputText("##copy-name", ui.name, sizeof(ui.name));
     ImGui::TextDisabled("Note name (.trkn is added automatically)");
-    bool copy = ImGui::Button("Copy");
+    bool copy = ImGui::Button(local ? "Copy locally" : "Copy to My Cloud");
     ImGui::SameLine();
     if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
         ui.open = false;
@@ -197,7 +212,8 @@ static void DrawCopyDialog(App& app) {
             !DiskNoteSource::IsSafeNoteId(destination))
             ui.error = "Enter a valid note name without path separators.";
         else if (CopyNameTaken(app, destination))
-            ui.error = "A note with that name already exists.";
+            ui.error = "That name is already in use on this computer or in "
+                       "My Cloud. Choose another name for the copy.";
         else if (!local && !app.server.Ready())
             ui.error = "Sign in to copy notes in the cloud.";
         else if (ui.kind == CopyUi::Kind::Public && publicId.empty())

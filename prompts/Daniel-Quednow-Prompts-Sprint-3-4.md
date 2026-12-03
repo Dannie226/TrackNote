@@ -21,3 +21,10 @@ As per go's JSON encoding, it says that the time is formatted as a string using 
 Codex:
 The app keeps copy_time as an RFC 3339 string. It displays the first 10 characters as the date. On hover, it shows the full timestamp, including any fractional seconds and the original time zone, with T displayed as a space and Z as UTC. It does a basic format check without converting the timestamp to a date-time object.
 
+Daniel:
+The last thing I need from you is to make the note copying have a difference between copying locally, and copying on the cloud, and doing one should not do the other. It should copy exclusively to the location selected
+
+Codex:
+For notes available in both places, the copy dialog now lets you choose This computer only or My Cloud only. A local copy uses the last saved file on your computer. A cloud copy uses the version saved on the server. Each action creates one copy at the selected destination.
+
+TrackNote built and CloudNotesTests passed. SharedNotesTests still has the pre-existing local-copy text-box failure. ./server was untouched.

@@ -418,7 +418,10 @@ static void TestDiskCloudNotes() {
         CHECK(library.CopyLocalNote(id, "Missing/Copy.trkn", 1).empty());
         CHECK(library.CopyLocalNote("missing", "Missing.trkn", 1).empty());
         library.SetCloudNotes({"Courses/Calc.trkn", "Taken.trkn"});
+        CHECK(library.IsCloudOnly("cloud:Taken.trkn"));
+        CHECK(!fs::exists(root / "Taken.trkn"));
         CHECK(library.CopyLocalNote(id, "Taken.trkn", 1).empty());
+        CHECK(!fs::exists(root / "Taken.trkn"));
         CHECK(library.CopyLocalNote("cloud:Taken.trkn", "Other.trkn", 1).empty());
         {
             std::ofstream corrupt(root / "Broken.trkn");

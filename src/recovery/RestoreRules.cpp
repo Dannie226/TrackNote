@@ -29,9 +29,12 @@ RestoreKind HowToRestore(const RecoveryCopy& copy,
         return context.viewOnly ? RestoreKind::ViewOnly : RestoreKind::IntoNote;
     }
     // Ids are only unique within a folder, so another folder's copy could
-    // land in the wrong note
+    // land in the wrong note. So its own folder is opened first, which
+    // the sample notes always can be
     if (!SameFolder(copy.notesFolder, context.notesFolder)) {
-        return RestoreKind::OtherFolder;
+        return copy.notesFolder.empty() || context.copyFolderExists
+                   ? RestoreKind::SwitchFolder
+                   : RestoreKind::OtherFolder;
     }
     if (context.noteExists) {
         return RestoreKind::IntoNote;
@@ -41,13 +44,15 @@ RestoreKind HowToRestore(const RecoveryCopy& copy,
 }
 
 bool CanRestore(RestoreKind kind) {
-    return kind == RestoreKind::IntoNote || kind == RestoreKind::AsNewNote;
+    return kind == RestoreKind::IntoNote || kind == RestoreKind::AsNewNote ||
+           kind == RestoreKind::SwitchFolder;
 }
 
 const char* RestoreProblem(RestoreKind kind) {
     switch (kind) {
     case RestoreKind::IntoNote:
     case RestoreKind::AsNewNote:
+    case RestoreKind::SwitchFolder:
         return "";
     case RestoreKind::SignInFirst:
         return "It's a shared note. Sign in to restore it";
@@ -56,8 +61,8 @@ const char* RestoreProblem(RestoreKind kind) {
     case RestoreKind::ViewOnly:
         return "The owner now shares this note for viewing only";
     case RestoreKind::OtherFolder:
-        return "It's from another notes folder. Open that folder in the "
-               "library to restore it";
+        return "The notes folder it came from isn't there anymore. Put it "
+               "back, like plugging its drive in, to restore it";
     case RestoreKind::NoFolder:
         return "The sample note is gone. Choose a notes folder to restore "
                "it as a new note";

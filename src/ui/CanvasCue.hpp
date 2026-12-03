@@ -2,7 +2,6 @@
 
 #include "./App.hpp"
 
-
 class Canvas;
 
 #include "imgui.h"

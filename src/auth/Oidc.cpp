@@ -20,14 +20,14 @@ constexpr size_t kMaxSessionId = 512;
 std::string Trim(const std::string& s) {
     const char* space = " \t\r\n";
     size_t start = s.find_first_not_of(space);
-    if (start == std::string::npos) return "";
+    if (start == std::string::npos)
+        return "";
     size_t end = s.find_last_not_of(space);
     return s.substr(start, end - start + 1);
 }
 
 bool IsBase64UrlChar(char c) {
-    return std::isalnum(static_cast<unsigned char>(c)) || c == '-' ||
-           c == '_';
+    return std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_';
 }
 
 // The start of every sign-in URL each provider is allowed to send the
@@ -50,11 +50,13 @@ const char* ProviderPath(OAuthProvider provider) {
     }
 }
 
-}  // namespace
+} // namespace
 
 bool SecureRandomBytes(uint8_t* buf, size_t n) {
-    if (n == 0) return true;
-    if (n > static_cast<size_t>(std::numeric_limits<int>::max())) return false;
+    if (n == 0)
+        return true;
+    if (n > static_cast<size_t>(std::numeric_limits<int>::max()))
+        return false;
     // OpenSSL's CSPRNG, seeded from the operating system. 1 is success
     return RAND_bytes(buf, static_cast<int>(n)) == 1;
 }
@@ -92,14 +94,16 @@ std::string Base64UrlEncode(const uint8_t* data, size_t n) {
 bool MakeWaitNonce(std::string& nonce) {
     uint8_t bytes[kWaitNonceBytes];
     bool ok = SecureRandomBytes(bytes, sizeof(bytes));
-    if (ok) nonce = Base64UrlEncode(bytes, sizeof(bytes));
+    if (ok)
+        nonce = Base64UrlEncode(bytes, sizeof(bytes));
     Wipe(bytes, sizeof(bytes));
     return ok;
 }
 
 OidcEndpoints EndpointsFor(OAuthProvider provider, OidcIntent intent) {
     const char* path = ProviderPath(provider);
-    if (!path) return {};
+    if (!path)
+        return {};
     std::string base = std::string(kServer) + path;
     OidcEndpoints e;
     if (intent == OidcIntent::SignUp) {
@@ -131,7 +135,8 @@ std::string WithWaitNonce(const std::string& url, const std::string& nonce) {
 bool ParseProviderUrl(OAuthProvider provider, const std::string& body,
                       std::string& url) {
     const char* prefix = SignInPrefix(provider);
-    if (!prefix) return false;
+    if (!prefix)
+        return false;
     std::string trimmed = Trim(body);
     if (trimmed.compare(0, std::char_traits<char>::length(prefix), prefix) !=
         0) {
@@ -139,7 +144,8 @@ bool ParseProviderUrl(OAuthProvider provider, const std::string& body,
     }
     for (char c : trimmed) {
         unsigned char u = static_cast<unsigned char>(c);
-        if (u <= 32 || u >= 127) return false; // spaces, controls, non-ASCII
+        if (u <= 32 || u >= 127)
+            return false; // spaces, controls, non-ASCII
     }
     url = trimmed;
     return true;

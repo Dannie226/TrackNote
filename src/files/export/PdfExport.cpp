@@ -56,8 +56,7 @@ static std::string BuildContent(const std::vector<Stroke>& strokes,
                 const ShapeParams& shape = *stroke.shape;
                 if (shape.filled) {
                     out += opacity(shape.fillColor.a) +
-                           Rgb(shape.fillColor, "rg") + Path(ink, true) +
-                           "f\n";
+                           Rgb(shape.fillColor, "rg") + Path(ink, true) + "f\n";
                 }
                 if (shape.borderWidth > 0.0f) {
                     // Sharp corners, like a shape drawn on screen
@@ -103,8 +102,8 @@ std::string BuildPdf(const std::vector<Stroke>& strokes, float width,
     std::string states;
     for (int alpha : alphas) {
         std::string value = Num(alpha / 255.0f, "%.3f");
-        states += "/G" + std::to_string(alpha) + " << /CA " + value +
-                  " /ca " + value + " >> ";
+        states += "/G" + std::to_string(alpha) + " << /CA " + value + " /ca " +
+                  value + " >> ";
     }
 
     std::vector<std::string> objects = {

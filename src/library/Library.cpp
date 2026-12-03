@@ -369,9 +369,8 @@ bool Library::AddTag(const std::string& id, const std::string& tag) {
 
 void Library::RemoveTag(const std::string& id, const std::string& tag) {
     if (NoteSummary* note = FindNote(id)) {
-        note->tags.erase(
-            std::remove(note->tags.begin(), note->tags.end(), tag),
-            note->tags.end());
+        note->tags.erase(std::remove(note->tags.begin(), note->tags.end(), tag),
+                         note->tags.end());
         if (!IsOnServer(id)) {
             source->SaveTags(*note);
         }
@@ -406,30 +405,33 @@ bool Library::SaveContent(const std::string& id, const UndoTree& tree,
 }
 
 std::string Library::CopyLocalNote(const std::string& id,
-                                   const std::string& destination, int64_t now) {
+                                   const std::string& destination,
+                                   int64_t now) {
     const NoteSummary* note = FindNote(id);
     if (!source || !note || IsOnServer(id) || FindNote(destination) ||
-        IsInCloud(destination)) return "";
+        IsInCloud(destination))
+        return "";
     NoteSummary copied = source->CopyNote(*note, destination, now);
-    if (copied.id.empty()) return "";
+    if (copied.id.empty())
+        return "";
     std::string result = copied.id;
     notes.push_back(std::move(copied));
     return result;
 }
-std::string Library::MoveNote(const std::string& id, const std::string& folderId) {
+std::string Library::MoveNote(const std::string& id,
+                              const std::string& folderId) {
 
     NoteSummary* note = FindNote(id);
 
-    if (!source || !note || IsOnServer(id) || (!folderId.empty() && !FindFolder(folderId))) {
+    if (!source || !note || IsOnServer(id) ||
+        (!folderId.empty() && !FindFolder(folderId))) {
 
         return "";
-
     }
 
     if (note->folderId == folderId) {
 
         return id;
-
     }
 
     size_t slash = id.rfind('/');
@@ -439,7 +441,6 @@ std::string Library::MoveNote(const std::string& id, const std::string& folderId
     if (FindNote(dest) || IsInCloud(dest)) {
 
         return "";
-
     }
 
     NoteSummary moved = source->MoveNote(*note, folderId);
@@ -447,12 +448,10 @@ std::string Library::MoveNote(const std::string& id, const std::string& folderId
     if (moved.id.empty()) {
 
         return "";
-
     }
 
     *note = moved;
 
     ListCloudOnly();
     return dest;
-
 }

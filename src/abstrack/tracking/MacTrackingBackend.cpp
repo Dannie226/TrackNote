@@ -38,11 +38,13 @@ struct MTFinger {
     float zDensity;
 };
 
-using MTDeviceRef       = void*;
-using MTContactCallback = int (*)(MTDeviceRef, MTFinger*, int32_t, double, int32_t);
+using MTDeviceRef = void*;
+using MTContactCallback = int (*)(MTDeviceRef, MTFinger*, int32_t, double,
+                                  int32_t);
 
 constexpr int32_t fingerLifted = 7;
-constexpr int64_t ourEventMarker = 0x54524B50; // tags the cursor moves we post ourselves
+constexpr int64_t ourEventMarker =
+    0x54524B50; // tags the cursor moves we post ourselves
 
 } // namespace
 
@@ -59,7 +61,7 @@ int MTDeviceGetSensorSurfaceDimensions(MTDeviceRef, int32_t*, int32_t*);
 namespace {
 
 class MacTrackingBackend : public TrackingBackend {
-  public:
+public:
     MacTrackingBackend();
     ~MacTrackingBackend() override;
 
@@ -68,10 +70,12 @@ class MacTrackingBackend : public TrackingBackend {
     bool GetFingerPosition(float& x, float& y) override;
     const char* GetProblem() override { return problem; }
 
-    void OnTouchFrame(const MTFinger* fingers, int32_t count);    // MultitouchSupport thread
-    CGEventRef OnSystemEvent(CGEventType type, CGEventRef event); // event tap thread
+    void OnTouchFrame(const MTFinger* fingers,
+                      int32_t count); // MultitouchSupport thread
+    CGEventRef OnSystemEvent(CGEventType type,
+                             CGEventRef event); // event tap thread
 
-  private:
+private:
     bool StartEventTap();
     void StopEventTap();
     void MoveCursor(CGPoint point);
@@ -82,47 +86,48 @@ class MacTrackingBackend : public TrackingBackend {
 
     std::mutex mutex; // guards settings and the finger position
     TrackingSettings settings;
-    bool  fingerDown = false;
+    bool fingerDown = false;
     float fingerX = 0.0f;
     float fingerY = 0.0f;
 
     CGEventSourceRef eventSource = nullptr;
-    CGPoint lastCursor = { -1.0, -1.0 };
+    CGPoint lastCursor = {-1.0, -1.0};
 
     CFMachPortRef eventTap = nullptr;
     std::thread tapThread;
-    std::atomic<bool> tapRunning{ false };
-    std::atomic<bool> stopTap{ false };
-    std::atomic<bool> blockTrackpadMovement{ false };
+    std::atomic<bool> tapRunning{false};
+    std::atomic<bool> stopTap{false};
+    std::atomic<bool> blockTrackpadMovement{false};
 };
 
-// MultitouchSupport's callback has no user pointer, so it reaches the backend through this
+// MultitouchSupport's callback has no user pointer, so it reaches the backend
+// through this
 MacTrackingBackend* activeBackend = nullptr;
 
 // Runs on a framework thread at about 120Hz
-int OnTouchFrameCallback(MTDeviceRef, MTFinger* fingers, int32_t count, double, int32_t)
-{
+int OnTouchFrameCallback(MTDeviceRef, MTFinger* fingers, int32_t count, double,
+                         int32_t) {
     if (activeBackend)
         activeBackend->OnTouchFrame(fingers, count);
     return 0;
 }
 
-CGEventRef OnSystemEventCallback(CGEventTapProxy, CGEventType type, CGEventRef event, void* backend)
-{
-    return static_cast<MacTrackingBackend*>(backend)->OnSystemEvent(type, event);
+CGEventRef OnSystemEventCallback(CGEventTapProxy, CGEventType type,
+                                 CGEventRef event, void* backend) {
+    return static_cast<MacTrackingBackend*>(backend)->OnSystemEvent(type,
+                                                                    event);
 }
 
-MacTrackingBackend::MacTrackingBackend()
-{
+MacTrackingBackend::MacTrackingBackend() {
     device = MTDeviceCreateDefault();
     if (!device)
         return;
 
     trackpad.found = true;
     int32_t width = 0, height = 0;
-    if (MTDeviceGetSensorSurfaceDimensions(device, &width, &height) == 0 && width > 0 && height > 0)
-    {
-        trackpad.widthMm  = width / 100.0f;
+    if (MTDeviceGetSensorSurfaceDimensions(device, &width, &height) == 0 &&
+        width > 0 && height > 0) {
+        trackpad.widthMm = width / 100.0f;
         trackpad.heightMm = height / 100.0f;
     }
 
@@ -133,11 +138,9 @@ MacTrackingBackend::MacTrackingBackend()
     MTDeviceStart(device, 0);
 }
 
-MacTrackingBackend::~MacTrackingBackend()
-{
+MacTrackingBackend::~MacTrackingBackend() {
     StopEventTap();
-    if (device)
-    {
+    if (device) {
         MTUnregisterContactFrameCallback(device, OnTouchFrameCallback);
         MTDeviceStop(device);
     }
@@ -146,25 +149,23 @@ MacTrackingBackend::~MacTrackingBackend()
         CFRelease(eventSource);
 }
 
-void MacTrackingBackend::ApplySettings(const TrackingSettings& newSettings)
-{
+void MacTrackingBackend::ApplySettings(const TrackingSettings& newSettings) {
     {
         std::lock_guard<std::mutex> lock(mutex);
         settings = newSettings;
     }
 
-    if (!newSettings.enabled)
-    {
+    if (!newSettings.enabled) {
         blockTrackpadMovement = false;
         return;
     }
-    // The event tap (and the Accessibility prompt) only start once tracking is turned on
+    // The event tap (and the Accessibility prompt) only start once tracking is
+    // turned on
     if (!tapRunning && StartEventTap())
         problem = nullptr;
 }
 
-bool MacTrackingBackend::GetFingerPosition(float& x, float& y)
-{
+bool MacTrackingBackend::GetFingerPosition(float& x, float& y) {
     std::lock_guard<std::mutex> lock(mutex);
     if (!fingerDown)
         return false;
@@ -173,13 +174,10 @@ bool MacTrackingBackend::GetFingerPosition(float& x, float& y)
     return true;
 }
 
-void MacTrackingBackend::OnTouchFrame(const MTFinger* fingers, int32_t count)
-{
+void MacTrackingBackend::OnTouchFrame(const MTFinger* fingers, int32_t count) {
     const MTFinger* first = nullptr;
-    for (int32_t i = 0; i < count; ++i)
-    {
-        if (fingers[i].state != fingerLifted)
-        {
+    for (int32_t i = 0; i < count; ++i) {
+        if (fingers[i].state != fingerLifted) {
             first = &fingers[i];
             break;
         }
@@ -189,50 +187,48 @@ void MacTrackingBackend::OnTouchFrame(const MTFinger* fingers, int32_t count)
     {
         std::lock_guard<std::mutex> lock(mutex);
         fingerDown = first != nullptr;
-        if (first)
-        {
+        if (first) {
             fingerX = first->normalized.position.x;
-            fingerY = 1.0f - first->normalized.position.y; // flip to origin top-left
+            fingerY =
+                1.0f - first->normalized.position.y; // flip to origin top-left
         }
         current = settings;
     }
 
     const bool tracking = first && current.enabled && tapRunning;
     blockTrackpadMovement = tracking;
-    if (tracking)
-    {
-        const float padWidth  = trackpad.widthMm  > 0.0f ? trackpad.widthMm  : 1.0f;
-        const float padHeight = trackpad.heightMm > 0.0f ? trackpad.heightMm : 1.0f;
-        const ScreenPoint point = MapFingerToScreen(current, first->normalized.position.x,
-                                                    1.0f - first->normalized.position.y, padWidth, padHeight);
+    if (tracking) {
+        const float padWidth =
+            trackpad.widthMm > 0.0f ? trackpad.widthMm : 1.0f;
+        const float padHeight =
+            trackpad.heightMm > 0.0f ? trackpad.heightMm : 1.0f;
+        const ScreenPoint point = MapFingerToScreen(
+            current, first->normalized.position.x,
+            1.0f - first->normalized.position.y, padWidth, padHeight);
         MoveCursor(CGPointMake(point.x, point.y));
-    }
-    else
-    {
-        lastCursor = { -1.0, -1.0 };
+    } else {
+        lastCursor = {-1.0, -1.0};
     }
 }
 
-
-void MacTrackingBackend::MoveCursor(CGPoint point)
-{
+void MacTrackingBackend::MoveCursor(CGPoint point) {
     if (point.x == lastCursor.x && point.y == lastCursor.y)
         return;
     lastCursor = point;
 
     CGEventType type = kCGEventMouseMoved;
     CGMouseButton button = kCGMouseButtonLeft;
-    if (CGEventSourceButtonState(kCGEventSourceStateHIDSystemState, kCGMouseButtonLeft))
-    {
+    if (CGEventSourceButtonState(kCGEventSourceStateHIDSystemState,
+                                 kCGMouseButtonLeft)) {
         type = kCGEventLeftMouseDragged;
-    }
-    else if (CGEventSourceButtonState(kCGEventSourceStateHIDSystemState, kCGMouseButtonRight))
-    {
+    } else if (CGEventSourceButtonState(kCGEventSourceStateHIDSystemState,
+                                        kCGMouseButtonRight)) {
         type = kCGEventRightMouseDragged;
         button = kCGMouseButtonRight;
     }
 
-    CGEventRef event = CGEventCreateMouseEvent(eventSource, type, point, button);
+    CGEventRef event =
+        CGEventCreateMouseEvent(eventSource, type, point, button);
     if (!event)
         return;
     CGEventSetIntegerValueField(event, kCGEventSourceUserData, ourEventMarker);
@@ -240,15 +236,16 @@ void MacTrackingBackend::MoveCursor(CGPoint point)
     CFRelease(event);
 }
 
-CGEventRef MacTrackingBackend::OnSystemEvent(CGEventType type, CGEventRef event)
-{
+CGEventRef MacTrackingBackend::OnSystemEvent(CGEventType type,
+                                             CGEventRef event) {
     // disable timeout
-    if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput)
-    {
+    if (type == kCGEventTapDisabledByTimeout ||
+        type == kCGEventTapDisabledByUserInput) {
         CGEventTapEnable(eventTap, true);
         return event;
     }
-    if (CGEventGetIntegerValueField(event, kCGEventSourceUserData) == ourEventMarker)
+    if (CGEventGetIntegerValueField(event, kCGEventSourceUserData) ==
+        ourEventMarker)
         return event;
 
     // clicks always get through, they're how drawing starts
@@ -261,50 +258,57 @@ CGEventRef MacTrackingBackend::OnSystemEvent(CGEventType type, CGEventRef event)
     return event;
 }
 
-bool MacTrackingBackend::StartEventTap()
-{
+bool MacTrackingBackend::StartEventTap() {
     // Shows the system's Accessibility prompt the first time
-    const void* keys[]   = { kAXTrustedCheckOptionPrompt };
-    const void* values[] = { kCFBooleanTrue };
-    CFDictionaryRef options = CFDictionaryCreate(kCFAllocatorDefault, keys, values, 1,
-                                                 &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    const void* keys[] = {kAXTrustedCheckOptionPrompt};
+    const void* values[] = {kCFBooleanTrue};
+    CFDictionaryRef options = CFDictionaryCreate(
+        kCFAllocatorDefault, keys, values, 1, &kCFTypeDictionaryKeyCallBacks,
+        &kCFTypeDictionaryValueCallBacks);
     const bool trusted = AXIsProcessTrustedWithOptions(options);
     CFRelease(options);
-    if (!trusted)
-    {
-        problem = "Absolute tracking needs Accessibility access. Allow it in System Settings > "
-                  "Privacy & Security > Accessibility, then press Apply again (you may need to restart the app).";
+    if (!trusted) {
+        problem = "Absolute tracking needs Accessibility access. Allow it in "
+                  "System Settings > "
+                  "Privacy & Security > Accessibility, then press Apply again "
+                  "(you may need to restart the app).";
         return false;
     }
 
-    const CGEventMask mask = CGEventMaskBit(kCGEventMouseMoved) | CGEventMaskBit(kCGEventLeftMouseDragged) |
-                             CGEventMaskBit(kCGEventRightMouseDragged) | CGEventMaskBit(kCGEventOtherMouseDragged) |
-                             CGEventMaskBit(kCGEventLeftMouseDown) | CGEventMaskBit(kCGEventLeftMouseUp);
-    eventTap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask,
+    const CGEventMask mask = CGEventMaskBit(kCGEventMouseMoved) |
+                             CGEventMaskBit(kCGEventLeftMouseDragged) |
+                             CGEventMaskBit(kCGEventRightMouseDragged) |
+                             CGEventMaskBit(kCGEventOtherMouseDragged) |
+                             CGEventMaskBit(kCGEventLeftMouseDown) |
+                             CGEventMaskBit(kCGEventLeftMouseUp);
+    eventTap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap,
+                                kCGEventTapOptionDefault, mask,
                                 OnSystemEventCallback, this);
-    if (!eventTap)
-    {
-        problem = "Couldn't watch mouse events. Check Accessibility access in System Settings > "
+    if (!eventTap) {
+        problem = "Couldn't watch mouse events. Check Accessibility access in "
+                  "System Settings > "
                   "Privacy & Security, then restart the app.";
         return false;
     }
 
-    CFRunLoopSourceRef source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, eventTap, 0);
+    CFRunLoopSourceRef source =
+        CFMachPortCreateRunLoopSource(kCFAllocatorDefault, eventTap, 0);
     stopTap = false;
     tapThread = std::thread([this, source] {
-        CFRunLoopAddSource(CFRunLoopGetCurrent(), source, kCFRunLoopCommonModes);
+        CFRunLoopAddSource(CFRunLoopGetCurrent(), source,
+                           kCFRunLoopCommonModes);
         CGEventTapEnable(eventTap, true);
         while (!stopTap)
             CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, false);
-        CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source, kCFRunLoopCommonModes);
+        CFRunLoopRemoveSource(CFRunLoopGetCurrent(), source,
+                              kCFRunLoopCommonModes);
         CFRelease(source);
     });
     tapRunning = true;
     return true;
 }
 
-void MacTrackingBackend::StopEventTap()
-{
+void MacTrackingBackend::StopEventTap() {
     if (!tapThread.joinable())
         return;
     tapRunning = false;
@@ -320,7 +324,6 @@ void MacTrackingBackend::StopEventTap()
 
 } // namespace
 
-std::unique_ptr<TrackingBackend> CreateTrackingBackend()
-{
+std::unique_ptr<TrackingBackend> CreateTrackingBackend() {
     return std::make_unique<MacTrackingBackend>();
 }

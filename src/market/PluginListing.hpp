@@ -42,9 +42,9 @@ std::string FetchPlugins(const ServerClient& server,
  * Listings in category (every one when it's empty) whose name, author
  * or description has search in it, ignoring case. Most downloaded first
  */
-std::vector<const PluginListing*> FilterListings(
-    const std::vector<PluginListing>& listings, const std::string& category,
-    const std::string& search);
+std::vector<const PluginListing*>
+FilterListings(const std::vector<PluginListing>& listings,
+               const std::string& category, const std::string& search);
 
 // 950 as "950", 12400 as "12.4K", 89000 as "89K"
 std::string FormatDownloads(int downloads);

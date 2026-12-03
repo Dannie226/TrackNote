@@ -28,7 +28,7 @@ struct PluginFile {
 struct DownloadedPlugin {
     std::string id;
     std::string version;
-    std::string sha256; // 64 hex characters, either case
+    std::string sha256;        // 64 hex characters, either case
     std::vector<uint8_t> data; // the package as downloaded
 };
 
@@ -44,9 +44,9 @@ constexpr size_t kMaxPluginPathBytes = 200;
  * format: VerifyDownloadedPlugin checks every path and size it returns,
  * so an unpacker can't sneak a file outside the plugin's folder
  */
-using PluginUnpacker = std::function<bool(const std::vector<uint8_t>& data,
-                                          std::vector<PluginFile>& files,
-                                          std::string& error)>;
+using PluginUnpacker =
+    std::function<bool(const std::vector<uint8_t>& data,
+                       std::vector<PluginFile>& files, std::string& error)>;
 
 /*
  * The package format TrackNote reads unless another unpacker is given

@@ -105,7 +105,8 @@ void WriteAction(std::ostream& output, const Action& action,
         write_f64(output, d.strokeWidth);
         write_color(output, d.strokeColor);
         write_u8(output, (uint8_t)d.strokeType);
-        strokePoints.insert(strokePoints.end(), d.points.begin(), d.points.end());
+        strokePoints.insert(strokePoints.end(), d.points.begin(),
+                            d.points.end());
 
         return;
     }

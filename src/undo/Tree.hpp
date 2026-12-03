@@ -61,7 +61,9 @@ public:
     // Invoked after a user-visible history operation. The action is only
     // borrowed for the duration of the call. Observers must not mutate the
     // tree reentrantly.
-    void SetChangeObserver(ChangeObserver observer) { changeObserver = std::move(observer); }
+    void SetChangeObserver(ChangeObserver observer) {
+        changeObserver = std::move(observer);
+    }
 
     /*
      * Get's an item ID for creating an action.
@@ -73,7 +75,8 @@ public:
      */
     uint64_t GetItemID();
     void UseCollaborationIds(bool enabled) { collaborationIds = enabled; }
-    SharedRef<Node> CopyFrom(const UndoTree& source, const SharedRef<Node>& saved);
+    SharedRef<Node> CopyFrom(const UndoTree& source,
+                             const SharedRef<Node>& saved);
 
     /*
      * Undoes an action, and returns the action that was undone

@@ -11,9 +11,9 @@ using json = nlohmann::json;
 
 namespace {
 
-const char* const kKnownFields[] = {
-    "id",     "name",        "version",  "apiVersion",  "main",
-    "author", "description", "homepage", "dependencies"};
+const char* const kKnownFields[] = {"id",          "name",     "version",
+                                    "apiVersion",  "main",     "author",
+                                    "description", "homepage", "dependencies"};
 
 std::string Quoted(const std::string& key) { return "\"" + key + "\""; }
 
@@ -131,10 +131,9 @@ void ReadDependencies(const json& root, PluginManifest& manifest,
         return;
     }
     if (!it->is_object()) {
-        problems.errors.push_back(
-            "\"dependencies\" must be an object like "
-            "{ \"other-plugin\": \">=1.0.0\" }, not " +
-            std::string(it->type_name()));
+        problems.errors.push_back("\"dependencies\" must be an object like "
+                                  "{ \"other-plugin\": \">=1.0.0\" }, not " +
+                                  std::string(it->type_name()));
         return;
     }
     for (auto dep = it->begin(); dep != it->end(); ++dep) {
@@ -193,8 +192,8 @@ bool ParseManifest(const std::string& text, PluginManifest& manifest,
             known = known || field.key() == name;
         }
         if (!known) {
-            problems.warnings.push_back("Unknown field " +
-                                        Quoted(field.key()) + " is ignored");
+            problems.warnings.push_back("Unknown field " + Quoted(field.key()) +
+                                        " is ignored");
         }
     }
 
@@ -273,8 +272,7 @@ bool ValidateManifest(const PluginManifest& manifest,
         VersionRange range;
         if (!ParseVersionRange(rangeText, range)) {
             problems.errors.push_back(
-                "Dependency " + Quoted(id) + " has range " +
-                Quoted(rangeText) +
+                "Dependency " + Quoted(id) + " has range " + Quoted(rangeText) +
                 ", which must be *, 1.2.0, >=1.2.0 or ^1.2.0");
         }
     }

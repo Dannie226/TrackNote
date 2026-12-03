@@ -375,7 +375,8 @@ bool FileParser::ReadSegment(UndoTree& tree) {
         if (action.itemId < (uint64_t{1} << 62))
             nextItemId = std::max(nextItemId, action.itemId + 1);
         if (const auto* group = std::get_if<GroupData>(&action.data))
-            for (const auto& child : group->actions) reserve(reserve, child);
+            for (const auto& child : group->actions)
+                reserve(reserve, child);
     };
 
     std::vector<Vector2> strokeData;

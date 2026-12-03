@@ -40,9 +40,9 @@ fs::path PathFor(const std::string& folder, const std::string& noteId,
 
 std::string InfoJson(const RecoveryCopy& copy) {
     json info = {
-        {"version", kVersion},       {"noteId", copy.noteId},
-        {"title", copy.title},       {"shared", copy.shared},
-        {"ownerId", copy.ownerId},   {"notesFolder", copy.notesFolder},
+        {"version", kVersion},     {"noteId", copy.noteId},
+        {"title", copy.title},     {"shared", copy.shared},
+        {"ownerId", copy.ownerId}, {"notesFolder", copy.notesFolder},
         {"savedAt", copy.savedAt},
     };
     return info.dump(2);
@@ -116,8 +116,7 @@ std::vector<RecoveryCopy> RecoveryStore::List() const {
         }
         std::string text;
         RecoveryCopy copy;
-        if (!ReadTextFile(path.u8string(), text) ||
-            !InfoFromJson(text, copy) ||
+        if (!ReadTextFile(path.u8string(), text) || !InfoFromJson(text, copy) ||
             path.stem().u8string() != FileStem(copy.noteId)) {
             continue;
         }

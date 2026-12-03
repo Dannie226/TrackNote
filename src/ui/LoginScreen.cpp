@@ -25,7 +25,8 @@ static constexpr float kLogoHeight = kLogoWidth * kLogoAspect;
 static constexpr float kToggleHeight = 24.0f;
 
 static const char* Subtitle(const LoginUi& login) {
-    return login.registering ? "Create your account" : "Sign in to your workspace";
+    return login.registering ? "Create your account"
+                             : "Sign in to your workspace";
 }
 
 struct ProviderButtonInfo {
@@ -106,8 +107,8 @@ static void Header(const LoginUi& login, const Fonts& fonts, ImVec2 pos,
     } else {
         ImVec2 name = ui::Measure(fonts.heading, "TrackNote");
         ui::DrawText(draw, fonts.heading,
-                     ImVec2(pos.x + (width - name.x) / 2, pos.y),
-                     Palette::Text, "TrackNote");
+                     ImVec2(pos.x + (width - name.x) / 2, pos.y), Palette::Text,
+                     "TrackNote");
     }
     float y = pos.y + LogoHeight(login, fonts) + kSubtitleGap;
     ImVec2 subtitle = ui::Measure(fonts.body, Subtitle(login));
@@ -194,16 +195,15 @@ static bool ProviderButton(const ProviderButtonInfo& info, const char* label,
 
     if (icon != 0) {
         ImVec2 iconPos(pos.x + 14, pos.y + (kRowHeight - kProviderIcon) / 2);
-        draw->AddImage(static_cast<ImTextureID>(static_cast<intptr_t>(icon)),
-                       iconPos,
-                       ImVec2(iconPos.x + kProviderIcon,
-                              iconPos.y + kProviderIcon));
+        draw->AddImage(
+            static_cast<ImTextureID>(static_cast<intptr_t>(icon)), iconPos,
+            ImVec2(iconPos.x + kProviderIcon, iconPos.y + kProviderIcon));
     }
     ImVec2 text = ui::Measure(fonts.medium, label);
-    ui::DrawText(draw, fonts.medium,
-                 ImVec2(pos.x + (width - text.x) / 2,
-                        pos.y + (kRowHeight - text.y) / 2),
-                 Palette::Text, label);
+    ui::DrawText(
+        draw, fonts.medium,
+        ImVec2(pos.x + (width - text.x) / 2, pos.y + (kRowHeight - text.y) / 2),
+        Palette::Text, label);
     return clicked;
 }
 
@@ -248,18 +248,18 @@ void DrawLoginScreen(App& app) {
     // the toggle between logging in and registering
     int providers = static_cast<int>(OAuthProvider::Count);
     int items = 5 + providers;
-    float content = (3 + providers) * kRowHeight + ImGui::GetFontSize() +
-                    kToggleHeight;
+    float content =
+        (3 + providers) * kRowHeight + ImGui::GetFontSize() + kToggleHeight;
     // Long messages wrap inside the card, so they can take a few lines
     if (!login.error.empty()) {
         items++;
-        content += ImGui::CalcTextSize(login.error.c_str(), nullptr, false,
-                                       inner).y;
+        content +=
+            ImGui::CalcTextSize(login.error.c_str(), nullptr, false, inner).y;
     }
     if (!login.notice.empty()) {
         items++;
-        content += ImGui::CalcTextSize(login.notice.c_str(), nullptr, false,
-                                       inner).y;
+        content +=
+            ImGui::CalcTextSize(login.notice.c_str(), nullptr, false, inner).y;
     }
     if (busy) { // the status line, the hint, and the cancel button
         items += 3;
@@ -283,16 +283,14 @@ void DrawLoginScreen(App& app) {
     ImGui::SetCursorScreenPos(ImVec2(left, card.y + kCardPad + header));
     ImGui::BeginGroup();
     bool registering = login.registering;
-    Field("##login-username", "Email", login.username,
-          sizeof(login.username), inner, ImGuiInputTextFlags_None);
+    Field("##login-username", "Email", login.username, sizeof(login.username),
+          inner, ImGuiInputTextFlags_None);
     // Enter in the password field submits, like the button
-    bool entered = Field("##login-password",
-                         registering ? "Password (15 to 64 characters)"
-                                     : "Password",
-                         login.password,
-                         sizeof(login.password), inner,
-                         ImGuiInputTextFlags_Password |
-                             ImGuiInputTextFlags_EnterReturnsTrue);
+    bool entered = Field(
+        "##login-password",
+        registering ? "Password (15 to 64 characters)" : "Password",
+        login.password, sizeof(login.password), inner,
+        ImGuiInputTextFlags_Password | ImGuiInputTextFlags_EnterReturnsTrue);
     // Nothing here waits on a provider sign-in: the server never hears
     // when its browser tab is closed, so every button drops the waiting
     // sign-in and does its own thing instead
@@ -321,14 +319,14 @@ void DrawLoginScreen(App& app) {
     Divider(app.fonts, inner);
     for (const ProviderButtonInfo& info : kProviders) {
         int i = static_cast<int>(info.provider);
-        uint32_t icon = DarkPages() ? login.providerIconsWhite[i]
-                                    : login.providerIcons[i];
+        uint32_t icon =
+            DarkPages() ? login.providerIconsWhite[i] : login.providerIcons[i];
         const char* label = registering ? info.signUpLabel : info.label;
         // Starting again drops the one that's waiting, so the button works
         // after the browser tab was closed
         if (ProviderButton(info, label, app.fonts, icon, inner)) {
-            app.LogInWith(info.provider, registering ? OidcIntent::SignUp
-                                                     : OidcIntent::LogIn);
+            app.LogInWith(info.provider,
+                          registering ? OidcIntent::SignUp : OidcIntent::LogIn);
         }
     }
     if (busy) {

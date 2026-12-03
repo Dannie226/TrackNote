@@ -15,8 +15,7 @@ bool IsValidEmail(const std::string& email) {
         return false;
     }
     size_t dot = email.find('.', at + 1);
-    return dot != std::string::npos && dot > at + 1 &&
-           email.back() != '.';
+    return dot != std::string::npos && dot > at + 1 && email.back() != '.';
 }
 
 std::string FirstName(const std::string& name) {
@@ -70,8 +69,8 @@ std::string SendPasswordChange(const ServerClient& server,
                                const std::string& next) {
     json body = {{"current_password", current}, {"new_password", next}};
     ServerResponse response;
-    bool reached = server.post("/account/change_password", body.dump(),
-                               response);
+    bool reached =
+        server.post("/account/change_password", body.dump(), response);
     // The server doesn't say why it refused, and a wrong current password
     // is the likely reason
     if (reached && response.status != 200) {
@@ -139,8 +138,7 @@ static std::string Lower(std::string text) {
     return text;
 }
 
-std::string NewEmailError(const std::string& current,
-                          const std::string& next) {
+std::string NewEmailError(const std::string& current, const std::string& next) {
     if (!IsValidEmail(next)) {
         return "Enter a valid email";
     }

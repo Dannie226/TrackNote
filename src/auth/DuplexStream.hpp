@@ -22,7 +22,8 @@ public:
 
 class DuplexStream : public CollaborationStream {
 public:
-    DuplexStream(const std::string& url, Session& session, const std::string& firstLine);
+    DuplexStream(const std::string& url, Session& session,
+                 const std::string& firstLine);
     ~DuplexStream();
     DuplexStream(const DuplexStream&) = delete;
     DuplexStream& operator=(const DuplexStream&) = delete;

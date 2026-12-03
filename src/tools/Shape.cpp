@@ -8,7 +8,7 @@ constexpr int kEllipseSegments = 64;
 
 const char* ShapeName(ShapeKind kind) {
     static const char* kNames[] = {"Rectangle", "Square",  "Ellipse", "Circle",
-                                   "Triangle",  "Polygon", "Star",   "Arrow"};
+                                   "Triangle",  "Polygon", "Star",    "Arrow"};
     return kNames[static_cast<int>(kind)];
 }
 

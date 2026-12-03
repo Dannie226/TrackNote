@@ -57,8 +57,8 @@ static ImU32 Faded(ImU32 color, float t) {
 // Whether a line sits on the coarser grid, which is every fourth one
 static bool Coarse(long i) { return i % 4 == 0; }
 
-void DrawPageBackground(ImDrawList* draw, PageBackground background,
-                        Rect world, float scale,
+void DrawPageBackground(ImDrawList* draw, PageBackground background, Rect world,
+                        float scale,
                         const std::function<ImVec2(float, float)>& at) {
     if (background == PageBackground::Blank || scale <= 0) {
         return;
@@ -89,9 +89,7 @@ void DrawPageBackground(ImDrawList* draw, PageBackground background,
     ImU32 faint = Faded(color, fade);
     // Counted from the page's origin, so the same lines stay coarse
     bool thinned = fine < step;
-    auto shade = [&](long i) {
-        return !thinned || Coarse(i) ? color : faint;
-    };
+    auto shade = [&](long i) { return !thinned || Coarse(i) ? color : faint; };
     long xa = static_cast<long>(std::floor(world.x0 / fine));
     long xb = static_cast<long>(std::ceil(world.x1 / fine));
     long ya = static_cast<long>(std::floor(world.y0 / fine));

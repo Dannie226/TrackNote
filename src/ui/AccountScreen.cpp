@@ -23,9 +23,8 @@ static const char* kNeedsServer =
 using ui::BeginCard;
 using ui::EndCard;
 
-static void Field(const char* label, const char* id, char* buffer,
-                  size_t size, ImGuiInputTextFlags flags = 0,
-                  const char* hint = "") {
+static void Field(const char* label, const char* id, char* buffer, size_t size,
+                  ImGuiInputTextFlags flags = 0, const char* hint = "") {
     ImGui::TextUnformatted(label);
     ImGui::SetNextItemWidth(kFieldWidth);
     ImGui::InputTextWithHint(id, hint, buffer, size, flags);
@@ -80,7 +79,8 @@ static void FinishEmailChange(AccountUi& ui) {
         ui.emailCodeSent = false;
         ui.emailCode[0] = '\0';
         ui.emailStatus = "Your email changed, but you still log in with the "
-                         "old one. " + result.error;
+                         "old one. " +
+                         result.error;
         ui.refresh = true;
         break;
     case EmailChange::LoginChanged:
@@ -117,15 +117,15 @@ static void DrawEmailChange(App& app) {
               sizeof(ui.emailPassword), ImGuiInputTextFlags_Password);
         if (ImGui::Button("Log in with the new email")) {
             ui.emailError = ui.emailPassword[0] == '\0';
-            ui.emailStatus = ui.emailError ? "Enter your current password"
-                                           : "Saving...";
+            ui.emailStatus =
+                ui.emailError ? "Enter your current password" : "Saving...";
             if (!ui.emailError) {
-                ui.emailSending = std::async(
-                    std::launch::async,
-                    [server = app.server, email = ui.changedEmail,
-                     password = std::string(ui.emailPassword)] {
-                        return ChangeLogin(server, email, password);
-                    });
+                ui.emailSending =
+                    std::async(std::launch::async,
+                               [server = app.server, email = ui.changedEmail,
+                                password = std::string(ui.emailPassword)] {
+                                   return ChangeLogin(server, email, password);
+                               });
             }
         }
         ImGui::EndDisabled();
@@ -156,7 +156,7 @@ static void DrawEmailChange(App& app) {
         if (ImGui::Button("Change email")) {
             std::string code = TrimCode(ui.emailCode);
             ui.emailError = code.empty() || ui.emailPassword[0] == '\0';
-            ui.emailStatus = code.empty() ? "Paste the code from the email"
+            ui.emailStatus = code.empty()    ? "Paste the code from the email"
                              : ui.emailError ? "Enter your current password"
                                              : "Saving...";
             if (!ui.emailError) {
@@ -185,8 +185,8 @@ static void DrawProfile(App& app, float width) {
               "Your email is your name on notes you share.", width);
     ImGui::TextUnformatted("Email");
     if (!ui.loadError.empty()) {
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
-                           "%s", ui.loadError.c_str());
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error), "%s",
+                           ui.loadError.c_str());
     } else if (ui.email.empty()) {
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
                            "Shown once you sign in");
@@ -199,8 +199,8 @@ static void DrawProfile(App& app, float width) {
 
 static void DrawPassword(App& app, float width) {
     AccountUi& ui = app.accountUi;
-    std::string tip = "At least " + std::to_string(kMinPasswordLength) +
-                      " characters";
+    std::string tip =
+        "At least " + std::to_string(kMinPasswordLength) + " characters";
     if (!ui.hasPassword) {
         BeginCard(app.fonts, "##password", "Password",
                   "You sign in with Google, so there's no password to change.",
@@ -223,8 +223,8 @@ static void DrawPassword(App& app, float width) {
         ui.passwordError = !ui.passwordStatus.empty();
         if (!ui.passwordError) {
             ui.passwordStatus = "Password changed";
-            ui.currentPassword[0] = ui.newPassword[0] =
-                ui.confirmPassword[0] = '\0';
+            ui.currentPassword[0] = ui.newPassword[0] = ui.confirmPassword[0] =
+                '\0';
         }
     }
     bool busy = ui.passwordSending.valid();
@@ -237,13 +237,12 @@ static void DrawPassword(App& app, float width) {
             ui.passwordStatus = kNeedsServer;
         } else if (!ui.passwordError) {
             ui.passwordStatus = "Saving...";
-            ui.passwordSending =
-                std::async(std::launch::async,
-                           [server = app.server,
-                            current = std::string(ui.currentPassword),
-                            next = std::string(ui.newPassword)] {
-                               return SendPasswordChange(server, current, next);
-                           });
+            ui.passwordSending = std::async(
+                std::launch::async,
+                [server = app.server, current = std::string(ui.currentPassword),
+                 next = std::string(ui.newPassword)] {
+                    return SendPasswordChange(server, current, next);
+                });
         }
     }
     ImGui::EndDisabled();

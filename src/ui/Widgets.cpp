@@ -79,11 +79,10 @@ bool BeginTile(const char* id, ImVec2 size) {
     // The theme turns child borders off, and a tile needs its outline
     ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1);
     // The wheel scrolls whatever the tiles are in
-    ImGui::BeginChild(id, size,
-                      ImGuiChildFlags_Borders |
-                          ImGuiChildFlags_AlwaysUseWindowPadding,
-                      ImGuiWindowFlags_NoScrollbar |
-                          ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::BeginChild(
+        id, size,
+        ImGuiChildFlags_Borders | ImGuiChildFlags_AlwaysUseWindowPadding,
+        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     return hovered;
 }
 

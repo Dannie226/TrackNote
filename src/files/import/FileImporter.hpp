@@ -30,11 +30,12 @@ public:
 
     struct Asset {
         uint64_t name_length = 0;
-        std::string name;     // UTF-8 bytes (std::u8string needs C++20)
+        std::string name; // UTF-8 bytes (std::u8string needs C++20)
         uint16_t type = static_cast<uint16_t>(AssetType::Other);
-        uint64_t offset = 0;  // in memory: into the asset data buffer (blob_). On disk the
-                              // spec stores it relative to the segment data buffer;
-                              // writeAssetSegment/readAssetSegment convert.
+        uint64_t offset =
+            0; // in memory: into the asset data buffer (blob_). On disk the
+               // spec stores it relative to the segment data buffer;
+               // writeAssetSegment/readAssetSegment convert.
         uint64_t length = 0;
     };
 
@@ -42,14 +43,15 @@ public:
         Bitmap bitmap;
         double x = 0;
         double y = 0;
-        double width = 0;        // native bitmap size
+        double width = 0; // native bitmap size
         double height = 0;
-        double rotation = 0;     // degrees
-        double scaledWidth = 0;  // size on canvas
+        double rotation = 0;    // degrees
+        double scaledWidth = 0; // size on canvas
         double scaledHeight = 0;
-        uint64_t zLevel = 0;     // Determines what goes on top
-        uint64_t assetId = UINT64_MAX; // source asset, used to re-render PDF/SVG
-        uint32_t pdfPage = 0;    // which page of a PDF asset this shows (0-based)
+        uint64_t zLevel = 0; // Determines what goes on top
+        uint64_t assetId =
+            UINT64_MAX;       // source asset, used to re-render PDF/SVG
+        uint32_t pdfPage = 0; // which page of a PDF asset this shows (0-based)
     };
 
     // Reads the file, appends its bytes to the internal blob, registers
@@ -66,15 +68,17 @@ public:
     bool setCanvasScale(double pixelsPerUnit);
     double canvasScale() const { return canvasScale_; }
 
-    // Decodes assets()[assetId] into a bitmap. Throws on bad id / decode failure.
-    // x, y = position; width, height = on-canvas (scaled) size.
-    // PDF (first page) and SVG keep their aspect ratio and are centred inside
-    // the width x height box; the bitmap is exactly that box at canvas resolution.
+    // Decodes assets()[assetId] into a bitmap. Throws on bad id / decode
+    // failure. x, y = position; width, height = on-canvas (scaled) size. PDF
+    // (first page) and SVG keep their aspect ratio and are centred inside the
+    // width x height box; the bitmap is exactly that box at canvas resolution.
     // pdfPage picks which page of a PDF asset to draw (ignored for other types)
-    // With render = false the bitmap is left empty (width/height are still set to
-    // the size it will have); call refreshBitmap to draw it later. For PDF/SVG only
-    Object createObject(uint64_t assetId, double x, double y, double width, double height,
-                        uint32_t pdfPage = 0, bool render = true);
+    // With render = false the bitmap is left empty (width/height are still set
+    // to the size it will have); call refreshBitmap to draw it later. For
+    // PDF/SVG only
+    Object createObject(uint64_t assetId, double x, double y, double width,
+                        double height, uint32_t pdfPage = 0,
+                        bool render = true);
 
     // How many pages assets()[assetId] has. 1 for anything that isn't a PDF.
     // Throws on a bad id, or if the PDF can't be opened

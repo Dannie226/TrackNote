@@ -55,8 +55,8 @@ ViewDelta GestureBridge::Process(double time, float canvasWidth,
     case GestureMatcher::Type::Scroll:
         if (config.enablePan) {
             delta.dx = result.translation.x * canvasWidth * config.panGain;
-            delta.dy = result.translation.y / aspect * canvasHeight *
-                       config.panGain;
+            delta.dy =
+                result.translation.y / aspect * canvasHeight * config.panGain;
             driving = true;
         }
         break;
@@ -102,7 +102,8 @@ void GestureBridge::ProcessSwipe(ViewDelta& delta, double time) {
            time - trail[drop].time > config.swipeWindow) {
         drop++;
     }
-    trail.erase(trail.begin(), trail.begin() + static_cast<std::ptrdiff_t>(drop));
+    trail.erase(trail.begin(),
+                trail.begin() + static_cast<std::ptrdiff_t>(drop));
 
     // Needs a little movement to measure a speed from. Too short a span
     // would make one frame's noise look like a flick

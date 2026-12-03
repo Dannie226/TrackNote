@@ -66,7 +66,8 @@ inline Camera FitCameraToBox(const Camera& camera, const WorldBox& box,
     }
     Vector2 center((box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2);
 
-    // Half the box along the view's axes, the same turn as Camera::WorldSpaceToLocal
+    // Half the box along the view's axes, the same turn as
+    // Camera::WorldSpaceToLocal
     double c = std::cos(camera.GetRotation());
     double s = std::sin(camera.GetRotation());
     double halfX = 0, halfY = 0;
@@ -180,7 +181,7 @@ inline Camera JumpToBox(ViewHistory& history, const Camera& camera,
 }
 
 // Zoom levels shown as a percent. Past them the readout is a factor
-constexpr double kPercentMin = 0.1; // 10%
+constexpr double kPercentMin = 0.1;  // 10%
 constexpr double kPercentMax = 10.0; // 1000%
 
 /*

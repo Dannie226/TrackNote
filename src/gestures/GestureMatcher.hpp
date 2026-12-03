@@ -24,7 +24,7 @@
  * fingers changes, time goes backward, or Reset() is called.
  */
 class GestureMatcher {
-  public:
+public:
     struct Sample {
         Vector2 position;
         // Seconds, any consistent origin
@@ -69,7 +69,7 @@ class GestureMatcher {
     struct Result {
         Type type = Type::None;
         size_t fingers = 0;
-        // How much this gesture matches the type compared to the other types 
+        // How much this gesture matches the type compared to the other types
         double score = 0.0;
 
         // Change since the previous Update()
@@ -99,7 +99,6 @@ class GestureMatcher {
     GestureMatcher();
     explicit GestureMatcher(Config config);
 
-
     /*
      * Gives platform independent data to the GestureMatcher
      * Feeds one poll from the trackpad and returns the current gesture.
@@ -114,7 +113,7 @@ class GestureMatcher {
     Result Update(const Points& a, const Points& b);
     Result Update(const Points& a, const Points& b, const Points& c);
 
-    // Reset current gesture and the fingers 
+    // Reset current gesture and the fingers
     void Clear();
 
     // Fingers currently down
@@ -123,7 +122,7 @@ class GestureMatcher {
     // Forgets the current gesture
     void Reset();
 
-  private:
+private:
     struct Frame {
         std::vector<Vector2> points;
         Vector2 center;
@@ -156,10 +155,9 @@ class GestureMatcher {
     // Locks to a type if the totals passed a threshold
     bool TryLock();
 
-    static Frame TakeFrame(const Points* const* tracks, size_t count,
-                           double t);
+    static Frame TakeFrame(const Points* const* tracks, size_t count, double t);
     static double FrameRotation(const Frame& a, const Frame& b);
-    
+
     static constexpr size_t maxSamples = 256;
     // In touch order for Feed()
     std::vector<Finger> fingers;

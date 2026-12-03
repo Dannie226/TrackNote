@@ -40,8 +40,7 @@ static float LineHeight(const Pen& pen) { return pen.size * kLineSpacing; }
 
 // Word by word, so styles can change mid line. A word starts a new line
 // when it doesn't fit, but its trailing spaces may hang past the edge
-static void PutSpan(Pen& pen, const Fonts& fonts, const Span& span,
-                    bool bold) {
+static void PutSpan(Pen& pen, const Fonts& fonts, const Span& span, bool bold) {
     ImFont* font = span.bold || bold ? fonts.heading : fonts.body;
     const std::string& text = span.text;
     size_t start = 0;
@@ -50,9 +49,11 @@ static void PutSpan(Pen& pen, const Fonts& fonts, const Span& span,
         size_t end = std::min(text.find_first_not_of(' ', space), text.size());
         const char* begin = text.c_str() + start;
         float word = font->CalcTextSizeA(pen.size, FLT_MAX, 0, begin,
-                                         text.c_str() + space).x;
-        float advance = font->CalcTextSizeA(pen.size, FLT_MAX, 0, begin,
-                                            text.c_str() + end).x;
+                                         text.c_str() + space)
+                         .x;
+        float advance =
+            font->CalcTextSizeA(pen.size, FLT_MAX, 0, begin, text.c_str() + end)
+                .x;
         if (pen.x > pen.left && pen.x + word > pen.right) {
             pen.x = pen.left;
             pen.y += LineHeight(pen);
@@ -152,9 +153,10 @@ ImVec2 DrawMarkdown(ImDrawList* draw, const Fonts& fonts, ImVec2 pos,
             }
         } else if (block.kind == BlockKind::Numbered) {
             std::string number = std::to_string(block.level) + ".";
-            indent = std::max(s * 1.2f, fonts.body->CalcTextSizeA(
-                                            s, FLT_MAX, 0, number.c_str())
-                                                .x + s * 0.4f);
+            indent = std::max(
+                s * 1.2f,
+                fonts.body->CalcTextSizeA(s, FLT_MAX, 0, number.c_str()).x +
+                    s * 0.4f);
             if (draw) {
                 draw->AddText(fonts.body, s, ImVec2(pos.x, y), Palette::Text,
                               number.c_str());
@@ -163,8 +165,14 @@ ImVec2 DrawMarkdown(ImDrawList* draw, const Fonts& fonts, ImVec2 pos,
             indent = s * 0.9f;
         }
 
-        Pen pen{draw, pos.x + indent, pos.x + width, pos.x + indent, y, s,
-                quote ? Palette::TextMuted : Palette::Text, pos.x};
+        Pen pen{draw,
+                pos.x + indent,
+                pos.x + width,
+                pos.x + indent,
+                y,
+                s,
+                quote ? Palette::TextMuted : Palette::Text,
+                pos.x};
         for (const Span& span : block.spans) {
             PutSpan(pen, fonts, span, heading);
         }

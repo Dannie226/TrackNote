@@ -25,10 +25,9 @@ bool SaveScreenPng(GLFWwindow* window, const ScreenRect& area,
 
     int x = std::max(0, static_cast<int>(area.x * scaleX));
     int top = std::max(0, static_cast<int>(area.y * scaleY));
-    int width = std::min(static_cast<int>(area.width * scaleX),
-                         frameWidth - x);
-    int height = std::min(static_cast<int>(area.height * scaleY),
-                          frameHeight - top);
+    int width = std::min(static_cast<int>(area.width * scaleX), frameWidth - x);
+    int height =
+        std::min(static_cast<int>(area.height * scaleY), frameHeight - top);
     if (width <= 0 || height <= 0) {
         return false;
     }

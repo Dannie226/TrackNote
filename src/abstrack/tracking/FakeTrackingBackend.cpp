@@ -4,24 +4,24 @@
 namespace {
 
 class FakeTrackingBackend : public TrackingBackend {
-  public:
-    TrackpadInfo GetTrackpadInfo() override
-    {
+public:
+    TrackpadInfo GetTrackpadInfo() override {
         // ~typical laptop trackpad
-        return { true, 110.0f, 70.0f };
+        return {true, 110.0f, 70.0f};
     }
 
-    void ApplySettings(const TrackingSettings& settings) override { lastSettings = settings; }
+    void ApplySettings(const TrackingSettings& settings) override {
+        lastSettings = settings;
+    }
 
     bool GetFingerPosition(float&, float&) override { return false; }
 
-  private:
+private:
     TrackingSettings lastSettings;
 };
 
 } // namespace
 
-std::unique_ptr<TrackingBackend> CreateTrackingBackend()
-{
+std::unique_ptr<TrackingBackend> CreateTrackingBackend() {
     return std::make_unique<FakeTrackingBackend>();
 }

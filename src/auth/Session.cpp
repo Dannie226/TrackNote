@@ -25,7 +25,8 @@ void Session::Clear() {
 
 void Session::Expire() {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (token_.empty()) return; // already signed out, nothing was rejected
+    if (token_.empty())
+        return; // already signed out, nothing was rejected
     Wipe(token_);
     expired_ = true;
 }
@@ -39,7 +40,8 @@ bool Session::TakeExpired() {
 
 bool Session::AuthHeader(std::string& out) const {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (token_.empty()) return false;
+    if (token_.empty())
+        return false;
     out = "Cookie: ";
     out += kSessionCookieName;
     out += '=';

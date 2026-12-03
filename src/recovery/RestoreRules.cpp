@@ -26,8 +26,7 @@ RestoreKind HowToRestore(const RecoveryCopy& copy,
         if (!context.noteExists) {
             return RestoreKind::NotShared;
         }
-        return context.viewOnly ? RestoreKind::ViewOnly
-                                : RestoreKind::IntoNote;
+        return context.viewOnly ? RestoreKind::ViewOnly : RestoreKind::IntoNote;
     }
     // Ids are only unique within a folder, so another folder's copy could
     // land in the wrong note

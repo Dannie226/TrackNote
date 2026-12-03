@@ -43,8 +43,9 @@ bool CurlReady();
 // "application/json", is sent as the Content-Type of a POST. If the server
 // answers 401 the session is expired, so every authenticated request
 // signs the user out when its token stops working
-bool HttpsGet(const std::string& url, HttpResponse& out, Session* session = nullptr,
-              const HttpOptions& options = {});
-bool HttpsPost(const std::string& url, const std::string& body, HttpResponse& out,
-               Session* session = nullptr, const char* contentType = nullptr,
+bool HttpsGet(const std::string& url, HttpResponse& out,
+              Session* session = nullptr, const HttpOptions& options = {});
+bool HttpsPost(const std::string& url, const std::string& body,
+               HttpResponse& out, Session* session = nullptr,
+               const char* contentType = nullptr,
                const HttpOptions& options = {});

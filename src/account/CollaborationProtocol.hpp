@@ -11,7 +11,8 @@ class CollaborationProtocol {
 public:
     enum class Result { Changed, Reset, Invalid };
 
-    static std::string JoinRequest(const std::string& file, const std::string& owner);
+    static std::string JoinRequest(const std::string& file,
+                                   const std::string& owner);
     // Records the edit optimistically and returns its wire message.
     std::string AddLocal(const std::string& data);
     Result Receive(const std::string& line);

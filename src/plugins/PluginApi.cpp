@@ -66,8 +66,8 @@ double NumberField(lua_State* L, int index, const char* function,
     return value;
 }
 
-bool BoolField(lua_State* L, int index, const char* function,
-               const char* key, bool fallback) {
+bool BoolField(lua_State* L, int index, const char* function, const char* key,
+               bool fallback) {
     lua_getfield(L, index, key);
     int type = lua_type(L, -1);
     bool value = lua_toboolean(L, -1);
@@ -84,9 +84,8 @@ bool BoolField(lua_State* L, int index, const char* function,
 /*
  * Which of options the field names, as an index. fallback when absent
  */
-int ChoiceField(lua_State* L, int index, const char* function,
-                const char* key, int fallback,
-                std::initializer_list<const char*> options) {
+int ChoiceField(lua_State* L, int index, const char* function, const char* key,
+                int fallback, std::initializer_list<const char*> options) {
     lua_getfield(L, index, key);
     if (lua_isnil(L, -1)) {
         lua_pop(L, 1);
@@ -115,8 +114,8 @@ int ChoiceField(lua_State* L, int index, const char* function,
 /*
  * A color as 0xRRGGBB or "#RRGGBB"
  */
-Color ColorField(lua_State* L, int index, const char* function,
-                 const char* key, uint32_t fallback, double opacity = 1) {
+Color ColorField(lua_State* L, int index, const char* function, const char* key,
+                 uint32_t fallback, double opacity = 1) {
     uint8_t alpha = static_cast<uint8_t>(std::lround(opacity * 255));
     lua_getfield(L, index, key);
     int type = lua_type(L, -1);
@@ -137,8 +136,7 @@ Color ColorField(lua_State* L, int index, const char* function,
     }
     lua_pop(L, 1);
     if (hex < 0 || hex > 0xFFFFFF) {
-        luaL_error(L,
-                   "%s: \"%s\" must be a color like 0xFF8800 or \"#FF8800\"",
+        luaL_error(L, "%s: \"%s\" must be a color like 0xFF8800 or \"#FF8800\"",
                    function, key);
     }
     return Color(static_cast<uint32_t>(hex), alpha);
@@ -294,7 +292,8 @@ int PluginApi::RegisterCommand(lua_State* L) {
 int PluginApi::AddStroke(lua_State* L) {
     const char* function = "tracknote.canvas.addStroke";
     luaL_checktype(L, 1, LUA_TTABLE);
-    CheckFields(L, 1, function, {"points", "tool", "color", "width", "opacity"});
+    CheckFields(L, 1, function,
+                {"points", "tool", "color", "width", "opacity"});
     std::vector<InputPoint> points = PointsField(L, 1, function);
     // In the order of the Tool enum
     int tool = ChoiceField(L, 1, function, "tool", 0,
@@ -333,14 +332,12 @@ int PluginApi::AddShape(lua_State* L) {
         ChoiceField(L, 1, function, "kind", 0,
                     {"rectangle", "square", "ellipse", "circle", "triangle",
                      "polygon", "star", "arrow"}));
-    shape.x = static_cast<float>(NumberField(L, 1, function, "x", 0,
-                                             -kMaxCoordinate, kMaxCoordinate,
-                                             true));
-    shape.y = static_cast<float>(NumberField(L, 1, function, "y", 0,
-                                             -kMaxCoordinate, kMaxCoordinate,
-                                             true));
-    shape.width = static_cast<float>(
-        NumberField(L, 1, function, "width", 100, 0.1, 1e6));
+    shape.x = static_cast<float>(NumberField(
+        L, 1, function, "x", 0, -kMaxCoordinate, kMaxCoordinate, true));
+    shape.y = static_cast<float>(NumberField(
+        L, 1, function, "y", 0, -kMaxCoordinate, kMaxCoordinate, true));
+    shape.width =
+        static_cast<float>(NumberField(L, 1, function, "width", 100, 0.1, 1e6));
     shape.height = static_cast<float>(
         NumberField(L, 1, function, "height", 100, 0.1, 1e6));
     if (LocksAspect(shape.kind)) {
@@ -350,15 +347,13 @@ int PluginApi::AddShape(lua_State* L) {
         NumberField(L, 1, function, "rotation", 0, -3600, 3600));
     double points = NumberField(L, 1, function, "points", 5, 3, 64);
     if (points != std::floor(points)) {
-        return luaL_error(L, "%s: \"points\" must be a whole number",
-                          function);
+        return luaL_error(L, "%s: \"points\" must be a whole number", function);
     }
     shape.points = static_cast<int>(points);
     shape.innerRatio = static_cast<float>(
         NumberField(L, 1, function, "innerRatio", 0.5, 0.05, 0.95));
-    shape.direction = static_cast<ArrowDirection>(
-        ChoiceField(L, 1, function, "direction", 3,
-                    {"up", "down", "left", "right"}));
+    shape.direction = static_cast<ArrowDirection>(ChoiceField(
+        L, 1, function, "direction", 3, {"up", "down", "left", "right"}));
     shape.borderColor = ColorField(L, 1, function, "borderColor", 0x000000);
     shape.borderWidth = static_cast<float>(
         NumberField(L, 1, function, "borderWidth", 2, 0, 100));

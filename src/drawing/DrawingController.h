@@ -13,16 +13,13 @@ struct Point {
 
     float x;
     float y;
-
 };
 
-struct Color
-{
+struct Color {
 
     float r; // red
     float g; // green
     float b; // blue
-
 };
 
 struct Stroke {
@@ -30,7 +27,6 @@ struct Stroke {
     std::vector<Point> points;
     float size;
     Color color;
-
 };
 
 struct Layer {
@@ -43,14 +39,9 @@ struct Page {
 
     std::vector<Layer> layers;
     int activeLayer = 0;
-
 };
 
-enum class Tool {
-    Pencil,
-    Eraser,
-    Lasso
-};
+enum class Tool { Pencil, Eraser, Lasso };
 
 struct Rect {
     float x0;
@@ -128,12 +119,11 @@ private:
     bool moving = false;
     float lastPtrX = 0;
     float lastPtrY = 0;
-    Point anchor{0,0};
+    Point anchor{0, 0};
     bool anchorSet = false;
 
-    Color brushColor {0.0, 0.0, 0.0};
+    Color brushColor{0.0, 0.0, 0.0};
     float brushSize = 5.0;
-
 };
 
-#endif //TRACKNOTE_DRAWINGCONTROLLER_H
+#endif // TRACKNOTE_DRAWINGCONTROLLER_H

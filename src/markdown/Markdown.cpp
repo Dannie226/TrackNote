@@ -243,8 +243,8 @@ std::vector<Block> ParseMarkdown(const std::string& text) {
         if (line.rfind("```", 0) == 0) {
             flush();
             if (inCode) {
-                blocks.push_back({BlockKind::Code, 0, {{code, false, false,
-                                                         true}}});
+                blocks.push_back(
+                    {BlockKind::Code, 0, {{code, false, false, true}}});
                 code.clear();
             }
             inCode = !inCode;
@@ -266,8 +266,8 @@ std::vector<Block> ParseMarkdown(const std::string& text) {
             blocks.push_back({BlockKind::Rule, 0, {}});
         } else if (level > 0) {
             add(BlockKind::Heading, level, TrimEnd(line.substr(level)));
-        } else if (line.size() > 1 && std::string("-*+").find(line[0]) !=
-                                          std::string::npos &&
+        } else if (line.size() > 1 &&
+                   std::string("-*+").find(line[0]) != std::string::npos &&
                    line[1] == ' ') {
             add(BlockKind::Bullet, 0, line.substr(2));
         } else if ((number = ListNumber(line, textStart)) >= 0) {

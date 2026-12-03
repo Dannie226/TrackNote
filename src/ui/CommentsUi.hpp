@@ -15,10 +15,10 @@
  * resolved comments. The comments themselves are in Canvas::Comments()
  */
 struct CommentUi {
-    bool tool = false;        // a click on the note adds a comment
-    bool showPanel = false;   // the list of comments
-    bool showMarkers = true;  // pins on the canvas
-    bool readOnly = false;    // a view only note, comments can only be read
+    bool tool = false;       // a click on the note adds a comment
+    bool showPanel = false;  // the list of comments
+    bool showMarkers = true; // pins on the canvas
+    bool readOnly = false;   // a view only note, comments can only be read
 
     // A comment being written, pinned but not posted yet
     struct Draft {
@@ -54,8 +54,8 @@ struct CommentUi {
  * Points are in window coordinates. Returns the id of the comment
  * whose pin is under the point, or 0
  */
-ImVec2 CommentToScreen(const Camera& camera, const ScreenRect& canvas,
-                       float x, float y);
+ImVec2 CommentToScreen(const Camera& camera, const ScreenRect& canvas, float x,
+                       float y);
 uint64_t CommentAtPoint(const Canvas& canvas, const Camera& camera,
                         const ScreenRect& rect, ImVec2 point);
 

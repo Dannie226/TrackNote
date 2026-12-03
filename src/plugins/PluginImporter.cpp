@@ -93,8 +93,7 @@ ImportResult ImportDownloadedPlugin(const DownloadedPlugin& download,
         root = root.parent_path(); // "plugins/" is the folder "plugins"
     }
     if (root.filename().empty() || root.parent_path().empty()) {
-        return Fail("TrackNote can't install into the folder " +
-                    pluginsFolder);
+        return Fail("TrackNote can't install into the folder " + pluginsFolder);
     }
     fs::create_directories(root, code);
     if (code) {

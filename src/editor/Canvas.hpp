@@ -9,10 +9,9 @@
 
 #include <functional>
 #include <map>
-#include <functional>
 #include <optional>
-#include <vector>
 #include <string>
+#include <vector>
 
 struct Stroke {
     Tool tool;
@@ -52,7 +51,6 @@ struct Page {
     int activeLayer = 0;
     std::vector<TextBox> textBoxes;
     uint64_t collaborationId = 0;
-
 };
 
 struct Rect {
@@ -75,8 +73,14 @@ Stroke MakeShapeStroke(const ShapeParams& params);
 class Canvas {
 public:
     struct StructureChange {
-        enum class Kind { AddPage, DeletePage, AddLayer, DeleteLayer, MoveLayer,
-                          SetLayerVisibility } kind;
+        enum class Kind {
+            AddPage,
+            DeletePage,
+            AddLayer,
+            DeleteLayer,
+            MoveLayer,
+            SetLayerVisibility
+        } kind;
         int page = 0;
         int index = 0;
         int destination = 0;
@@ -86,13 +90,17 @@ public:
     using StructureObserver = std::function<void(const StructureChange&)>;
     // Called after a structural edit, not for navigation or replay.
     // Observers must not mutate this canvas reentrantly.
-    void SetStructureObserver(StructureObserver observer) { structureObserver = std::move(observer); }
+    void SetStructureObserver(StructureObserver observer) {
+        structureObserver = std::move(observer);
+    }
     // Applies a validated remote structural change without reporting it as
     // local input. Returns false if the target does not exist.
     bool ApplyRemoteStructure(const StructureChange& change);
     void ApplyRemoteHistory(UndoTree::ChangeKind kind, Action action);
     void CopyDocumentFrom(const Canvas& source, bool preserveView = false);
-    bool HasUnfinishedEdit() const { return drawing || shaping || moving || !erasing.empty(); }
+    bool HasUnfinishedEdit() const {
+        return drawing || shaping || moving || !erasing.empty();
+    }
     void UseCollaborationIds(bool enabled) {
         tree.UseCollaborationIds(enabled);
         commentBoard.UseCollaborationIds(enabled);
@@ -153,7 +161,8 @@ public:
         savedStructure = structureRevision;
     }
     bool IsSaved() const {
-        return tree.GetCurrent() == saved && commentBoard.IsSaved() && structureRevision == savedStructure;
+        return tree.GetCurrent() == saved && commentBoard.IsSaved() &&
+               structureRevision == savedStructure;
     }
 
     /*
@@ -185,33 +194,24 @@ public:
         int layer = 0;
         std::vector<Stroke> strokes;
     };
-    RemovedStrokes TakeSelection();               // removes the lassoed strokes and returns them
-    void PutBack(const RemovedStrokes& removed);  // puts them back on the page and layer they left
+    RemovedStrokes
+    TakeSelection(); // removes the lassoed strokes and returns them
+    void PutBack(const RemovedStrokes&
+                     removed); // puts them back on the page and layer they left
 
     using TimeSource = std::function<int64_t()>;
-    void SetTimeSource(TimeSource source) {
+    void SetTimeSource(TimeSource source) { timeSource = std::move(source); }
 
-        timeSource = std::move(source);
-
-    }
-
-    const std::map<uint64_t, int64_t>& Times() const {
-        return times;
-    }
-    void SetTimes(std::map<uint64_t, int64_t> t) {
-         times = std::move(t);
-    }
-    void ClearTimes() {
-        times.clear();
-    }
+    const std::map<uint64_t, int64_t>& Times() const { return times; }
+    void SetTimes(std::map<uint64_t, int64_t> t) { times = std::move(t); }
+    void ClearTimes() { times.clear(); }
 
     struct Written {
 
         int page = 0;
-        Rect box {0,0,0,0};
+        Rect box{0, 0, 0, 0};
         uint64_t id = 0;
         int64_t startMs = 0;
-
     };
 
     bool WrittenAt(int64_t ms, Written& out) const;
@@ -253,7 +253,6 @@ public:
     int activeLayer() const { return pages[curPage].activeLayer; }
     const std::vector<Layer>& layers() const { return pages[curPage].layers; }
 
-
     std::vector<TextBox>& TextBoxes(int page) { return pages[page].textBoxes; }
     uint64_t NewTextBoxId() { return tree.GetItemID(); }
 
@@ -265,7 +264,9 @@ public:
      */
     void RecordTextBox(int page, const TextBox& before, const TextBox& after);
 
-    const std::vector<Stroke>& GetStrokes() const { return pages[curPage].layers[pages[curPage].activeLayer].strokes; }
+    const std::vector<Stroke>& GetStrokes() const {
+        return pages[curPage].layers[pages[curPage].activeLayer].strokes;
+    }
     /*
      * Records what the eraser removed since it went down as one undo
      * step. Called when it lifts
@@ -310,7 +311,10 @@ private:
     int strokeLayer = 0;
 
     std::vector<Stroke> strokes;
-    struct Loc { int page; int layer; };
+    struct Loc {
+        int page;
+        int layer;
+    };
     std::map<uint64_t, Loc> where;
     Layer& LayerFor(uint64_t id);
     bool drawing = false;
@@ -324,7 +328,7 @@ private:
     CommentBoard commentBoard;
     std::vector<Action> erasing; // removed by the eraser since it went down
     bool grouping = false;
-    std::vector<Action> grouped; // added since BeginGroup
+    std::vector<Action> grouped;       // added since BeginGroup
     std::map<uint64_t, Stroke> erased; // by id, so undo can bring them back
 
     TimeSource timeSource;
@@ -339,6 +343,6 @@ private:
     bool moving = false;
     Vector2 selectionDelta;
     InputPoint lastPtr{};
-    InputPoint anchor{0,0};
+    InputPoint anchor{0, 0};
     bool anchorSet = false;
 };

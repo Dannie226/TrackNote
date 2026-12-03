@@ -23,8 +23,16 @@ public:
     struct Change {
         // PageDeleted is a derived effect of Canvas::deletePage; consumers
         // observing both sources should apply the page deletion only once.
-        enum class Kind { AddThread, AddReply, Edit, DeleteThread, DeleteReply,
-                          Resolve, Reopen, PageDeleted } kind;
+        enum class Kind {
+            AddThread,
+            AddReply,
+            Edit,
+            DeleteThread,
+            DeleteReply,
+            Resolve,
+            Reopen,
+            PageDeleted
+        } kind;
         uint64_t threadId = 0;
         uint64_t messageId = 0;
         int page = 0;
@@ -34,7 +42,9 @@ public:
     using ChangeObserver = std::function<void(const Change&)>;
     // Called after a change. Load is initialization and emits no event.
     // The callback must not mutate this board reentrantly.
-    void SetChangeObserver(ChangeObserver observer) { changeObserver = std::move(observer); }
+    void SetChangeObserver(ChangeObserver observer) {
+        changeObserver = std::move(observer);
+    }
     // Applies a validated remote event without emitting a local change.
     // Returns false without modifying the board when its target is invalid.
     bool ApplyRemote(const Change& change);
@@ -127,7 +137,8 @@ public:
     uint64_t Revision() const { return revision; }
 
 private:
-    void NotifyThread(Change::Kind kind, const Comment& thread, uint64_t messageId);
+    void NotifyThread(Change::Kind kind, const Comment& thread,
+                      uint64_t messageId);
     Comment* FindMutable(uint64_t commentId);
 
     std::vector<Comment> comments;

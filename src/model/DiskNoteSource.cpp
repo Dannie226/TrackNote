@@ -311,15 +311,19 @@ void DiskNoteSource::WriteIndex() const {
 }
 
 NoteSummary DiskNoteSource::CopyNote(const NoteSummary& original,
-                                      const std::string& destination, int64_t now) {
-    if (!IsSafeNoteId(original.id) || !IsSafeNoteId(destination)) return {};
+                                     const std::string& destination,
+                                     int64_t now) {
+    if (!IsSafeNoteId(original.id) || !IsSafeNoteId(destination))
+        return {};
     std::error_code error;
     fs::path path = root / destination;
-    if (fs::exists(path, error) || error) return {};
+    if (fs::exists(path, error) || error)
+        return {};
     NoteSummary note;
     UndoTree tree;
     std::vector<Comment> comments;
-    if (!ReadNoteFile((root / original.id).string(), note, &tree, &comments)) return {};
+    if (!ReadNoteFile((root / original.id).string(), note, &tree, &comments))
+        return {};
     note.id = destination;
     note.title = path.stem().string();
     note.folderId = Relative(path.parent_path(), root);
@@ -335,7 +339,8 @@ NoteSummary DiskNoteSource::CopyNote(const NoteSummary& original,
     return note;
 }
 
-NoteSummary DiskNoteSource::MoveNote(const NoteSummary& note, const std::string& folderId) {
+NoteSummary DiskNoteSource::MoveNote(const NoteSummary& note,
+                                     const std::string& folderId) {
 
     std::string name = fs::path(note.id).filename().generic_string();
     std::string dest = (folderId.empty() ? "" : folderId + "/") + name;
@@ -343,7 +348,6 @@ NoteSummary DiskNoteSource::MoveNote(const NoteSummary& note, const std::string&
     if (!IsSafeNoteId(note.id) || !IsSafeNoteId(dest)) {
 
         return {};
-
     }
 
     std::error_code error;
@@ -351,10 +355,10 @@ NoteSummary DiskNoteSource::MoveNote(const NoteSummary& note, const std::string&
     fs::path from = root / note.id;
     fs::path to = root / dest;
 
-    if (!fs::is_directory(to.parent_path(), error) || fs::exists(to, error) || error) {
+    if (!fs::is_directory(to.parent_path(), error) || fs::exists(to, error) ||
+        error) {
 
         return {};
-
     }
 
     fs::rename(from, to, error);
@@ -362,7 +366,6 @@ NoteSummary DiskNoteSource::MoveNote(const NoteSummary& note, const std::string&
     if (error) {
 
         return {};
-
     }
 
     NoteSummary moved = note;
@@ -371,5 +374,4 @@ NoteSummary DiskNoteSource::MoveNote(const NoteSummary& note, const std::string&
     index.erase(note.id);
     SaveNote(moved);
     return moved;
-
 }

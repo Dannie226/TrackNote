@@ -20,7 +20,9 @@ struct NoteVersion {
     bool operator==(const NoteVersion& other) const {
         return change == other.change && comments == other.comments;
     }
-    bool operator!=(const NoteVersion& other) const { return !(*this == other); }
+    bool operator!=(const NoteVersion& other) const {
+        return !(*this == other);
+    }
 };
 
 NoteVersion VersionOf(const Canvas& canvas);

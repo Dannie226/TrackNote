@@ -1,8 +1,8 @@
 #include "auth/CollaborationSession.hpp"
 
 #include <algorithm>
-#include <random>
 #include <iterator>
+#include <random>
 
 namespace {
 std::string ChunkNamespace() {
@@ -21,27 +21,32 @@ std::string Hex(const std::string& text, size_t offset, size_t size) {
     }
     return result;
 }
-}
+} // namespace
 
 CollaborationSession::CollaborationSession(const std::string& serverUrl,
                                            Session& session,
                                            const std::string& file,
                                            const std::string& owner)
-    : stream(std::make_unique<DuplexStream>(serverUrl + "/notes/collab/join", session,
-             CollaborationProtocol::JoinRequest(file, owner))), chunkNamespace(ChunkNamespace()) {}
+    : stream(std::make_unique<DuplexStream>(
+          serverUrl + "/notes/collab/join", session,
+          CollaborationProtocol::JoinRequest(file, owner))),
+      chunkNamespace(ChunkNamespace()) {}
 
-CollaborationSession::CollaborationSession(std::unique_ptr<CollaborationStream> value)
+CollaborationSession::CollaborationSession(
+    std::unique_ptr<CollaborationStream> value)
     : stream(std::move(value)), chunkNamespace(ChunkNamespace()) {}
 
 bool CollaborationSession::Submit(const std::string& payload) {
-    if (stream->Finished() || !error.empty()) return false;
+    if (stream->Finished() || !error.empty())
+        return false;
     // Hex chunks are ASCII and stay below the server's per-line scanner limit.
     if (payload.size() > 16 * 1024 * 1024) {
         error = "The collaboration update exceeds 16 MiB";
         return false;
     }
     constexpr size_t chunkSize = 3000;
-    const size_t count = std::max<size_t>(1, (payload.size() + chunkSize - 1) / chunkSize);
+    const size_t count =
+        std::max<size_t>(1, (payload.size() + chunkSize - 1) / chunkSize);
     const std::string id = chunkNamespace + "-" + std::to_string(nextChunkId++);
     for (size_t i = 0; i < count; ++i) {
         size_t start = i * chunkSize;
@@ -60,8 +65,10 @@ bool CollaborationSession::Submit(const std::string& payload) {
 
 bool CollaborationSession::Poll(bool& reset) {
     reset = false;
-    for (auto& line : stream->TakeLines()) incoming.push_back(std::move(line));
-    if (incoming.empty() || !error.empty()) return false;
+    for (auto& line : stream->TakeLines())
+        incoming.push_back(std::move(line));
+    if (incoming.empty() || !error.empty())
+        return false;
     auto result = protocol.Receive(incoming.front());
     incoming.pop_front();
     if (result == CollaborationProtocol::Result::Invalid) {
@@ -80,7 +87,6 @@ bool CollaborationSession::Poll(bool& reset) {
 std::string CollaborationSession::Error() const {
     return error.empty() ? stream->Error() : error;
 }
-
 
 std::vector<std::string> CollaborationSession::Ordered() const {
     auto result = savedChunks;

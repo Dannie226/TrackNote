@@ -130,9 +130,9 @@ bool TemplateStore::Load(const Template& t, NoteSummary& note,
             if (t.id == b.name) {
                 note.background = b.background;
                 if (b.draw) {
-                    int lines = b.lines > 0 ? std::clamp(t.lines, kMinLines,
-                                                         kMaxLines)
-                                            : 0;
+                    int lines = b.lines > 0
+                                    ? std::clamp(t.lines, kMinLines, kMaxLines)
+                                    : 0;
                     b.draw(canvas, lines);
                 }
                 return true;

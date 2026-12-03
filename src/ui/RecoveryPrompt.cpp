@@ -102,8 +102,8 @@ void DrawRecoveryPrompt(App& app) {
     }
     ImGui::Separator();
     if (!app.restoreError.empty()) {
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
-                           "%s", app.restoreError.c_str());
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error), "%s",
+                           app.restoreError.c_str());
     }
     if (ImGui::Button("Later")) {
         app.KeepCopiesForLater();

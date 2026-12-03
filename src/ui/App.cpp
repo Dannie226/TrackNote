@@ -10,15 +10,11 @@
 #include "plugins/PluginPaths.hpp"
 
 #include "imgui.h"
-#ifdef __APPLE__
-#include "MacBundle/BundlePaths.hpp"
-#endif
 #include "settings/AppPaths.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
-#include <cstdlib>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
@@ -33,23 +29,6 @@
 // The TrackNote server, which the paths in ServerClient go after. The same
 // address auth/Auth.cpp logs in to
 static const std::string kServerUrl = "https://tracknoteapp.com";
-
-// When the running program was linked, so each new build reads differently.
-// Empty if it can't be told, which shows the intro only once
-static std::string BuildStamp() {
-#if defined(__APPLE__)
-    std::filesystem::path program = MacBundle::ExecutableDir() / "TrackNote";
-#elif defined(_WIN32)
-    std::filesystem::path program = _wpgmptr ? _wpgmptr : L"";
-#else
-    std::filesystem::path program = "/proc/self/exe";
-#endif
-    std::error_code error;
-    auto written = std::filesystem::last_write_time(program, error);
-    return error ? ""
-                 : std::to_string(static_cast<long long>(
-                       written.time_since_epoch().count()));
-}
 
 App::App(const std::string& notesFolder)
     : fonts(LoadTheme()), now(std::time(nullptr)),
@@ -122,14 +101,9 @@ void App::LoadSettings() {
     }
 
     std::string introFile = AppDataFolder() + "/intro";
-    // Holds the build that last showed it, so a new build shows it again
-    std::string build = BuildStamp();
-    std::string shown;
-    bool seen = std::filesystem::exists(introFile);
-    std::ifstream(introFile) >> shown;
-    drawIntro = !seen || shown != build;
+    drawIntro = !std::filesystem::exists(introFile);
 
-    std::ofstream(introFile) << build;
+    std::ofstream(introFile) << "";
 
     // Only a change made after this gets written
     writtenSettings = CurrentSettings();

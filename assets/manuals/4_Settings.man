@@ -52,34 +52,34 @@ properly. You can turn this off underneath Crash recovery.
 
 This tab lists out the keybinds that are used within the app. 
 For ease of use, they will also be listed here, followed by 
-the relevant manual to look at to learn more about what the 
-keybind is used for.
+the default binding for that action, and the relevant manual 
+to look at to learn more about what the keybind is used for.
 
 Switch relative/absolute mode: "$drawing_mode$", Editor
 
-Show cue: "$cue$", Editor
+Show cue: "$cue$", "$default.cue$", Editor
 
-Draw (relative mode): "$draw$", Editor
+Draw (relative mode): "$draw$", "$default.draw$", Editor
 
-Pen: "$pen$", Editor
+Pen: "$pen$", "$default.pen$", Editor
 
-Eraser: "$eraser$", Editor
+Eraser: "$eraser$", "$default.eraser$", Editor
 
-Settings: "$settings$", Settings
+Settings: "$settings$", "$default.settings$", Settings
 
-Text: "$text$", Editor
+Text: "$text$", "$default.text$", Editor
 
-Lasso: "$lasso$", Editor
+Lasso: "$lasso$", "$default.lasso$", Editor
 
-Previous Page: "$prev_page$", Editor
+Previous Page: "$prev_page$", "$default.prev_page$", Editor
 
-Next Page: "$next_page$", Editor
+Next Page: "$next_page$", "$default.next_page$", Editor
 
-Zoom In: "$zoom_in$", Editor
+Zoom In: "$zoom_in$", "$default.zoom_in$", Editor
 
-Zoom Out: "$zoom_out$", Editor
+Zoom Out: "$zoom_out$", "$default.zoom_out$", Editor
 
-Draw on screen (in any app): "$overlay$", Overlay
+Draw on screen (in any app): "$overlay$", "$default.overlay$", Overlay
 
 You can change the keybinds by clicking the "Change" button 
 on the right of the keybind listing. If you don't want the 

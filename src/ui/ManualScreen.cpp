@@ -26,6 +26,8 @@ static void BeginStaticWindow(const char* label, const ImVec2& size,
     ImGui::SetWindowPos(pos, ImGuiCond_Always);
 }
 
+abstrack::HotkeyEditor defaults = MakeShortcuts();
+
 static void LoadManualFile(ManualUi& ui, const std::string& filename,
                            abstrack::HotkeyEditor& hotkeys) {
     std::ifstream manualFile{TRACKNOTE_ASSETS "/manuals/" + filename};
@@ -101,6 +103,13 @@ static void LoadManualFile(ManualUi& ui, const std::string& filename,
             std::string name(line.begin() + subIndex,
                              line.begin() + keyEndIndex);
 
+            bool show_defaults = false;
+
+            if (name.find("default.") == 0) {
+                name = name.substr(8);
+                show_defaults = true;
+            }
+
             // Match keybind name
             int shortcutId = 0;
             if (name == "drawing_mode") {
@@ -138,7 +147,13 @@ static void LoadManualFile(ManualUi& ui, const std::string& filename,
             }
 
             // Get keybind chord
-            std::string keyChord = ShortcutName(hotkeys, shortcutId);
+            std::string keyChord;
+
+            if (show_defaults) {
+                keyChord = ShortcutName(defaults, shortcutId);
+            } else {
+                keyChord = ShortcutName(hotkeys, shortcutId);
+            }
 
             // append keybind
             ui.text.append(keyChord);

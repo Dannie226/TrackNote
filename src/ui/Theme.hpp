@@ -44,6 +44,7 @@ inline ImU32 LocalBadge;
 inline ImU32 LocalBadgeText;
 inline ImU32 Error;
 inline ImU32 Warning;
+inline ImU32 BarDivider; // between the tool groups
 inline ImU32 Shadow;
 } // namespace Palette
 

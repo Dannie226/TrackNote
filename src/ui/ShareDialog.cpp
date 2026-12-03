@@ -328,7 +328,10 @@ void DrawShareButton(App& app, const NoteSummary& note) {
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Palette::AccentHover);
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, Palette::AccentHover);
     ImGui::PushStyleColor(ImGuiCol_Text, Palette::White);
+    // Semibold like New Note, since thin white text looks tinted by the fill
+    ImGui::PushFont(app.fonts.medium, 0.0f);
     bool open = ImGui::Button(label.c_str());
+    ImGui::PopFont();
     ImGui::PopStyleColor(4);
     if (open) {
         ui.email[0] = '\0';

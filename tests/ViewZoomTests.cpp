@@ -243,7 +243,7 @@ static void TestJumpToNothing() {
 }
 
 static const std::string kTimes = "\xC3\x97"; // ×
-static const std::string kOver = "\xC3\xB7";  // ÷
+static const std::string kOver = "-";
 
 // Near 100% the level reads as a percent
 static void TestZoomLabelPercent() {

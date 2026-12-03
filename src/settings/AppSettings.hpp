@@ -43,4 +43,6 @@ struct AppSettings {
     SidebarSide sidebarSide = SidebarSide::Left;
     bool sidebarCollapsed = false; // icons only
     ToolbarPlace toolbar = ToolbarPlace::Side;
+    // The editor's dropdown menus, as the arrow before them was left
+    bool editorMenus = false;
 };

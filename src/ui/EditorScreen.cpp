@@ -338,8 +338,19 @@ static bool UndoConversion(Canvas& canvas) {
     return true;
 }
 
+// The tool windows start closed and open from the Tools menu
+static bool gLatexOpen = false;
+static bool gReadOpen = false;
+static bool gTestOpen = false;
+
 static void DrawLatexWindow(Canvas& canvas) {
-    ImGui::Begin("LaTeX");
+    if (!gLatexOpen)
+        return;
+    if (!ImGui::Begin("LaTeX", &gLatexOpen,
+                      ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::End();
+        return;
+    }
     ImGui::TextUnformatted(
         "Lasso an expression, then convert it. It is replaced by its LaTeX");
     if (ImGui::Button("Convert to LaTeX"))
@@ -387,7 +398,17 @@ static void DrawReadAloudWindow(Canvas& canvas, const std::string& noteId) {
     static std::string message;
     const auto& speeds = speech::Speeds();
 
-    ImGui::Begin("Read aloud");
+    // Closing the window stops the reading, since Stop goes with it
+    if (!gReadOpen) {
+        if (speech::IsSpeaking())
+            speech::Stop();
+        return;
+    }
+    if (!ImGui::Begin("Read aloud", &gReadOpen,
+                      ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::End();
+        return;
+    }
     bool speaking = speech::IsSpeaking();
 
     auto read = [&](bool wholeNote) {
@@ -437,7 +458,13 @@ static void DrawReadAloudWindow(Canvas& canvas, const std::string& noteId) {
 static void DrawRecognitionTest(Canvas& canvas, const std::string& noteId) {
     static char expected[2] = "";
     static std::string result;
-    ImGui::Begin("Recognition test");
+    if (!gTestOpen)
+        return;
+    if (!ImGui::Begin("Recognition test", &gTestOpen,
+                      ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::End();
+        return;
+    }
     ImGui::TextUnformatted(
         "Lasso one letter, type what it is, then press the button");
     ImGui::SetNextItemWidth(60);
@@ -550,7 +577,7 @@ static void ToolDivider(bool stacked) {
     float height = ImGui::GetFrameHeight();
     ImGui::GetWindowDrawList()->AddLine(ImVec2(p.x, p.y + 4),
                                         ImVec2(p.x, p.y + height - 4),
-                                        Palette::CardBorder);
+                                        Palette::BarDivider);
     ImGui::Dummy(ImVec2(1, height));
     ImGui::SameLine();
 }
@@ -628,55 +655,6 @@ static void ZoomToSelection(EditorUi& ui, const Canvas& canvas) {
 
 // The pages window, quick view, comments, zooming to the selection and
 // going back to the previous view, which stay on the toolbar
-static void DrawViewButtons(EditorUi& ui, const Canvas& canvas) {
-    if (ImGui::Button("Pages / Layers")) {
-        ui.showLayers = !ui.showLayers;
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Quick view")) {
-        ui.quickView = true;
-    }
-    ImGui::SetItemTooltip("Every page at once. Click one to go to it");
-    ImGui::SameLine();
-
-    // Click the note to leave a comment there
-    if (ToolButton("Add Comment", ui.comments.tool,
-                   "Click the note to add a comment there")) {
-        ui.comments.tool = !ui.comments.tool;
-        ui.shapeTool = false;
-        ui.selectTool = false;
-        ui.placingShape = false;
-    }
-    DrawCommentsButton(ui, canvas);
-    ImGui::SameLine();
-
-    // Both always there, so the toolbar doesn't shift when they become
-    // usable
-    ImGui::BeginDisabled(!canvas.hasSelection());
-    if (ImGui::Button("Zoom to selection")) {
-        ZoomToSelection(ui, canvas);
-    }
-    ImGui::EndDisabled();
-    std::string zoomKey = ShortcutName(ui.shortcuts, kShortcutZoomToSelection);
-    ImGui::SetItemTooltip(canvas.hasSelection()
-                              ? "Fit the view to what's lasso-selected (%s)"
-                              : "Lasso something first, then fit the view "
-                                "to it (%s)",
-                          zoomKey.c_str());
-    ImGui::SameLine();
-
-    ImGui::BeginDisabled(!ui.viewHistory.CanGoBack());
-    if (ImGui::Button("Previous view")) {
-        GoToPreviousView(ui);
-    }
-    ImGui::EndDisabled();
-    std::string key = ShortcutName(ui.shortcuts, kShortcutPreviousView);
-    ImGui::SetItemTooltip(ui.viewHistory.CanGoBack()
-                              ? "Back to the view before the last zoom to a "
-                                "selection (%s)"
-                              : "Goes back after a zoom to a selection (%s)",
-                          key.c_str());
-}
 
 // A slider on the toolbar, or a tall one in the side strip
 static void DrawSizeSlider(EditorUi& ui, bool stacked) {
@@ -825,11 +803,13 @@ static void DrawSideStrip(EditorUi& ui, bool idle) {
     ImGui::BeginChild("##side-tools", ImVec2(0, 0),
                       ImGuiChildFlags_AlwaysUseWindowPadding |
                           ImGuiChildFlags_AutoResizeX);
+    ImGui::PushStyleColor(ImGuiCol_Separator, Palette::BarDivider);
     DrawTools(ui, idle, true);
     ImGui::Separator();
     DrawSizeSlider(ui, true);
     ImGui::Separator();
     DrawColorButtons(ui, true);
+    ImGui::PopStyleColor();
     ImGui::EndChild();
     ImGui::PopStyleColor();
     ImGui::SameLine();
@@ -1289,16 +1269,13 @@ static void DrawZoomButtons(EditorUi& ui) {
     ImGui::SameLine(0, 2);
 
     double zoom = canvas.x > 0 ? canvas.x / ui.camera.GetSize().x : 1.0;
-    // A percent near 100%, then a factor like x40 or ÷40 (see ZoomLabel)
+    // A percent near 100%, then a factor like x40 or -40 (see ZoomLabel)
     std::string label = ZoomLabel(zoom) + "###zoom-level";
     // Wide enough for the longest it gets, so the buttons after it don't
     // move as the level changes
     float width = 0;
     for (const char* widest : {"1000%",
-                               "\xC3\xB7"
-                               "999k",
-                               "\xC3\xB7"
-                               "1e300"}) {
+                               "-999k", "-1e300"}) {
         width = std::max(width, ImGui::CalcTextSize(widest).x);
     }
     width += 2 * ImGui::GetStyle().FramePadding.x;
@@ -2102,6 +2079,16 @@ static void DrawSyncOverlay(ImDrawList* draw, ImVec2 min, ImVec2 max) {
     draw->AddText(at, IM_COL32_WHITE, text);
 }
 
+static void ToggleRecording(EditorUi& ui, Canvas& canvas) {
+    if (gSync.recording) {
+        SyncStopRecording(ui);
+    } else if (recording::Exists(gSync.noteId)) {
+        gSync.confirmReplace = true;
+    } else {
+        SyncStartRecording(canvas);
+    }
+}
+
 // Starts or stops recording. Red, with a pulsing dot and the time, while
 // it's recording, so it's clear it's on
 static void DrawRecordButton(EditorUi& ui, Canvas& canvas) {
@@ -2132,15 +2119,8 @@ static void DrawRecordButton(EditorUi& ui, Canvas& canvas) {
              "is tied to the audio"
            : "Record audio while you write, to play back with "
              "the writing");
-    if (!clicked) {
-        return;
-    }
-    if (on) {
-        SyncStopRecording(ui);
-    } else if (recording::Exists(gSync.noteId)) {
-        gSync.confirmReplace = true;
-    } else {
-        SyncStartRecording(canvas);
+    if (clicked) {
+        ToggleRecording(ui, canvas);
     }
 }
 
@@ -2945,6 +2925,13 @@ static void DrawUndoButtons(EditorUi& ui, Canvas& canvas) {
     bool keys = idle && !ImGui::GetIO().WantTextInput;
     ImVec2 size(ImGui::GetFrameHeight(), ImGui::GetFrameHeight());
 
+    if (ui::IconButton("##history", ImGui::GetFont(), Icon::History, size,
+                       ui.showHistory,
+                       "Undo history: every change, with "
+                       "branches, click one to go back")) {
+        ui.showHistory = !ui.showHistory;
+    }
+    ImGui::SameLine();
     bool undo = ui::IconButton(
         "##undo", ImGui::GetFont(), Icon::Undo, size, false, kUndoTip,
         canvas.CanUndo() ? Palette::Text : Palette::TextFaint);
@@ -2955,13 +2942,6 @@ static void DrawUndoButtons(EditorUi& ui, Canvas& canvas) {
         canvas.CanRedo() ? Palette::Text : Palette::TextFaint);
     redo |= keys && ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiMod_Shift |
                                              ImGuiKey_Z);
-    ImGui::SameLine();
-    if (ui::IconButton("##history", ImGui::GetFont(), Icon::History, size,
-                       ui.showHistory,
-                       "Undo history: every change, with "
-                       "branches, click one to go back")) {
-        ui.showHistory = !ui.showHistory;
-    }
     ImGui::SameLine();
     ImGui::Spacing();
     ImGui::SameLine();
@@ -2980,20 +2960,37 @@ static void DrawUndoButtons(EditorUi& ui, Canvas& canvas) {
 
 // Click the title to rename the note. Enter or clicking away keeps the
 // new name, Escape drops it
+// The note's name, bigger than the buttons beside it
+constexpr float kTitleSize = 18.0f;
+
+// Bold and centered in a box the buttons' height. A bigger font in a text
+// item would sit below their labels. True when clicked
+static bool TitleText(const Fonts& fonts, const char* title) {
+    // Read before the bigger font is pushed, which would make it taller
+    float height = ImGui::GetFrameHeight();
+    ImGui::PushFont(fonts.cardTitle, kTitleSize);
+    ImVec2 text = ImGui::CalcTextSize(title);
+    bool clicked =
+        ImGui::InvisibleButton("##title-text", ImVec2(text.x, height));
+    ImVec2 at = ImGui::GetItemRectMin();
+    at.y += (height - text.y) / 2;
+    ImGui::GetWindowDrawList()->AddText(
+        at, ImGui::GetColorU32(ImGuiCol_Text), title);
+    ImGui::PopFont();
+    return clicked;
+}
+
 static void DrawTitle(App& app, const NoteSummary& note) {
     EditorUi& ui = app.editorUi;
     if (app.library.IsOnServer(note.id) || ui.collaboration ||
         ui.collaborationBusy()) {
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(note.title.c_str());
+        TitleText(app.fonts, note.title.c_str());
         if (app.library.IsOnServer(note.id))
             ImGui::SetItemTooltip("Shared by %s", note.owner.name.c_str());
         return;
     }
     if (!ui.renaming) {
-        ImGui::AlignTextToFramePadding();
-        if (ImGui::Selectable(note.title.c_str(), false, 0,
-                              ImGui::CalcTextSize(note.title.c_str()))) {
+        if (TitleText(app.fonts, note.title.c_str())) {
             ui.renaming = true;
             ui.renameError.clear();
             snprintf(ui.titleEdit, sizeof(ui.titleEdit), "%s",
@@ -3026,39 +3023,19 @@ static void DrawTitle(App& app, const NoteSummary& note) {
 }
 
 // Each tag removes itself when clicked. New ones are typed in a popup
-static void DrawNoteTags(Library& library, EditorUi& ui,
-                         const NoteSummary& note) {
+static void DrawNoteTags(Library& library, const NoteSummary& note) {
     std::string removed;
     for (const std::string& tag : note.tags) {
         ImGui::SameLine();
         ImGui::PushID(tag.c_str());
         std::string label = tag + "  " + Icon::Close;
+        ImGui::PushStyleColor(ImGuiCol_Text, Palette::Accent);
         if (ImGui::Button(label.c_str())) {
             removed = tag;
         }
+        ImGui::PopStyleColor();
         ImGui::SetItemTooltip("Remove this tag");
         ImGui::PopID();
-    }
-
-    ImGui::SameLine();
-    std::string add = std::string(Icon::Tag) + "  Add tag";
-    if (ImGui::Button(add.c_str())) {
-        ImGui::OpenPopup("##add-tag");
-    }
-    if (ImGui::BeginPopup("##add-tag")) {
-        if (ImGui::IsWindowAppearing()) {
-            ImGui::SetKeyboardFocusHere();
-        }
-        ImGui::SetNextItemWidth(200.0f);
-        // Stays open when the tag is blank or already on the note
-        if (ImGui::InputTextWithHint("##tag", "Tag name, then Enter", ui.newTag,
-                                     sizeof(ui.newTag),
-                                     ImGuiInputTextFlags_EnterReturnsTrue) &&
-            library.AddTag(note.id, ui.newTag)) {
-            ui.newTag[0] = '\0';
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndPopup();
     }
 
     if (!removed.empty()) {
@@ -3235,8 +3212,8 @@ static void DrawSaveButton(App& app, const NoteSummary& note,
 
 // The paper behind the note's pages, and saving it as a template
 static void DrawPageMenu(App& app, const NoteSummary& note, Canvas& canvas) {
-    ImGui::SameLine();
-    if (ImGui::Button("Template")) {
+    std::string label = std::string("Template  ") + Icon::ChevronDown;
+    if (ImGui::Button(label.c_str())) {
         ImGui::OpenPopup("##page-menu");
     }
     ImGui::SetItemTooltip("Blank, lined, grid or dotted pages, or save the "
@@ -3716,7 +3693,7 @@ static void DrawPagesWindow(EditorUi& ui, Canvas& canvas,
 // Search across notes and related notes
 // ---------------------------------------------------------------------------
 
-static bool gTextWindowOpen = true;
+static bool gTextWindowOpen = false;
 
 static void DrawTextWindow(App& app, Canvas& canvas, const NoteSummary& note) {
     if (!gTextWindowOpen)
@@ -3830,6 +3807,140 @@ static void DrawTextWindow(App& app, Canvas& canvas, const NoteSummary& note) {
 // The editor screen
 // ---------------------------------------------------------------------------
 
+// The button and the box that names a new tag
+static void DrawAddTag(Library& library, EditorUi& ui,
+                       const NoteSummary& note) {
+    std::string add = std::string(Icon::Tag) + "  Add tag";
+    if (ImGui::Button(add.c_str())) {
+        ImGui::OpenPopup("##add-tag");
+    }
+    if (ImGui::BeginPopup("##add-tag")) {
+        if (ImGui::IsWindowAppearing()) {
+            ImGui::SetKeyboardFocusHere();
+        }
+        ImGui::SetNextItemWidth(200.0f);
+        // Stays open when the tag is blank or already on the note
+        if (ImGui::InputTextWithHint("##tag", "Tag name, then Enter", ui.newTag,
+                                     sizeof(ui.newTag),
+                                     ImGuiInputTextFlags_EnterReturnsTrue) &&
+            library.AddTag(note.id, ui.newTag)) {
+            ui.newTag[0] = '\0';
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+}
+
+// A button that drops down a menu. True while it's open, and then the
+// caller ends the popup
+static bool BeginDropdown(const char* name) {
+    std::string label = std::string(name) + "  " + Icon::ChevronDown;
+    if (ImGui::Button(label.c_str())) {
+        ImGui::OpenPopup(name);
+    }
+    ImVec2 below(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + 4);
+    ImGui::SetNextWindowPos(below, ImGuiCond_Appearing);
+    return ImGui::BeginPopup(name);
+}
+
+// The editor's features by category, so the bars and the canvas stay clear.
+// A viewer only gets what doesn't change the note
+static void DrawEditorMenus(App& app, Canvas& canvas, const NoteSummary& note,
+                            bool viewOnly) {
+    EditorUi& ui = app.editorUi;
+    bool& open = app.settings.editorMenus;
+    float arrow = ImGui::GetFrameHeight();
+    if (ui::IconButton("##editor-menus", ImGui::GetFont(),
+                       open ? Icon::ChevronLeft : Icon::ChevronRight,
+                       ImVec2(arrow, arrow), false,
+                       open ? "Hide the menus" : "Show the menus")) {
+        open = !open;
+    }
+    // Recording stays on the bar while it runs, so it's clear it's on
+    if (gSync.recording) {
+        ImGui::SameLine();
+        DrawRecordButton(ui, canvas);
+    }
+    if (!open) {
+        return;
+    }
+    // Notes from the server and shared sessions can't be tagged
+    if (!app.library.IsOnServer(note.id) && !ui.collaboration &&
+        !ui.collaborationBusy()) {
+        ImGui::SameLine();
+        DrawAddTag(app.library, ui, note);
+    }
+    ImGui::SameLine();
+    if (BeginDropdown("View")) {
+        ImGui::MenuItem("Pages and layers", nullptr, &ui.showLayers);
+        if (!viewOnly) {
+            if (ImGui::MenuItem("Quick view")) {
+                ui.quickView = true;
+            }
+            std::string zoomKey =
+                ShortcutName(ui.shortcuts, kShortcutZoomToSelection);
+            if (ImGui::MenuItem("Zoom to selection", zoomKey.c_str(), false,
+                                canvas.hasSelection())) {
+                ZoomToSelection(ui, canvas);
+            }
+            std::string backKey =
+                ShortcutName(ui.shortcuts, kShortcutPreviousView);
+            if (ImGui::MenuItem("Previous view", backKey.c_str(), false,
+                                ui.viewHistory.CanGoBack())) {
+                GoToPreviousView(ui);
+            }
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::SameLine();
+    if (BeginDropdown("Comments")) {
+        // Click the note to leave a comment there
+        if (!viewOnly &&
+            ImGui::MenuItem("Add comment", nullptr, ui.comments.tool)) {
+            ui.comments.tool = !ui.comments.tool;
+            ui.shapeTool = false;
+            ui.selectTool = false;
+            ui.placingShape = false;
+        }
+        std::string list =
+            "View comments (" +
+            std::to_string(canvas.Comments().Open().size()) + ")";
+        ImGui::MenuItem(list.c_str(), nullptr, &ui.comments.showPanel);
+        ImGui::EndPopup();
+    }
+    if (viewOnly) {
+        return;
+    }
+    ImGui::SameLine();
+    if (BeginDropdown("Audio")) {
+        if (ImGui::MenuItem(gSync.recording ? "Stop recording" : "Record")) {
+            ToggleRecording(ui, canvas);
+        }
+        if (ImGui::MenuItem("Listen", nullptr, gSync.open, !gSync.recording)) {
+            gSync.open = !gSync.open;
+            gSync.triedLoad = false;
+            gSync.error.clear();
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::SameLine();
+    if (BeginDropdown("Tools")) {
+        if (ImGui::MenuItem("Find in note", "Ctrl+F", gFind.open)) {
+            gFind.open = !gFind.open;
+            gFind.focusBox = gFind.open;
+        }
+        ImGui::MenuItem("Search and related notes", nullptr, &gTextWindowOpen);
+        ImGui::MenuItem("Convert to LaTeX", nullptr, &gLatexOpen);
+        ImGui::MenuItem("Read aloud", nullptr, &gReadOpen);
+        ImGui::MenuItem("Handwriting test", nullptr, &gTestOpen);
+        ImGui::Separator();
+        ImGui::MenuItem("Plugin commands", nullptr, &ui.showPluginCommands);
+        ImGui::EndPopup();
+    }
+    ImGui::SameLine();
+    DrawPageMenu(app, note, canvas);
+}
+
 void DrawEditorScreen(App& app) {
     EditorUi& ui = app.editorUi;
     const NoteSummary* note = app.library.FindNote(app.openNoteId);
@@ -3844,9 +3955,15 @@ void DrawEditorScreen(App& app) {
                       ImGuiChildFlags_AutoResizeY,
                       ImGuiWindowFlags_HorizontalScrollbar);
     std::string back = std::string(Icon::ArrowLeft) + "  Library";
-    ImGui::PushStyleColor(ImGuiCol_Text, Palette::Accent);
+    // Filled like Share, which reads in every theme and accent
+    ImGui::PushStyleColor(ImGuiCol_Button, Palette::Accent);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Palette::AccentHover);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, Palette::AccentHover);
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::White);
+    ImGui::PushFont(app.fonts.medium, 0.0f);
     bool leave = ImGui::Button(back.c_str());
-    ImGui::PopStyleColor();
+    ImGui::PopFont();
+    ImGui::PopStyleColor(4);
     if (leave || !note) {
         if (ui.collaborationBusy()) {
             ImGui::EndChild();
@@ -3881,7 +3998,7 @@ void DrawEditorScreen(App& app) {
     note = app.library.FindNote(app.openNoteId);
     if (!app.library.IsOnServer(note->id) && !ui.collaboration &&
         !ui.collaborationBusy()) {
-        DrawNoteTags(app.library, ui, *note);
+        DrawNoteTags(app.library, *note);
     }
 
     Canvas& canvas = ui.canvases[note->id];
@@ -3924,6 +4041,8 @@ void DrawEditorScreen(App& app) {
         SyncSwitchNote(ui, canvas, note->id);
     }
     SyncUpdateView(ui, canvas);
+    ImGui::SameLine();
+    DrawEditorMenus(app, canvas, *note, viewOnly);
 
     // The canvas is drawn at framebuffer resolution, so PDFs and SVGs are
     // rendered at that scale to stay sharp
@@ -3992,13 +4111,6 @@ void DrawEditorScreen(App& app) {
                    canvas.GetStrokes(), ui.canvasRect, ui.exportPath,
                    sizeof(ui.exportPath));
     ImGui::SameLine();
-    // The box the sidebar's Installed Plugins uses
-    std::string plugins = std::string(Icon::Package) + "  Plugins";
-    if (ImGui::Button(plugins.c_str())) {
-        ui.showPluginCommands = !ui.showPluginCommands;
-    }
-    ImGui::SetItemTooltip("Commands from installed plugins");
-    ImGui::SameLine();
     // Sharing sits by Settings at the right end, so the save status
     // starts the group
     if (app.server.Ready() &&
@@ -4050,33 +4162,6 @@ void DrawEditorScreen(App& app) {
     }
     ImGui::SetItemTooltip("Saving, shortcuts, the trackpad area and "
                           "appearance");
-    ImGui::SameLine();
-    if (ImGui::Button("Find")) {
-        gFind.open = !gFind.open;
-        gFind.focusBox = gFind.open;
-    }
-    ImGui::SetItemTooltip(
-        "Find handwriting in this note and jump to it (Ctrl+F)");
-    ImGui::SameLine();
-    if (!viewOnly) {
-        DrawRecordButton(ui, canvas);
-        ImGui::SameLine();
-        ImGui::BeginDisabled(gSync.recording);
-        if (ImGui::Button("Listen")) {
-            gSync.open = !gSync.open;
-            gSync.triedLoad = false;
-            gSync.error.clear();
-        }
-        ImGui::EndDisabled();
-        ImGui::SetItemTooltip("Play the recording with the writing, and jump "
-                              "to any part of it");
-        ImGui::SameLine();
-    }
-    // Not called "Text", which is the name of the text tool's button
-    if (ImGui::Button("Handwriting"))
-        gTextWindowOpen = !gTextWindowOpen;
-    ImGui::SetItemTooltip(
-        "Search the handwriting in every note, and see related notes");
     ImGui::EndGroup();
     ui.headerWidth = ImGui::GetItemRectSize().x;
 
@@ -4091,37 +4176,19 @@ void DrawEditorScreen(App& app) {
                            "can't be changed.",
                            note->owner.name.c_str());
         ImGui::SameLine();
-        DrawCommentsButton(ui, canvas);
-        ImGui::SameLine();
         DrawZoomButtons(ui);
     } else {
         DrawUndoButtons(ui, canvas);
+        DrawZoomButtons(ui);
+        ImGui::SameLine(0, 16);
         if (!side) {
             DrawTools(ui, idle, false);
-        }
-        // Pages / Layers through Template fold behind one arrow, closed
-        // at first, so the toolbar stays short
-        float arrow = ImGui::GetFrameHeight();
-        bool open = ui.showViewButtons;
-        if (ui::IconButton("##view-buttons", ImGui::GetFont(),
-                           open ? Icon::ChevronLeft : Icon::ChevronRight,
-                           ImVec2(arrow, arrow), false,
-                           open ? "Hide the page, comment and template buttons"
-                                : "Pages / Layers, Quick view, comments and "
-                                  "Template")) {
-            ui.showViewButtons = !open;
-        }
-        if (open) {
-            ImGui::SameLine();
-            DrawViewButtons(ui, canvas);
-            DrawPageMenu(app, *note, canvas);
         }
         if (!side) {
             DrawSizeSlider(ui, false);
             DrawColorButtons(ui, false);
         }
         ImGui::SameLine();
-        DrawZoomButtons(ui);
         DrawCueToggle(ui, canvas);
     }
     ImGui::EndChild();

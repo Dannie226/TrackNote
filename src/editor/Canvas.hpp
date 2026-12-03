@@ -7,6 +7,7 @@
 #include "../Camera.hpp"
 #include "../undo/Tree.hpp"
 
+#include <functional>
 #include <map>
 #include <functional>
 #include <optional>
@@ -187,6 +188,36 @@ public:
     RemovedStrokes TakeSelection();               // removes the lassoed strokes and returns them
     void PutBack(const RemovedStrokes& removed);  // puts them back on the page and layer they left
 
+    using TimeSource = std::function<int64_t()>;
+    void SetTimeSource(TimeSource source) {
+
+        timeSource = std::move(source);
+
+    }
+
+    const std::map<uint64_t, int64_t>& Times() const {
+        return times;
+    }
+    void SetTimes(std::map<uint64_t, int64_t> t) {
+         times = std::move(t);
+    }
+    void ClearTimes() {
+        times.clear();
+    }
+
+    struct Written {
+
+        int page = 0;
+        Rect box {0,0,0,0};
+        uint64_t id = 0;
+        int64_t startMs = 0;
+
+    };
+
+    bool WrittenAt(int64_t ms, Written& out) const;
+
+    bool WrittenUnder(InputPoint point, float radius, Written& out) const;
+
     void clearSelection();
     bool hasSelection() const { return !selected.empty(); }
     bool hasClipboard() const { return !clipboard.empty(); }
@@ -266,6 +297,7 @@ private:
     void Remove(uint64_t id);
     void Restore(uint64_t id);
     void SetTextBox(uint64_t id, int page, const TextBoxState& state);
+    void Mark(uint64_t id, int64_t ms);
 
     static Page makePage();
     static void TranslateStroke(Stroke& stroke, float dx, float dy);
@@ -294,6 +326,10 @@ private:
     bool grouping = false;
     std::vector<Action> grouped; // added since BeginGroup
     std::map<uint64_t, Stroke> erased; // by id, so undo can bring them back
+
+    TimeSource timeSource;
+    std::map<uint64_t, int64_t> times;
+    int64_t strokeStartMs = -1;
 
     std::vector<InputPoint> lasso;
     std::vector<int> selected;

@@ -104,6 +104,8 @@ add_executable(TrackNote
         src/ml/StrokeExport.h
         src/ml/NoteIndex.h
         src/ml/TextIndex.h
+        src/ml/Speech.h
+        src/audio/Audio.cpp
 
 )
 # MT's DrawingController isn't built into the app. Its Stroke and Color
@@ -121,6 +123,7 @@ target_include_directories(TrackNote PRIVATE
 )
 
 target_include_directories(TrackNote PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/libraries/miniaudio
     ${CMAKE_CURRENT_SOURCE_DIR}/libraries/stb_image
 )
 
@@ -705,6 +708,7 @@ if (CMAKE_SYSTEM_NAME STREQUAL Linux)
                 target_link_libraries(TrackNote PRIVATE X11::X11)
                 target_compile_definitions(TrackNote PRIVATE TRACKNOTE_X11)
         endif()
+        target_link_libraries(TrackNote PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
 
         install(TARGETS TrackNote linux_poll DESTINATION bin)
         install(CODE "execute_process (
@@ -749,6 +753,13 @@ elseif (CMAKE_SYSTEM_NAME STREQUAL Darwin)
     )
     target_compile_definitions(TrackNote PRIVATE TRACK_MACOS)
     # MultitouchSupport is private, so it isn't on the default path
+    target_link_options(TrackNote PRIVATE
+            -F/System/Library/PrivateFrameworks
+            "SHELL:-framework MultitouchSupport"
+            "SHELL:-framework CoreFoundation"
+            "SHELL:-framework CoreAudio"
+            "SHELL:-framework AudioToolbox"
+    )
     target_link_options(TrackNote PRIVATE
         -F/System/Library/PrivateFrameworks
         "SHELL:-framework MultitouchSupport"

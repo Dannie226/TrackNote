@@ -22,6 +22,8 @@
 #include <utility>
 #include <vector>
 
+#include "ml/TextIndex.h"
+
 // The TrackNote server, which the paths in ServerClient go after. The same
 // address auth/Auth.cpp logs in to
 static const std::string kServerUrl = "https://tracknoteapp.com";
@@ -791,6 +793,54 @@ bool App::DeleteLocalNote(const std::string& id) {
     }
     return true;
 }
+
+std::string App::MoveNote(const std::string& id, const std::string& folderId) {
+
+    std::string newId = library.MoveNote(id, folderId);
+
+    if (newId.empty() || newId == id) {
+
+        return newId;
+
+    }
+
+    auto node = editorUi.canvases.extract(id);
+
+    if (!node.empty()) {
+
+        node.key() = newId;
+        editorUi.canvases.insert(std::move(node));
+
+    }
+
+    editorUi.importer.RenameNote(id, newId);
+
+    if (editorUi.cameraNoteId == id) {
+
+        editorUi.cameraNoteId = newId;
+
+    }
+
+    if (openNoteId == id) {
+
+        openNoteId = newId;
+
+    }
+
+    editorUi.sharing.shares.erase(id);
+    editorUi.sharing.publicState.erase(id);
+
+    if (editorUi.cloudNoteId == id) {
+
+        editorUi.cloudNoteId.clear();
+
+    }
+
+    textindex::MoveNote(id, newId);
+    return newId;
+
+}
+
 
 bool App::DeleteCloudCopy(const std::string& id) {
     LibraryUi& ui = libraryUi;

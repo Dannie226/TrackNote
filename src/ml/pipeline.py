@@ -1,4 +1,5 @@
 import json, math, os, sys
+import spellfix
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "3"
 os.environ["TF_ENABLE_ONEDNN_OPTS"] = "0"
 import warnings
@@ -211,6 +212,7 @@ def recognize(strokes):
             prev = c
         words.append(current)
         page.append(words)
+        spellfix.fix_page(page)
     return page
 
 

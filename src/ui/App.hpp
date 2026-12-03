@@ -767,6 +767,12 @@ struct App {
      */
     bool UseNotesFolder(const std::string& path);
     void UseSampleNotes();
+    /*
+     * Before the notes change folder, which closes every open note: each
+     * one with unsaved changes gets a recovery copy, and the restore
+     * prompt offers them all back, so switching never loses work
+     */
+    void KeepUnsavedNotes();
 
     /*
      * Creates an account from the login fields. On success loginUi.notice

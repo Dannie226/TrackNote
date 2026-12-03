@@ -65,17 +65,45 @@ static void TestDeletedNote() {
 }
 
 // Ids are only unique within a folder, so another folder's copy waits
+// A folder that's gone can't be opened, so the copy waits
 static void TestOtherFolder() {
     RestoreKind kind =
         HowToRestore(OwnCopy("C:/Notes"), Context("D:/Other", true));
     CHECK(kind == RestoreKind::OtherFolder);
     CHECK(!CanRestore(kind));
     CHECK(!std::string(RestoreProblem(kind)).empty());
-    // Sample notes and a folder aren't the same place either way round
-    CHECK(HowToRestore(OwnCopy(""), Context("C:/Notes", true)) ==
-          RestoreKind::OtherFolder);
+    // Not if the sample notes are open instead, like at a launch that
+    // didn't open the folder: it's still another folder
     CHECK(HowToRestore(OwnCopy("C:/Notes"), Context("", true)) ==
           RestoreKind::OtherFolder);
+}
+
+/*
+ * Another folder that's still there is opened first, then the copy goes
+ * in: what happens when TrackNote starts on the sample notes but the
+ * copy is from the user's own folder
+ */
+static void TestSwitchFolder() {
+    RestoreContext context = Context("", true);
+    context.copyFolderExists = true;
+    RestoreKind kind = HowToRestore(OwnCopy("C:/Notes"), context);
+    CHECK(kind == RestoreKind::SwitchFolder);
+    CHECK(CanRestore(kind));
+    CHECK(std::string(RestoreProblem(kind)).empty());
+
+    context.notesFolder = "D:/Other";
+    CHECK(HowToRestore(OwnCopy("C:/Notes"), context) ==
+          RestoreKind::SwitchFolder);
+    // The sample notes can always be gone back to
+    CHECK(HowToRestore(OwnCopy(""), Context("C:/Notes", true)) ==
+          RestoreKind::SwitchFolder);
+    // Once it's the folder that's open, the copy goes straight in
+    context.notesFolder = "C:/Notes";
+    CHECK(HowToRestore(OwnCopy("C:/Notes"), context) ==
+          RestoreKind::IntoNote);
+    // Shared notes aren't in a folder, so there's nothing to switch to
+    CHECK(HowToRestore(SharedCopy(), Context("D:/Other", true)) ==
+          RestoreKind::IntoNote);
 }
 
 static void TestSharedNote() {
@@ -154,6 +182,7 @@ int main() {
     TestIntoOwnNote();
     TestDeletedNote();
     TestOtherFolder();
+    TestSwitchFolder();
     TestSharedNote();
     TestSameFolder();
     TestNeedsRecoveryCopy();

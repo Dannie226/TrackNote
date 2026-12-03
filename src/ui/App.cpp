@@ -10,15 +10,11 @@
 #include "plugins/PluginPaths.hpp"
 
 #include "imgui.h"
-#ifdef __APPLE__
-#include "MacBundle/BundlePaths.hpp"
-#endif
 #include "settings/AppPaths.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
-#include <cstdlib>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
@@ -45,11 +41,16 @@ App::App(const std::string& notesFolder)
                  }),
       plugins(pluginHost) {
     recovery = RecoveryStore(RecoveryFolder());
-    if (notesFolder.empty() || !UseNotesFolder(notesFolder)) {
+    // Opens the notes folder used last time, if there was one
+    LoadSettings();
+    // A folder given when TrackNote starts wins over the remembered one
+    if (!notesFolder.empty()) {
+        UseNotesFolder(notesFolder);
+    }
+    if (libraryUi.notesFolder[0] == '\0') {
         UseSampleNotes();
     }
     LoadPlugins();
-    LoadSettings();
     // Before anything is written this run, so these are all a crash's.
     // Kept even with crash recovery off: they're the user's work
     recoveryOffered = recovery.List();
@@ -76,6 +77,7 @@ SavedSettings App::CurrentSettings() const {
     current.trackpadRotation = editorUi.trackpadRotation;
     current.trackpadAreaLocked = editorUi.trackpadAreaLocked;
     current.shortcuts = ChordsByName(editorUi.shortcuts.map);
+    current.notesFolder = libraryUi.notesFolder;
     return current;
 }
 
@@ -97,6 +99,11 @@ void App::LoadSettings() {
             // The theme first, since the scale puts its colors back
             ApplyTheme(settings.theme, settings.accent);
             SetUiScale(settings.uiScale);
+            // One that's gone, like an unplugged drive, shows why in the
+            // library, and the sample notes open instead
+            if (!loaded.notesFolder.empty()) {
+                UseNotesFolder(loaded.notesFolder);
+            }
         } else {
             settingsError = "Your settings file couldn't be read, so the "
                             "defaults are used. Changing a setting replaces "
@@ -105,7 +112,6 @@ void App::LoadSettings() {
     }
 
     std::string introFile = AppDataFolder() + "/intro";
-
     drawIntro = !std::filesystem::exists(introFile);
 
     std::ofstream(introFile) << "";
@@ -219,6 +225,7 @@ bool App::UseNotesFolder(const std::string& path) {
         return false;
     }
 
+    KeepUnsavedNotes();
     // Load before swapping so the library never points at a freed source
     auto disk = std::make_unique<DiskNoteSource>(path);
     library.Load(*disk);
@@ -234,7 +241,41 @@ bool App::UseNotesFolder(const std::string& path) {
     return true;
 }
 
+void App::KeepUnsavedNotes() {
+    // Copies kept for later may be restorable in the new folder, so the
+    // prompt offers them again
+    recoveryLater = false;
+    if (editorUi.canvases.empty()) {
+        return;
+    }
+    StopEditingText(editorUi);
+    // Copies of notes saved since are done with. The rest stop being this
+    // run's, so closing TrackNote normally won't delete them
+    for (const auto& written : recoveryWritten) {
+        auto canvas = editorUi.canvases.find(written.first);
+        if (canvas == editorUi.canvases.end() || canvas->second.IsSaved()) {
+            recovery.Remove(written.first);
+        }
+    }
+    recoveryWritten.clear();
+    // Written even with crash recovery off: it's the only copy of the
+    // changes. A crash's copy still waiting (held) is already on disk
+    for (const auto& [id, canvas] : editorUi.canvases) {
+        if (!canvas.IsSaved() && recoveryHeld.count(id) == 0) {
+            WriteRecoveryCopy(id);
+        }
+    }
+    recoveryWritten.clear(); // WriteRecoveryCopy lists them again
+    // Offered back now, and again if the folder they're from is opened
+    recoveryOffered = recovery.List();
+    recoveryHeld.clear();
+    for (const RecoveryCopy& copy : recoveryOffered) {
+        recoveryHeld.insert(copy.noteId);
+    }
+}
+
 void App::UseSampleNotes() {
+    KeepUnsavedNotes();
     auto mock = std::make_unique<MockNoteSource>(now);
     library.Load(*mock);
     source = std::move(mock);
@@ -1548,6 +1589,11 @@ RestoreKind App::HowToRestoreCopy(size_t index) {
     const NoteSummary* note = library.FindNote(copy.noteId);
     context.noteExists = note && library.IsOnServer(copy.noteId) == copy.shared;
     context.viewOnly = context.noteExists && note->viewOnly;
+    std::error_code error;
+    context.copyFolderExists =
+        !copy.notesFolder.empty() &&
+        std::filesystem::is_directory(std::filesystem::u8path(copy.notesFolder),
+                                      error);
     return HowToRestore(copy, context);
 }
 
@@ -1561,6 +1607,30 @@ bool App::RestoreCopy(size_t index) {
         restoreError = RestoreProblem(kind);
         return false;
     }
+    // Its notes folder first. Switching lists the copies again, so this
+    // one is found again by its note, then restored from there
+    if (kind == RestoreKind::SwitchFolder) {
+        bool opened = true;
+        if (copy.notesFolder.empty()) {
+            UseSampleNotes();
+        } else {
+            opened = UseNotesFolder(copy.notesFolder);
+        }
+        if (!opened) {
+            restoreError = "Couldn't open " + copy.notesFolder;
+            return false;
+        }
+        for (size_t i = 0; i < recoveryOffered.size(); i++) {
+            if (recoveryOffered[i].noteId == copy.noteId &&
+                HowToRestoreCopy(i) != RestoreKind::SwitchFolder) {
+                return RestoreCopy(i);
+            }
+        }
+        restoreError = "Couldn't find the copy of \"" + copy.title +
+                       "\" after opening its folder";
+        return false;
+    }
+
     std::string id = copy.noteId;
     if (kind == RestoreKind::AsNewNote) {
         id = library.CreateNote("", now);

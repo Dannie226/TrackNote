@@ -116,7 +116,7 @@ func GetAccessibleNotes(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 
-			email, err := sel.DecryptData(emailInfo.Email, emailInfo.EmailHash)
+			email, err := globalSel.DecryptData(emailInfo.Email, emailInfo.EmailHash)
 
 			if err != nil {
 				logger.Error("Failed to decrypt original owner name", "error", err)

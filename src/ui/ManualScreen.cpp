@@ -21,7 +21,10 @@ static void BeginStaticWindow(const char* label, const ImVec2& size,
     flags |= ImGuiWindowFlags_NoResize;
     flags |= ImGuiWindowFlags_NoTitleBar;
 
+    // These fill parts of the screen, so their corners stay square
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
     ImGui::Begin(label, p_open, flags);
+    ImGui::PopStyleVar();
     ImGui::SetWindowSize(size, ImGuiCond_Always);
     ImGui::SetWindowPos(pos, ImGuiCond_Always);
 }
@@ -460,6 +463,14 @@ bool DrawIntroManual(App& app, ManualUi& introUi) {
         introUi.manualName.append("Introduction.man");
     }
 
+    // Opens expanded in the middle, whatever imgui.ini remembers
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(viewport->GetWorkCenter(), ImGuiCond_Appearing,
+                            ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(
+        ImVec2(viewport->WorkSize.x * 0.6f, viewport->WorkSize.y * 0.75f),
+        ImGuiCond_Appearing);
+    ImGui::SetNextWindowCollapsed(false, ImGuiCond_Appearing);
     ImGui::Begin("Introduction", &draw);
 
     ImVec2 s = ImGui::GetWindowSize();

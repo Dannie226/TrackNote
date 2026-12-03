@@ -98,6 +98,7 @@ static void UseLight() {
     LocalBadgeText = Rgb(0x5B4A2A);
     Error = Rgb(0xDC2626);
     Warning = Rgb(0xB45309); // readable on the header
+    BarDivider = TextFaint;
     Shadow = Rgb(0x000000, 18);
 }
 
@@ -126,6 +127,7 @@ static void UseDark() {
     LocalBadgeText = Rgb(0xF6E7C9);
     Error = Rgb(0xF87171);
     Warning = Rgb(0xFBBF24);
+    BarDivider = CardBorder;
     Shadow = Rgb(0x000000, 70);
 }
 
@@ -156,6 +158,7 @@ static void UseHighContrast() {
     LocalBadgeText = Rgb(0x000000);
     Error = Rgb(0xB00000);
     Warning = Rgb(0x8A4B00);
+    BarDivider = CardBorder;
     Shadow = Rgb(0x000000, 60);
 }
 
@@ -185,7 +188,9 @@ static void ApplyStyle() {
     style.ChildBorderSize = 0;
     style.FrameRounding = 6;
     style.FrameBorderSize = 1;
-    style.PopupRounding = 8;
+    // Windows and popups round like the buttons and chips
+    style.WindowRounding = 6;
+    style.PopupRounding = 6;
     style.PopupBorderSize = 1;
     style.GrabRounding = 4;
     style.ScrollbarSize = 10;

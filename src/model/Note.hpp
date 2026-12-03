@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -8,6 +9,13 @@ struct Person {
     std::string id;
     std::string name;
 };
+
+struct NoteCopyInfo {
+    std::string fileName;
+    std::string owner;
+};
+
+using NoteCopySources = std::map<std::string, NoteCopyInfo>;
 
 // The paper behind every page of a note
 enum class PageBackground : uint8_t { Blank, Lined, Grid, Dotted };

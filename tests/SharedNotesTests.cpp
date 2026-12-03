@@ -234,6 +234,40 @@ static void TestParseOwn() {
     CHECK(shared.size() == 2 && own.size() == 1);
 }
 
+static void TestCopySources() {
+    const std::string reply = R"({"notes":[
+        {"file_name":"Copy.trkn","owner":"me@example.com","is_owner":true,
+         "copy_info":{"file_name":"Courses/Original.trkn","owner":"other@example.com"}},
+        {"file_name":"Self.trkn","owner":"me@example.com","is_owner":true,
+         "copy_info":{"file_name":"Original.trkn","owner":"me@example.com"}},
+        {"file_name":"Null.trkn","is_owner":true,"copy_info":null},
+        {"file_name":"Legacy.trkn","is_owner":true},
+        {"file_name":"Shared.trkn","is_owner":false,
+         "copy_info":{"file_name":"Original.trkn","owner":"other@example.com"}}
+    ]})";
+
+    std::vector<std::string> files;
+    NoteCopySources sources;
+    CHECK(ParseOwnNotes(reply, files, &sources));
+    CHECK(files.size() == 4);
+    CHECK(sources.size() == 1);
+    const auto original = sources.find("Copy.trkn");
+    CHECK(original != sources.end());
+    if (original != sources.end()) {
+        CHECK(original->second.fileName == "Courses/Original.trkn");
+        CHECK(original->second.owner == "other@example.com");
+    }
+
+    MockNoteSource source(1'760'000'000);
+    Library library;
+    library.Load(source);
+    library.SetCloudNotes(files, sources);
+    CHECK(library.CopySource("cloud:Copy.trkn"));
+    CHECK(!library.CopySource("cloud:Self.trkn"));
+    library.SetCloudNotes(files);
+    CHECK(!library.CopySource("cloud:Copy.trkn"));
+}
+
 static void TestLibraryCloudNotes() {
     MockNoteSource source(1'760'000'000);
     Library library;
@@ -328,7 +362,10 @@ static void TestDiskCloudNotes() {
         DiskNoteSource source(root);
         Library library;
         library.Load(source);
-        library.SetCloudNotes({"Courses/Calc.trkn"});
+        library.SetCloudNotes({"Courses/Calc.trkn"},
+                              {{"Courses/Calc.trkn",
+                                {"Original.trkn", "other@example.com"}}});
+        CHECK(library.CopySource("cloud:Courses/Calc.trkn"));
         std::string id =
             library.SaveCloudCopy("cloud:Courses/Calc.trkn", bytes);
         CHECK(id == "Courses/Calc.trkn");
@@ -340,6 +377,7 @@ static void TestDiskCloudNotes() {
         CHECK(library.FindFolder("Courses") != nullptr);
         CHECK(!library.IsCloudOnly("cloud:Courses/Calc.trkn"));
         CHECK(library.IsInCloud(id));
+        CHECK(library.CopySource(id));
 
         // Not over a note that's there, and not with bytes that aren't one
         CHECK(source.AddNoteFile("Courses/Calc.trkn", bytes).id.empty());
@@ -407,6 +445,7 @@ static void TestDiskCloudNotes() {
 
 int main() {
     TestParseOwn();
+    TestCopySources();
     TestLibraryCloudNotes();
     TestDiskCloudNotes();
     TestParse();

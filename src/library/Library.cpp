@@ -45,6 +45,7 @@ void Library::Load(NoteSource& source) {
     notes = source.LoadNotes();
     onServer.clear();
     cloudFiles.clear();
+    cloudCopySources.clear();
     cloudOnly.clear();
 }
 
@@ -66,8 +67,10 @@ void Library::SetSharedNotes(std::vector<NoteSummary> shared) {
 // Prefixed so it can't match a note on disk or a shared one
 static const std::string kCloudPrefix = "cloud:";
 
-void Library::SetCloudNotes(std::vector<std::string> files) {
+void Library::SetCloudNotes(std::vector<std::string> files,
+                            NoteCopySources copySources) {
     cloudFiles = std::move(files);
+    cloudCopySources = std::move(copySources);
     ListCloudOnly();
 }
 
@@ -120,7 +123,18 @@ std::string Library::CloudFile(const std::string& id) const {
     return listed ? id : "";
 }
 
+const NoteCopyInfo* Library::CopySource(const std::string& id) const {
+    if (IsOnServer(id) && !IsCloudOnly(id)) {
+        return nullptr;
+    }
+    auto source = cloudCopySources.find(IsCloudOnly(id)
+                                            ? id.substr(kCloudPrefix.size())
+                                            : id);
+    return source == cloudCopySources.end() ? nullptr : &source->second;
+}
+
 void Library::RemoveCloudFile(const std::string& file) {
+    cloudCopySources.erase(file);
     cloudFiles.erase(std::remove(cloudFiles.begin(), cloudFiles.end(), file),
                      cloudFiles.end());
     ListCloudOnly();

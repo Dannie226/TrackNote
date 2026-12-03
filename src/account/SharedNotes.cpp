@@ -36,30 +36,54 @@ bool ParseSharedNotes(const std::string& body, std::vector<NoteSummary>& out) {
     return true;
 }
 
-bool ParseOwnNotes(const std::string& body, std::vector<std::string>& out) {
+bool ParseOwnNotes(const std::string& body, std::vector<std::string>& out,
+                   NoteCopySources* copySources) {
     std::vector<std::string> files;
+    NoteCopySources sources;
     try {
         json reply = json::parse(body);
         for (const json& entry : reply.at("notes")) {
-            if (entry.value("is_owner", false)) {
-                files.push_back(entry.at("file_name").get<std::string>());
+            if (!entry.value("is_owner", false)) {
+                continue;
+            }
+            const auto& file = files.emplace_back(
+                entry.at("file_name").get<std::string>());
+            auto copy = entry.find("copy_info");
+            if (!copySources || copy == entry.end() || !copy->is_object()) {
+                continue;
+            }
+            auto originalFile = copy->find("file_name");
+            auto originalOwner = copy->find("owner");
+            if (originalFile == copy->end() || !originalFile->is_string() ||
+                originalOwner == copy->end() || !originalOwner->is_string()) {
+                continue;
+            }
+            NoteCopyInfo source{originalFile->get<std::string>(),
+                                originalOwner->get<std::string>()};
+            if (!source.fileName.empty() && !source.owner.empty() &&
+                source.owner != entry.value("owner", "")) {
+                sources.emplace(file, std::move(source));
             }
         }
     } catch (const json::exception&) {
         return false;
     }
     out = std::move(files);
+    if (copySources) {
+        *copySources = std::move(sources);
+    }
     return true;
 }
 
 std::string FetchSharedNotes(const ServerClient& server,
                              std::vector<NoteSummary>& out,
-                             std::vector<std::string>* own) {
+                             std::vector<std::string>* own,
+                             NoteCopySources* copySources) {
     ServerResponse response;
     std::string error =
         RequestError(server.get("/notes/list_accessible", response), response);
     if (error.empty() && (!ParseSharedNotes(response.body, out) ||
-                          (own && !ParseOwnNotes(response.body, *own)))) {
+                          (own && !ParseOwnNotes(response.body, *own, copySources)))) {
         error = "The server's note list couldn't be read";
     }
     return error;

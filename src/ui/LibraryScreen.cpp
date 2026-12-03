@@ -925,6 +925,22 @@ static void DrawMenuButton(App& app, ImVec2 center, bool cardHovered,
     DrawNoteMenu(app, note);
 }
 
+static void DrawCopySource(App& app, ImDrawList* draw, ImVec2 pos, float width,
+                           const NoteCopyInfo& source, bool hovered) {
+    if (width <= 0) {
+        return;
+    }
+    std::string label = "Copied from " + source.fileName + " by " + source.owner;
+    std::string visible = ui::Ellipsize(app.fonts.small, label, width);
+    ui::DrawText(draw, app.fonts.small, pos, Palette::TextMuted,
+                 visible.c_str());
+    float height = ui::Measure(app.fonts.small, label.c_str()).y;
+    if (hovered && visible != label &&
+        ImGui::IsMouseHoveringRect(pos, ImVec2(pos.x + width, pos.y + height))) {
+        ImGui::SetTooltip("%s", label.c_str());
+    }
+}
+
 static void DrawCard(App& app, ImVec2 pos, float width,
                      const NoteSummary& note) {
     ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -953,6 +969,10 @@ static void DrawCard(App& app, ImVec2 pos, float width,
     ui::DrawText(draw, app.fonts.cardTitle, ImVec2(pos.x + 16, pos.y + 40),
                  Palette::Text, title.c_str());
     DrawPreview(app, draw, ImVec2(pos.x + 16, pos.y + 74), ImVec2(inner, 70));
+    if (const auto* source = app.library.CopySource(note.id)) {
+        DrawCopySource(app, draw, ImVec2(pos.x + 16, pos.y + 153), inner,
+                       *source, hovered);
+    }
     float footerY = pos.y + kCardHeight - 30;
     float textStart = DrawFooterRight(
         app, draw, ImVec2(pos.x + width - 16, footerY + 1), note);
@@ -978,13 +998,19 @@ static void DrawRow(App& app, ImVec2 pos, float width,
     ImVec2 end(pos.x + width, pos.y + kRowHeight - 8);
     draw->AddRectFilled(pos, end, Palette::CardBg, 8);
     draw->AddRect(pos, end, hovered ? Palette::Accent : Palette::CardBorder, 8);
+    const auto* source = app.library.CopySource(note.id);
+    float metadataY = pos.y + (source ? 6 : 14);
     ui::DrawText(
-        draw, app.fonts.medium, ImVec2(pos.x + 44, pos.y + 14), Palette::Text,
+        draw, app.fonts.medium, ImVec2(pos.x + 44, metadataY), Palette::Text,
         ui::Ellipsize(app.fonts.medium, note.title, width * 0.35f).c_str());
     float textStart =
-        DrawFooterRight(app, draw, ImVec2(end.x - 44, pos.y + 15), note);
-    DrawTags(app, draw, ImVec2(pos.x + 60 + width * 0.35f, pos.y + 14),
+        DrawFooterRight(app, draw, ImVec2(end.x - 44, metadataY + 1), note);
+    DrawTags(app, draw, ImVec2(pos.x + 60 + width * 0.35f, metadataY),
              textStart - 8, note);
+    if (source) {
+        DrawCopySource(app, draw, ImVec2(pos.x + 44, pos.y + 27), width - 88,
+                       *source, hovered);
+    }
     DrawFavoriteStar(app, ImVec2(pos.x + 22, pos.y + 24), hovered, note);
     DrawMenuButton(app, ImVec2(end.x - 22, pos.y + (kRowHeight - 8) / 2),
                    hovered, note);
@@ -1052,7 +1078,8 @@ static void UpdateSharedNotes(App& app) {
         ui.sharedError = result.error;
         if (result.error.empty()) {
             app.library.SetSharedNotes(std::move(result.notes));
-            app.library.SetCloudNotes(std::move(result.ownFiles));
+            app.library.SetCloudNotes(std::move(result.ownFiles),
+                                      std::move(result.copySources));
         }
     }
     if (!ui.refreshShared || !app.server.Ready() || ui.sharedFetch.valid()) {
@@ -1061,7 +1088,8 @@ static void UpdateSharedNotes(App& app) {
     ui.refreshShared = false;
     ui.sharedFetch = std::async(std::launch::async, [server = app.server] {
         SharedFetch result;
-        result.error = FetchSharedNotes(server, result.notes, &result.ownFiles);
+        result.error = FetchSharedNotes(server, result.notes, &result.ownFiles,
+                                        &result.copySources);
         return result;
     });
 }

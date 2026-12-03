@@ -103,6 +103,7 @@ struct LoginUi {
 struct SharedFetch {
     std::vector<NoteSummary> notes;
     std::vector<std::string> ownFiles;
+    NoteCopySources copySources;
     std::string error;
 };
 

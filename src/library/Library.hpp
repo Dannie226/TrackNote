@@ -62,7 +62,9 @@ public:
      * id on this device is listed on its own, owned by the user, until
      * it's downloaded or deleted. They replace the last ones
      */
-    void SetCloudNotes(std::vector<std::string> files);
+    void SetCloudNotes(std::vector<std::string> files,
+                       NoteCopySources copySources = {});
+    const NoteCopyInfo* CopySource(const std::string& id) const;
 
     /*
      * The user's note has a copy in the cloud, or is only there
@@ -172,6 +174,7 @@ private:
     std::vector<NoteSummary> notes;
     // Ids of the notes from the server: shared ones and cloud-only ones
     std::set<std::string> onServer;
+    NoteCopySources cloudCopySources;
     std::vector<std::string> cloudFiles; // from SetCloudNotes
     std::set<std::string> cloudOnly;     // ids listed from cloudFiles
 };

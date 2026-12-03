@@ -372,12 +372,6 @@ static void RenderManualSelector(ManualUi& manualUi,
                                  ImVec2& windowPos) {
     BeginStaticWindow("##manual-selector", size, windowPos);
 
-    if (ImGui::Button("Reload Manuals")) {
-        manualUi.ClearManualDirectory();
-        ImGui::End();
-        return;
-    }
-
     for (auto& n : manualUi.manuals) {
         if (ImGui::Button(n.second.c_str())) {
             manualUi.manualName.append(n.second);

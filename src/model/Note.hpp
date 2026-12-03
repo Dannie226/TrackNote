@@ -13,6 +13,7 @@ struct Person {
 struct NoteCopyInfo {
     std::string fileName;
     std::string owner;
+    std::string copyTime; // RFC 3339 from the server
 };
 
 using NoteCopySources = std::map<std::string, NoteCopyInfo>;

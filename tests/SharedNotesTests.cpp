@@ -237,7 +237,11 @@ static void TestParseOwn() {
 static void TestCopySources() {
     const std::string reply = R"({"notes":[
         {"file_name":"Copy.trkn","owner":"me@example.com","is_owner":true,
-         "copy_info":{"file_name":"Courses/Original.trkn","owner":"other@example.com"}},
+         "copy_info":{"file_name":"Courses/Original.trkn","owner":"other@example.com",
+                      "copy_time":"2026-12-03T15:04:05.123456Z"}},
+        {"file_name":"UnknownTime.trkn","owner":"me@example.com","is_owner":true,
+         "copy_info":{"file_name":"Original.trkn","owner":"other@example.com",
+                      "copy_time":"0001-01-01T00:00:00Z"}},
         {"file_name":"Self.trkn","owner":"me@example.com","is_owner":true,
          "copy_info":{"file_name":"Original.trkn","owner":"me@example.com"}},
         {"file_name":"Null.trkn","is_owner":true,"copy_info":null},
@@ -249,13 +253,16 @@ static void TestCopySources() {
     std::vector<std::string> files;
     NoteCopySources sources;
     CHECK(ParseOwnNotes(reply, files, &sources));
-    CHECK(files.size() == 4);
-    CHECK(sources.size() == 1);
+    CHECK(files.size() == 5);
+    CHECK(sources.size() == 2);
+    const auto unknownTime = sources.find("UnknownTime.trkn");
+    CHECK(unknownTime != sources.end() && unknownTime->second.copyTime.empty());
     const auto original = sources.find("Copy.trkn");
     CHECK(original != sources.end());
     if (original != sources.end()) {
         CHECK(original->second.fileName == "Courses/Original.trkn");
         CHECK(original->second.owner == "other@example.com");
+        CHECK(original->second.copyTime == "2026-12-03T15:04:05.123456Z");
     }
 
     MockNoteSource source(1'760'000'000);

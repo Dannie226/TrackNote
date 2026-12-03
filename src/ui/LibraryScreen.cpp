@@ -930,13 +930,26 @@ static void DrawCopySource(App& app, ImDrawList* draw, ImVec2 pos, float width,
     if (width <= 0) {
         return;
     }
-    std::string label = "Copied from " + source.fileName + " by " + source.owner;
+    std::string attribution = " from " + source.fileName + " by " + source.owner;
+    std::string label = "Copied";
+    if (!source.copyTime.empty()) {
+        label += " on " + source.copyTime.substr(0, 10);
+    }
+    label += attribution;
     std::string visible = ui::Ellipsize(app.fonts.small, label, width);
     ui::DrawText(draw, app.fonts.small, pos, Palette::TextMuted,
                  visible.c_str());
     float height = ui::Measure(app.fonts.small, label.c_str()).y;
-    if (hovered && visible != label &&
+    if (hovered && (visible != label || !source.copyTime.empty()) &&
         ImGui::IsMouseHoveringRect(pos, ImVec2(pos.x + width, pos.y + height))) {
+        if (!source.copyTime.empty()) {
+            std::string timestamp = source.copyTime;
+            timestamp[10] = ' ';
+            if (timestamp.back() == 'Z') {
+                timestamp.replace(timestamp.size() - 1, 1, " UTC");
+            }
+            label = "Copied on " + timestamp + attribution;
+        }
         ImGui::SetTooltip("%s", label.c_str());
     }
 }

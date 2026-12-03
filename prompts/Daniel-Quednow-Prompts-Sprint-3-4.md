@@ -6,3 +6,18 @@ Owned notes copied from someone else now show “Copied from [original filename]
 Server blocker: The accessible-notes handler uses the original owner’s key to decrypt their email. It needs globalSel for that lookup. The current code can return HTTP 500 for the entire list when it includes a copy. ./server was untouched. note_list.go
 
 TrackNote built successfully and the focused attribution checks passed. The full SharedNotesTests suite still fails a text-box assertion in its local-copy test, which I reproduced with the original sources. Live rendering remains unverified pending the server fix.
+
+Daniel:
+I fixed the server blocker, and realized that I forgot that the criteria says to also display when the note was copied, so I added that to the note copy info as well. Could you add that to the info being rendered?
+
+Codex:
+Note cards and list rows now show the copy date alongside the original filename and owner email. Hover over the attribution to see the exact time and time zone. Notes with no recorded copy time still show their source.
+
+The app built and the focused tests passed. SharedNotesTests still fails the pre-existing local-copy text-box assertion. ./server was untouched.
+
+Daniel:
+As per go's JSON encoding, it says that the time is formatted as a string using RFC3339 in nanosecond precision. Did you set that parsing up, or just display the string directly? Either way is fine, just wanting to know.
+
+Codex:
+The app keeps copy_time as an RFC 3339 string. It displays the first 10 characters as the date. On hover, it shows the full timestamp, including any fractional seconds and the original time zone, with T displayed as a space and Z as UTC. It does a basic format check without converting the timestamp to a date-time object.
+

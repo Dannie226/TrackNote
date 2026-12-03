@@ -59,7 +59,15 @@ bool ParseOwnNotes(const std::string& body, std::vector<std::string>& out,
                 continue;
             }
             NoteCopyInfo source{originalFile->get<std::string>(),
-                                originalOwner->get<std::string>()};
+                                originalOwner->get<std::string>(), {}};
+            auto copyTime = copy->find("copy_time");
+            if (copyTime != copy->end() && copyTime->is_string()) {
+                const auto& timestamp = copyTime->get_ref<const std::string&>();
+                if (timestamp.size() >= 20 && timestamp[10] == 'T' &&
+                    timestamp != "0001-01-01T00:00:00Z") {
+                    source.copyTime = timestamp;
+                }
+            }
             if (!source.fileName.empty() && !source.owner.empty() &&
                 source.owner != entry.value("owner", "")) {
                 sources.emplace(file, std::move(source));

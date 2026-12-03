@@ -55,9 +55,8 @@ bool ModulePath(const std::string& name, std::string& path) {
     size_t start = 0;
     while (true) {
         size_t end = name.find('.', start);
-        std::string part = name.substr(start, end == std::string::npos
-                                                  ? std::string::npos
-                                                  : end - start);
+        std::string part = name.substr(
+            start, end == std::string::npos ? std::string::npos : end - start);
         if (part.empty()) {
             return false;
         }
@@ -212,10 +211,9 @@ bool LuaPlugin::Load(const std::map<std::string, LuaPlugin*>& dependencies) {
         Clock::now() + std::chrono::milliseconds(limits.loadMilliseconds);
     std::string error;
     loading = true;
-    bool ok = RunProtected(SetUp, this, until, limits.loadMilliseconds,
-                           error) &&
-              RunProtected(RunMain, this, until, limits.loadMilliseconds,
-                           error);
+    bool ok =
+        RunProtected(SetUp, this, until, limits.loadMilliseconds, error) &&
+        RunProtected(RunMain, this, until, limits.loadMilliseconds, error);
     loading = false;
     if (!ok && !disabled) {
         Disable(error);
@@ -319,8 +317,7 @@ void LuaPlugin::PushFile(lua_State* L, const std::string& relative) {
     // canonical follows links, so a link can't lead outside the folder
     fs::path real = fs::canonical(root / fs::u8path(relative), error);
     if (error) {
-        luaL_error(L, "can't find %s in the plugin's folder",
-                   relative.c_str());
+        luaL_error(L, "can't find %s in the plugin's folder", relative.c_str());
     }
     if (!IsInside(real, root)) {
         luaL_error(L, "%s is outside the plugin's folder", relative.c_str());
@@ -342,8 +339,8 @@ void LuaPlugin::PushFile(lua_State* L, const std::string& relative) {
     // "@" makes errors say "stars.lua:3:". "t" refuses bytecode, which
     // can crash Lua when it's made by hand
     std::string chunkName = "@" + relative;
-    if (luaL_loadbufferx(L, text.data(), text.size(), chunkName.c_str(),
-                         "t") != LUA_OK) {
+    if (luaL_loadbufferx(L, text.data(), text.size(), chunkName.c_str(), "t") !=
+        LUA_OK) {
         lua_error(L);
     }
 }
@@ -447,7 +444,8 @@ int LuaPlugin::RunExportBody(lua_State* L) {
 
 int LuaPlugin::CallProxy(lua_State* L) {
     LuaPlugin& self = From(L);
-    auto* owner = static_cast<LuaPlugin*>(lua_touserdata(L, lua_upvalueindex(1)));
+    auto* owner =
+        static_cast<LuaPlugin*>(lua_touserdata(L, lua_upvalueindex(1)));
     int function = static_cast<int>(lua_tointeger(L, lua_upvalueindex(2)));
     const char* ownerId = owner->manifest.id.c_str();
 
@@ -458,8 +456,7 @@ int LuaPlugin::CallProxy(lua_State* L) {
         if (!ReadValue(L, static_cast<int>(i) + 1, args[i], false, 0, budget,
                        error)) {
             return luaL_error(L, "argument %d to %s: %s",
-                              static_cast<int>(i) + 1, ownerId,
-                              error.c_str());
+                              static_cast<int>(i) + 1, ownerId, error.c_str());
         }
     }
 
@@ -549,8 +546,7 @@ bool LuaPlugin::ReadValue(lua_State* L, int index, PluginValue& out,
             PluginValue key;
             PluginValue value;
             if (!ReadValue(L, -2, key, false, depth + 1, budget, error) ||
-                !ReadValue(L, -1, value, functions, depth + 1, budget,
-                           error)) {
+                !ReadValue(L, -1, value, functions, depth + 1, budget, error)) {
                 lua_pop(L, 2);
                 return false;
             }

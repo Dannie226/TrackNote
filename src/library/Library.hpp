@@ -126,8 +126,8 @@ public:
      */
     std::string CreateFolder(const std::string& name,
                              const std::string& parentId);
-    std::string CopyLocalNote(const std::string& id, const std::string& destination,
-                              int64_t now);
+    std::string CopyLocalNote(const std::string& id,
+                              const std::string& destination, int64_t now);
     std::string MoveNote(const std::string& id, const std::string& folderId);
     std::string CreateNote(const std::string& folderId, int64_t now);
 

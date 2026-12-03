@@ -3,7 +3,10 @@
 
 #include <GLES3/gl3.h>
 
-#define CHECK_ERROR(e) case e: aout << "GL Error: "#e << std::endl; break;
+#define CHECK_ERROR(e)                                                         \
+    case e:                                                                    \
+        aout << "GL Error: " #e << std::endl;                                  \
+        break;
 
 bool Utility::checkAndLogGlError(bool alwaysLog) {
     GLenum error = glGetError();
@@ -19,16 +22,15 @@ bool Utility::checkAndLogGlError(bool alwaysLog) {
             CHECK_ERROR(GL_INVALID_OPERATION);
             CHECK_ERROR(GL_INVALID_FRAMEBUFFER_OPERATION);
             CHECK_ERROR(GL_OUT_OF_MEMORY);
-            default:
-                aout << "Unknown GL error: " << error << std::endl;
+        default:
+            aout << "Unknown GL error: " << error << std::endl;
         }
         return false;
     }
 }
 
-float *
-Utility::buildOrthographicMatrix(float *outMatrix, float halfHeight, float aspect, float near,
-                                 float far) {
+float* Utility::buildOrthographicMatrix(float* outMatrix, float halfHeight,
+                                        float aspect, float near, float far) {
     float halfWidth = halfHeight * aspect;
 
     // column 1
@@ -58,7 +60,7 @@ Utility::buildOrthographicMatrix(float *outMatrix, float halfHeight, float aspec
     return outMatrix;
 }
 
-float *Utility::buildIdentityMatrix(float *outMatrix) {
+float* Utility::buildIdentityMatrix(float* outMatrix) {
     // column 1
     outMatrix[0] = 1.f;
     outMatrix[1] = 0.f;

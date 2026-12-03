@@ -49,7 +49,7 @@ public:
 
 private:
     struct Finger {
-        int id;  // unique per touch, since Android reuses its ids
+        int id; // unique per touch, since Android reuses its ids
         float x;
         float y;
         bool unpolled;
@@ -67,10 +67,10 @@ private:
     uint16_t port_ = 0;
     std::string token_;
 
-    mutable std::mutex mutex_;  // everything below
-    std::map<int, Finger> fingers_;  // keyed by unique id
-    std::map<int, int> active_;      // phone id to unique id
+    mutable std::mutex mutex_;      // everything below
+    std::map<int, Finger> fingers_; // keyed by unique id
+    std::map<int, int> active_;     // phone id to unique id
     TrackpadInfo info_;
     bool enabled_ = true;
-    int nextId_ = 1000;  // clear of the local trackpad's ids
+    int nextId_ = 1000; // clear of the local trackpad's ids
 };

@@ -16,17 +16,18 @@ struct AppState {
     TrackpadInfo trackpad;
 
     std::vector<Monitor> monitors;
-    float desktopWidth  = 0.0f;
+    float desktopWidth = 0.0f;
     float desktopHeight = 0.0f;
-    float desktopLeft   = 0.0f; // real OS position of the desktop's top-left (can be negative)
-    float desktopTop    = 0.0f;
+    float desktopLeft =
+        0.0f; // real OS position of the desktop's top-left (can be negative)
+    float desktopTop = 0.0f;
 
     TrackingSettings settings;
     TrackingSettings appliedSettings;
 
-    bool lockAspectRatio   = false;
+    bool lockAspectRatio = false;
     bool showScreenOutline = false;
-    bool wantsToQuit       = false;
+    bool wantsToQuit = false;
     std::string statusMessage;
 
     // Settings window
@@ -39,7 +40,8 @@ struct AppState {
     SavedTracking saved; // as of the last read or write
 };
 
-void InitState(AppState& state, TrackingBackend* backend, std::vector<Monitor> monitors);
+void InitState(AppState& state, TrackingBackend* backend,
+               std::vector<Monitor> monitors);
 
 void ApplyStyle();
 

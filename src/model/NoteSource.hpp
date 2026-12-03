@@ -42,14 +42,14 @@ public:
                                    const std::string& title) = 0;
 
     // Copies the saved file, leaving open editors untouched.
-    virtual NoteSummary CopyNote(const NoteSummary&, const std::string&, int64_t) {
+    virtual NoteSummary CopyNote(const NoteSummary&, const std::string&,
+                                 int64_t) {
         return {};
     }
 
     virtual NoteSummary MoveNote(const NoteSummary&, const std::string&) {
 
         return {};
-
     }
 
     /*

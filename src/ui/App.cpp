@@ -1,21 +1,23 @@
 #include "./App.hpp"
 
-#include "auth/Wipe.hpp"
 #include "account/CloudNotes.hpp"
 #include "account/Collaboration.hpp"
 #include "account/CollaborationEvents.hpp"
 #include "account/SharedNotes.hpp"
+#include "auth/Wipe.hpp"
 #include "file/NoteFile.hpp"
 #include "model/DiskNoteSource.hpp"
 #include "plugins/PluginPaths.hpp"
 
 #include "imgui.h"
+#include "settings/AppPaths.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
+#include <fstream>
 #include <future>
 #include <memory>
 #include <string>
@@ -33,8 +35,8 @@ App::App(const std::string& notesFolder)
       pluginHost([this] { return OpenCanvas(); },
                  [this]() -> const Camera* {
                      // The camera only shows the note it was fitted to
-                     bool shown = OpenCanvas() &&
-                                  editorUi.cameraNoteId == openNoteId;
+                     bool shown =
+                         OpenCanvas() && editorUi.cameraNoteId == openNoteId;
                      return shown ? &editorUi.camera : nullptr;
                  }),
       plugins(pluginHost) {
@@ -97,6 +99,12 @@ void App::LoadSettings() {
                             "it";
         }
     }
+
+    std::string introFile = AppDataFolder() + "/intro";
+    drawIntro = !std::filesystem::exists(introFile);
+
+    std::ofstream(introFile) << "";
+
     // Only a change made after this gets written
     writtenSettings = CurrentSettings();
 }
@@ -137,8 +145,8 @@ void App::LoadPlugins() {
         return;
     }
     std::error_code error;
-    std::filesystem::create_directories(
-        std::filesystem::u8path(pluginsFolder), error);
+    std::filesystem::create_directories(std::filesystem::u8path(pluginsFolder),
+                                        error);
     plugins.LoadFolder(pluginsFolder);
     // Kept so the marketplace can ask every frame without reading the disk
     installedPluginIds.clear();
@@ -230,7 +238,6 @@ void App::UseSampleNotes() {
     libraryUi.refreshShared = true;
     libraryUi.notesFolder[0] = '\0';
 }
-
 
 bool App::Register() {
     loginUi.notice.clear();
@@ -340,7 +347,8 @@ void App::LogOut() {
 
 void App::CloseCollaboration() {
     UnbindCollaborationChanges();
-    if (auto* canvas = OpenCanvas()) canvas->UseCollaborationIds(false);
+    if (auto* canvas = OpenCanvas())
+        canvas->UseCollaborationIds(false);
     editorUi.collaboration.reset();
     editorUi.collaborationBase.reset();
     editorUi.collaborationShown.clear();
@@ -368,32 +376,40 @@ void App::UnbindCollaborationChanges() {
 
 void App::BindCollaborationChanges() {
     Canvas* canvas = OpenCanvas();
-    if (!canvas || !editorUi.collaboration) return;
+    if (!canvas || !editorUi.collaboration)
+        return;
     canvas->UseCollaborationIds(true);
     const auto* note = library.FindNote(openNoteId);
-    if (!note || note->viewOnly) return;
+    if (!note || note->viewOnly)
+        return;
     auto send = [this](auto makePayload) {
-        if (!editorUi.collaboration || !editorUi.collaborationError.empty()) return;
+        if (!editorUi.collaboration || !editorUi.collaborationError.empty())
+            return;
         try {
             if (!editorUi.collaboration->Submit(makePayload())) {
                 editorUi.collaborationError = editorUi.collaboration->Error();
                 if (editorUi.collaborationError.empty())
-                    editorUi.collaborationError = "The collaboration connection closed";
+                    editorUi.collaborationError =
+                        "The collaboration connection closed";
             } else {
                 editorUi.collaborationReplayNeeded = true;
             }
         } catch (const std::exception&) {
-            editorUi.collaborationError = "Couldn't encode the collaboration update";
+            editorUi.collaborationError =
+                "Couldn't encode the collaboration update";
         }
     };
-    canvas->GetTree().SetChangeObserver([send, canvas](UndoTree::ChangeKind kind, const Action& action) {
-        send([&] { return EncodeHistoryChange(kind, action, canvas); });
-    });
-    canvas->Comments().SetChangeObserver([send, canvas](const CommentBoard::Change& change) {
-        // Deleting the page itself accounts for its comments on every client.
-        if (change.kind != CommentBoard::Change::Kind::PageDeleted)
-            send([&] { return EncodeCommentChange(change, canvas); });
-    });
+    canvas->GetTree().SetChangeObserver(
+        [send, canvas](UndoTree::ChangeKind kind, const Action& action) {
+            send([&] { return EncodeHistoryChange(kind, action, canvas); });
+        });
+    canvas->Comments().SetChangeObserver(
+        [send, canvas](const CommentBoard::Change& change) {
+            // Deleting the page itself accounts for its comments on every
+            // client.
+            if (change.kind != CommentBoard::Change::Kind::PageDeleted)
+                send([&] { return EncodeCommentChange(change, canvas); });
+        });
     canvas->SetStructureObserver([send](const Canvas::StructureChange& change) {
         send([&] { return EncodeStructureChange(change); });
     });
@@ -402,9 +418,11 @@ void App::BindCollaborationChanges() {
 void App::BeginCollaboration() {
     EditorUi& ui = editorUi;
     const NoteSummary* note = library.FindNote(openNoteId);
-    if (!note || !server.Ready() || ui.collaboration || ui.collaborationBusy()) return;
+    if (!note || !server.Ready() || ui.collaboration || ui.collaborationBusy())
+        return;
     bool shared = library.IsOnServer(openNoteId);
-    ui.collaborationFile = shared ? SharedNoteFile(*note) : library.CloudFile(openNoteId);
+    ui.collaborationFile =
+        shared ? SharedNoteFile(*note) : library.CloudFile(openNoteId);
     ui.collaborationOwner = shared ? note->owner.id : accountUi.email;
     ui.collaborationError.clear();
     if (ui.collaborationFile.empty() || ui.collaborationOwner.empty()) {
@@ -412,12 +430,15 @@ void App::BeginCollaboration() {
         return;
     }
     ui.collaborationOwned = !shared;
-    if (!shared && (!OpenCanvas() || !OpenCanvas()->IsSaved() || ui.cloudSaving.valid())) {
-        ui.collaborationError = "Save your changes to the cloud before starting collaboration";
+    if (!shared &&
+        (!OpenCanvas() || !OpenCanvas()->IsSaved() || ui.cloudSaving.valid())) {
+        ui.collaborationError =
+            "Save your changes to the cloud before starting collaboration";
         ui.collaborationOwned = false;
         return;
     }
-    ui.collaborationDownload = std::async(std::launch::async,
+    ui.collaborationDownload = std::async(
+        std::launch::async,
         [client = server, file = ui.collaborationFile, note = *note, shared] {
             std::pair<std::string, std::string> result;
             result.first = shared ? FetchSharedNote(client, note, result.second)
@@ -428,25 +449,31 @@ void App::BeginCollaboration() {
 
 void App::EndEditorCollaboration(bool exitNote) {
     EditorUi& ui = editorUi;
-    if (ui.collaborationBusy()) return;
+    if (ui.collaborationBusy())
+        return;
     if (!ui.collaborationOwned) {
         if (ui.collaboration && ui.collaboration->Connected() &&
             ui.collaborationError.empty() && ui.collaboration->HasPending()) {
             ui.collaborationLeaving = true;
             ui.collaborationLeaveToLibrary = exitNote;
-            ui.collaborationDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+            ui.collaborationDeadline =
+                std::chrono::steady_clock::now() + std::chrono::seconds(15);
             return;
         }
-        if (exitNote && ui.collaboration) ui.collaborationRejoin.insert(openNoteId);
-        else ui.collaborationRejoin.erase(openNoteId);
+        if (exitNote && ui.collaboration)
+            ui.collaborationRejoin.insert(openNoteId);
+        else
+            ui.collaborationRejoin.erase(openNoteId);
         CloseCollaboration();
-        if (exitNote) CloseEditor(); // the collaboration already settled saving
+        if (exitNote)
+            LeaveEditor();
+
         return;
     }
     ui.collaborationEnding = true;
     ui.collaborationExit = exitNote;
-    ui.collaborationTask = std::async(std::launch::async,
-        [client = server, file = ui.collaborationFile] {
+    ui.collaborationTask = std::async(
+        std::launch::async, [client = server, file = ui.collaborationFile] {
             return EndCollaboration(client, file);
         });
 }
@@ -457,11 +484,14 @@ void App::UpdateEditorCollaboration() {
     if (ui.collaborationDownload.valid() &&
         ui.collaborationDownload.wait_for(0s) == std::future_status::ready) {
         auto [error, bytes] = ui.collaborationDownload.get();
-        if (screen != Screen::Editor || !server.Ready()) return;
+        if (screen != Screen::Editor || !server.Ready())
+            return;
         ui.collaborationBase = std::make_unique<Canvas>();
         NoteSummary note;
         std::vector<Comment> comments;
-        if (error.empty() && !ReadNoteBytes(bytes, note, &ui.collaborationBase->GetTree(), &comments))
+        if (error.empty() &&
+            !ReadNoteBytes(bytes, note, &ui.collaborationBase->GetTree(),
+                           &comments))
             error = "Couldn't read the cloud note for collaboration";
         if (!error.empty()) {
             ui.collaborationError = std::move(error);
@@ -474,53 +504,65 @@ void App::UpdateEditorCollaboration() {
             ui.collaborationBase->MarkSaved();
             if (ui.collaborationOwned) {
                 ui.collaborationStarting = true;
-                ui.collaborationTask = std::async(std::launch::async,
-                    [client = server, file = ui.collaborationFile] {
-                        return StartCollaboration(client, file);
-                    });
-            } else ConnectCollaboration();
+                ui.collaborationTask =
+                    std::async(std::launch::async,
+                               [client = server, file = ui.collaborationFile] {
+                                   return StartCollaboration(client, file);
+                               });
+            } else
+                ConnectCollaboration();
         }
     }
     if (ui.collaborationTask.valid() &&
-        ui.collaborationTask.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        ui.collaborationTask.wait_for(std::chrono::seconds(0)) ==
+            std::future_status::ready) {
         ui.collaborationError = ui.collaborationTask.get();
         if (ui.collaborationStarting) {
             ui.collaborationStarting = false;
-            if (ui.collaborationError.empty() && screen == Screen::Editor && server.Ready())
+            if (ui.collaborationError.empty() && screen == Screen::Editor &&
+                server.Ready())
                 ConnectCollaboration();
             else
                 ui.collaborationOwned = false;
         } else if (ui.collaborationEnding) {
             ui.collaborationEnding = false;
             if (ui.collaborationError.empty()) {
-                if (ui.collaborationExit && OpenCanvas() && !OpenCanvas()->IsSaved() &&
-                    ui.collaborationBase) {
+                if (ui.collaborationExit && OpenCanvas() &&
+                    !OpenCanvas()->IsSaved() && ui.collaborationBase) {
                     Canvas saved;
-                    auto chunks = ui.collaboration ? ui.collaboration->Confirmed() : std::vector<std::string>{};
-                    chunks.resize(std::min(chunks.size(), ui.collaborationSavedChunks));
-                    if (ReplayCollaboration(*ui.collaborationBase, chunks, saved)) {
+                    auto chunks = ui.collaboration
+                                      ? ui.collaboration->Confirmed()
+                                      : std::vector<std::string>{};
+                    chunks.resize(
+                        std::min(chunks.size(), ui.collaborationSavedChunks));
+                    if (ReplayCollaboration(*ui.collaborationBase, chunks,
+                                            saved)) {
                         saved.MarkSaved();
                         OpenCanvas()->CopyDocumentFrom(saved);
                     }
                 }
                 CloseCollaboration();
                 ui.collaborationOwned = false;
-                if (ui.collaborationExit) CloseEditor();
+                if (ui.collaborationExit)
+                    CloseEditor();
             } else {
-                ui.saveError = "Couldn't end collaboration: " + ui.collaborationError;
+                ui.saveError =
+                    "Couldn't end collaboration: " + ui.collaborationError;
                 ui.collaborationError.clear();
             }
             ui.collaborationExit = false;
         }
     }
     bool moreMessages = false;
-    if (ui.collaboration && ui.collaborationBase && ui.collaborationError.empty()) {
+    if (ui.collaboration && ui.collaborationBase &&
+        ui.collaborationError.empty()) {
         bool reset = false;
         int processed = 0;
         for (; processed < 256 && ui.collaboration->Poll(reset); ++processed) {
             ui.collaborationReplayNeeded = true;
             if (reset) {
-                ui.collaborationSavedChunks = ui.collaboration->SavedChunkCount();
+                ui.collaborationSavedChunks =
+                    ui.collaboration->SavedChunkCount();
                 ui.collaborationResetPending = true;
             }
         }
@@ -528,39 +570,50 @@ void App::UpdateEditorCollaboration() {
         if (!moreMessages && !ui.collaboration->Error().empty())
             ui.collaborationError = ui.collaboration->Error();
         Canvas* canvas = OpenCanvas();
-        bool initialize = !ui.collaborationInitialized && ui.collaboration->Connected();
-        if (canvas && (initialize || ui.collaborationReplayNeeded || ui.collaborationResetPending) &&
+        bool initialize =
+            !ui.collaborationInitialized && ui.collaboration->Connected();
+        if (canvas &&
+            (initialize || ui.collaborationReplayNeeded ||
+             ui.collaborationResetPending) &&
             !canvas->HasUnfinishedEdit() && ui.textEdit.index < 0 &&
             ui.textEdit.resizing == 0 && ui.textEdit.pressed < 0) {
             auto ordered = ui.collaboration->Ordered();
             ui.collaborationReplayNeeded = false;
-            if (initialize || ordered != ui.collaborationShown || ui.collaborationResetPending) {
+            if (initialize || ordered != ui.collaborationShown ||
+                ui.collaborationResetPending) {
                 Canvas replayed;
                 std::vector<std::string> savedEvents;
-                std::vector<std::string> savedPrefix(ordered.begin(), ordered.begin() +
-                    std::min(ordered.size(), ui.collaborationSavedChunks));
+                std::vector<std::string> savedPrefix(
+                    ordered.begin(),
+                    ordered.begin() +
+                        std::min(ordered.size(), ui.collaborationSavedChunks));
                 if (!savedPrefix.empty() && !ui.collaborationBusy() &&
                     savedPrefix.size() == ui.collaboration->SavedChunkCount()) {
                     auto checkpoint = std::make_unique<Canvas>();
-                    if (ReassembleCollaborationEvents(savedPrefix, savedEvents, true) &&
-                        ReplayCollaboration(*ui.collaborationBase, savedPrefix, *checkpoint)) {
+                    if (ReassembleCollaborationEvents(savedPrefix, savedEvents,
+                                                      true) &&
+                        ReplayCollaboration(*ui.collaborationBase, savedPrefix,
+                                            *checkpoint)) {
                         checkpoint->MarkSaved();
                         ui.collaborationBase = std::move(checkpoint);
                         ui.collaboration->DropSavedChunks();
                         ui.collaborationSavedChunks = 0;
-                        ordered.erase(ordered.begin(), ordered.begin() + savedPrefix.size());
+                        ordered.erase(ordered.begin(),
+                                      ordered.begin() + savedPrefix.size());
                         savedPrefix.clear();
                     }
                 }
                 if (ReassembleCollaborationEvents(savedPrefix, savedEvents) &&
-                    ReplayCollaboration(*ui.collaborationBase, ordered, replayed, savedEvents.size())) {
+                    ReplayCollaboration(*ui.collaborationBase, ordered,
+                                        replayed, savedEvents.size())) {
                     canvas->CopyDocumentFrom(replayed, true);
                     ui.textEdit.selected = -1;
                     ui.collaborationShown = std::move(ordered);
                     ui.collaborationInitialized = true;
                     ui.collaborationResetPending = false;
                 } else {
-                    ui.collaborationError = "Couldn't apply the collaboration updates";
+                    ui.collaborationError =
+                        "Couldn't apply the collaboration updates";
                     ui.collaboration->Cancel();
                 }
             }
@@ -572,25 +625,30 @@ void App::UpdateEditorCollaboration() {
             EndEditorCollaboration(ui.collaborationLeaveToLibrary);
         } else if (!ui.collaboration || ui.collaboration->Finished() ||
                    !ui.collaborationError.empty() ||
-                   std::chrono::steady_clock::now() >= ui.collaborationDeadline) {
+                   std::chrono::steady_clock::now() >=
+                       ui.collaborationDeadline) {
             ui.collaborationLeaving = false;
-            ui.collaborationError = "Some edits weren't confirmed before leaving. "
-                                    "Your local changes are still open.";
+            ui.collaborationError =
+                "Some edits weren't confirmed before leaving. "
+                "Your local changes are still open.";
         }
     }
     UpdateCollaborationSave();
-    if (ui.collaboration && ui.collaboration->Finished() && ui.collaborationError.empty() &&
-        !ui.collaborationEnding && !moreMessages) {
+    if (ui.collaboration && ui.collaboration->Finished() &&
+        ui.collaborationError.empty() && !ui.collaborationEnding &&
+        !moreMessages) {
         ui.collaborationError = ui.collaboration->Error();
-        if (ui.collaborationError.empty()) ui.collaborationError = "Collaboration connection closed";
+        if (ui.collaborationError.empty())
+            ui.collaborationError = "Collaboration connection closed";
     }
 }
 
 bool App::SaveCollaboration(bool end, bool exit) {
     auto& ui = editorUi;
-    if (!ui.collaborationOwned || ui.collaborationBusy() ||
-        !ui.collaboration || !ui.collaboration->Connected() ||
-        !ui.collaborationError.empty() || !ui.collaborationInitialized) return false;
+    if (!ui.collaborationOwned || ui.collaborationBusy() || !ui.collaboration ||
+        !ui.collaboration->Connected() || !ui.collaborationError.empty() ||
+        !ui.collaborationInitialized)
+        return false;
     if (auto* canvas = OpenCanvas()) {
         canvas->EndStroke();
         canvas->EndShape();
@@ -601,7 +659,8 @@ bool App::SaveCollaboration(bool end, bool exit) {
     ui.collaborationSaveAndEnd = end;
     ui.collaborationSaveAndExit = exit;
     ui.collaborationSave = EditorUi::CollaborationSave::DrainLocal;
-    ui.collaborationDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+    ui.collaborationDeadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(15);
     return true;
 }
 
@@ -615,7 +674,8 @@ void App::FinishCollaborationSave(std::string error) {
     bool exit = ui.collaborationSaveAndExit;
     ui.collaborationSaveAndEnd = ui.collaborationSaveAndExit = false;
     ui.collaborationSaveSnapshot.reset();
-    if (ui.saveError.empty() && end && screen == Screen::Editor && ui.collaborationOwned)
+    if (ui.saveError.empty() && end && screen == Screen::Editor &&
+        ui.collaborationOwned)
         EndEditorCollaboration(exit);
 }
 
@@ -623,31 +683,40 @@ void App::UpdateCollaborationSave() {
     auto& ui = editorUi;
     using Save = EditorUi::CollaborationSave;
     using namespace std::chrono_literals;
-    if (ui.collaborationSave == Save::Idle) return;
+    if (ui.collaborationSave == Save::Idle)
+        return;
     const bool connected = ui.collaboration && ui.collaboration->Connected() &&
                            ui.collaborationError.empty();
     bool expired = std::chrono::steady_clock::now() >= ui.collaborationDeadline;
     if (ui.collaborationSave == Save::DrainLocal) {
         if (!connected || expired) {
-            FinishCollaborationSave("Couldn't confirm local collaboration edits");
+            FinishCollaborationSave(
+                "Couldn't confirm local collaboration edits");
         } else if (!ui.collaboration->HasPending()) {
             ui.collaborationSave = Save::Pause;
             ui.collaborationPauseCount = std::make_shared<uint64_t>(0);
-            ui.collaborationPauseTask = std::async(std::launch::async,
-                [client = server, file = ui.collaborationFile, count = ui.collaborationPauseCount] {
-                    return PauseCollaboration(client, file, *count);
-                });
+            ui.collaborationPauseTask =
+                std::async(std::launch::async,
+                           [client = server, file = ui.collaborationFile,
+                            count = ui.collaborationPauseCount] {
+                               return PauseCollaboration(client, file, *count);
+                           });
         }
         return;
     }
     if (ui.collaborationSave == Save::Upload) {
-        if (ui.collaborationUploadTask.wait_for(0s) != std::future_status::ready) return;
+        if (ui.collaborationUploadTask.wait_for(0s) !=
+            std::future_status::ready)
+            return;
         auto result = ui.collaborationUploadTask.get();
-        if (result.uploaded && ui.collaborationSaveSnapshot &&
-            OpenCanvas() && screen == Screen::Editor) {
+        if (result.uploaded && ui.collaborationSaveSnapshot && OpenCanvas() &&
+            screen == Screen::Editor) {
             auto& snapshot = *ui.collaborationSaveSnapshot;
-            if (!library.SaveContent(openNoteId, snapshot.GetTree(), snapshot.Comments().All(), now)
-                && result.error.empty()) result.error = "Couldn't save the collaboration snapshot to disk";
+            if (!library.SaveContent(openNoteId, snapshot.GetTree(),
+                                     snapshot.Comments().All(), now) &&
+                result.error.empty())
+                result.error =
+                    "Couldn't save the collaboration snapshot to disk";
             ui.collaborationSavedChunks = ui.collaborationSaveBoundary;
             ui.collaborationResetPending = true;
         }
@@ -655,7 +724,8 @@ void App::UpdateCollaborationSave() {
         return;
     }
     if (ui.collaborationPauseTask.valid()) {
-        if (ui.collaborationPauseTask.wait_for(0s) != std::future_status::ready) return;
+        if (ui.collaborationPauseTask.wait_for(0s) != std::future_status::ready)
+            return;
         auto error = ui.collaborationPauseTask.get();
         if (!error.empty()) {
             FinishCollaborationSave(std::move(error));
@@ -665,11 +735,14 @@ void App::UpdateCollaborationSave() {
         ui.collaborationDeadline = std::chrono::steady_clock::now() + 15s;
         expired = false;
     }
-    if (connected && !expired && !ui.collaboration->HasThrough(*ui.collaborationPauseCount)) return;
+    if (connected && !expired &&
+        !ui.collaboration->HasThrough(*ui.collaborationPauseCount))
+        return;
 
     std::string bytes, error;
     auto snapshot = std::make_unique<Canvas>();
-    if (!connected || !ui.collaboration->HasThrough(*ui.collaborationPauseCount)) {
+    if (!connected ||
+        !ui.collaboration->HasThrough(*ui.collaborationPauseCount)) {
         error = "Couldn't receive every update while collaboration was paused";
     } else {
         const auto* note = library.FindNote(openNoteId);
@@ -677,22 +750,27 @@ void App::UpdateCollaborationSave() {
         std::vector<std::string> complete;
         if (!ReassembleCollaborationEvents(confirmed, complete, true)) {
             error = "An update was still arriving. Try saving again.";
-        } else if (!note || !ReplayCollaboration(*ui.collaborationBase, confirmed, *snapshot)) {
+        } else if (!note || !ReplayCollaboration(*ui.collaborationBase,
+                                                 confirmed, *snapshot)) {
             error = "Couldn't build the collaboration snapshot";
         } else {
             snapshot->CaptureLayout();
-            if (!WriteNoteBytes(*note, snapshot->GetTree(), snapshot->Comments().All(), bytes))
+            if (!WriteNoteBytes(*note, snapshot->GetTree(),
+                                snapshot->Comments().All(), bytes))
                 error = "Couldn't write the collaboration snapshot";
             ui.collaborationSaveBoundary = confirmed.size();
         }
     }
     ui.collaborationSave = Save::Upload;
-    ui.collaborationSaveSnapshot = error.empty() ? std::move(snapshot) : nullptr;
+    ui.collaborationSaveSnapshot =
+        error.empty() ? std::move(snapshot) : nullptr;
     // Keep the authenticated client used for pause even if the editor closes.
-    ui.collaborationUploadTask = std::async(std::launch::async,
+    ui.collaborationUploadTask = std::async(
+        std::launch::async,
         [client = ui.collaborationSaveClient, file = ui.collaborationFile,
          bytes = std::move(bytes), error = std::move(error)]() mutable {
-            return UploadAndResumeCollaboration(client, file, bytes, std::move(error));
+            return UploadAndResumeCollaboration(client, file, bytes,
+                                                std::move(error));
         });
 }
 
@@ -704,7 +782,8 @@ void App::LogInWith(OAuthProvider provider, OidcIntent intent) {
 void App::PollProviderLogin() {
     bool signedIn = false;
     std::string message;
-    if (!providerLogin.Finished(session, signedIn, message)) return;
+    if (!providerLogin.Finished(session, signedIn, message))
+        return;
     loginUi.error = message;
     if (signedIn) {
         // The same setup as a password login, so sharing and the account
@@ -730,9 +809,9 @@ void App::OpenNote(const std::string& id) {
         }
         if (server.Ready() && !download.valid()) {
             downloadError.clear();
-            download = std::async(
-                std::launch::async,
-                [server = server, id, file = library.CloudFile(id)] {
+            download =
+                std::async(std::launch::async, [server = server, id,
+                                                file = library.CloudFile(id)] {
                     NoteDownload result;
                     result.id = id;
                     result.own = true;
@@ -747,14 +826,13 @@ void App::OpenNote(const std::string& id) {
         const NoteSummary* note = library.FindNote(id);
         if (note && server.Ready() && !download.valid()) {
             downloadError.clear();
-            download = std::async(std::launch::async,
-                                  [server = server, note = *note] {
-                                      NoteDownload result;
-                                      result.id = note.id;
-                                      result.error = FetchSharedNote(
-                                          server, note, result.bytes);
-                                      return result;
-                                  });
+            download =
+                std::async(std::launch::async, [server = server, note = *note] {
+                    NoteDownload result;
+                    result.id = note.id;
+                    result.error = FetchSharedNote(server, note, result.bytes);
+                    return result;
+                });
         }
         return;
     }
@@ -774,7 +852,8 @@ void App::OpenNote(const std::string& id) {
         }
         canvas.MarkSaved();
     }
-    if (editorUi.collaborationRejoin.erase(id)) BeginCollaboration();
+    if (editorUi.collaborationRejoin.erase(id))
+        BeginCollaboration();
 }
 
 bool App::DeleteLocalNote(const std::string& id) {
@@ -801,7 +880,6 @@ std::string App::MoveNote(const std::string& id, const std::string& folderId) {
     if (newId.empty() || newId == id) {
 
         return newId;
-
     }
 
     auto node = editorUi.canvases.extract(id);
@@ -810,7 +888,6 @@ std::string App::MoveNote(const std::string& id, const std::string& folderId) {
 
         node.key() = newId;
         editorUi.canvases.insert(std::move(node));
-
     }
 
     editorUi.importer.RenameNote(id, newId);
@@ -818,13 +895,11 @@ std::string App::MoveNote(const std::string& id, const std::string& folderId) {
     if (editorUi.cameraNoteId == id) {
 
         editorUi.cameraNoteId = newId;
-
     }
 
     if (openNoteId == id) {
 
         openNoteId = newId;
-
     }
 
     editorUi.sharing.shares.erase(id);
@@ -833,14 +908,11 @@ std::string App::MoveNote(const std::string& id, const std::string& folderId) {
     if (editorUi.cloudNoteId == id) {
 
         editorUi.cloudNoteId.clear();
-
     }
 
     textindex::MoveNote(id, newId);
     return newId;
-
 }
-
 
 bool App::DeleteCloudCopy(const std::string& id) {
     LibraryUi& ui = libraryUi;
@@ -858,18 +930,16 @@ bool App::DeleteCloudCopy(const std::string& id) {
         return false;
     }
     ui.cloudDeleteFile = file;
-    ui.cloudDelete =
-        std::async(std::launch::async, [server = server, file] {
-            return DeleteCloudNote(server, file);
-        });
+    ui.cloudDelete = std::async(std::launch::async, [server = server, file] {
+        return DeleteCloudNote(server, file);
+    });
     return true;
 }
 
 void App::FinishCloudDelete() {
     LibraryUi& ui = libraryUi;
-    if (!ui.cloudDelete.valid() ||
-        ui.cloudDelete.wait_for(std::chrono::seconds(0)) !=
-            std::future_status::ready) {
+    if (!ui.cloudDelete.valid() || ui.cloudDelete.wait_for(std::chrono::seconds(
+                                       0)) != std::future_status::ready) {
         return;
     }
     ui.deleteError = ui.cloudDelete.get();
@@ -885,7 +955,8 @@ void App::FinishCloudDelete() {
 }
 
 bool App::SaveOpenNote() {
-    if (editorUi.collaboration) return SaveCollaboration();
+    if (editorUi.collaboration)
+        return SaveCollaboration();
     if (editorUi.collaborationBusy()) {
         editorUi.saveError = "Collaboration is busy";
         return false;
@@ -1020,7 +1091,8 @@ bool App::SaveOpenNoteToCloud() { return SaveNoteToCloud(openNoteId); }
 
 bool App::SaveNoteToCloud(const std::string& id) {
     EditorUi& ui = editorUi;
-    if (ui.collaboration) return SaveCollaboration();
+    if (ui.collaboration)
+        return SaveCollaboration();
     if (ui.collaborationBusy()) {
         ui.cloudError = "Collaboration is busy";
         return false;
@@ -1071,9 +1143,9 @@ bool App::SaveNoteToCloud(const std::string& id) {
     ui.cloudSending = VersionOf(canvas->second);
     std::string name = shared ? SharedNoteFile(*note) : note->id;
     std::string owner = shared ? note->owner.id : "";
-    ui.cloudSaving = std::async(
-        std::launch::async,
-        [server = server, name, owner, bytes = std::move(bytes)] {
+    ui.cloudSaving =
+        std::async(std::launch::async, [server = server, name, owner,
+                                        bytes = std::move(bytes)] {
             return owner.empty() ? UploadNote(server, name, bytes)
                                  : UploadSharedNote(server, owner, name, bytes);
         });
@@ -1082,9 +1154,8 @@ bool App::SaveNoteToCloud(const std::string& id) {
 
 void App::FinishCloudSave() {
     EditorUi& ui = editorUi;
-    if (!ui.cloudSaving.valid() ||
-        ui.cloudSaving.wait_for(std::chrono::seconds(0)) !=
-            std::future_status::ready) {
+    if (!ui.cloudSaving.valid() || ui.cloudSaving.wait_for(std::chrono::seconds(
+                                       0)) != std::future_status::ready) {
         return;
     }
     ui.cloudError = ui.cloudSaving.get();
@@ -1149,8 +1220,7 @@ void App::UpdateAutosave() {
     ui.recoveryTimer.Update(time, version, busy);
 }
 
-bool App::NeedsRecoveryCopy(const std::string& id,
-                            const Canvas& canvas) const {
+bool App::NeedsRecoveryCopy(const std::string& id, const Canvas& canvas) const {
     // A held copy is a crash's, so writing over it would lose it
     auto written = recoveryWritten.find(id);
     return ::NeedsRecoveryCopy(
@@ -1206,8 +1276,8 @@ void App::UpdateRecovery() {
     // The open note waits until the user stops, like autosave
     auto open = ui.canvases.find(openNoteId);
     if (ui.autosaveNoteId == openNoteId && open != ui.canvases.end() &&
-        ui.recoveryTimer.Due(time, NeedsRecoveryCopy(openNoteId,
-                                                     open->second))) {
+        ui.recoveryTimer.Due(time,
+                             NeedsRecoveryCopy(openNoteId, open->second))) {
         ui.recoveryTimer.Started();
         ui.recoveryTimer.Finished(time, WriteRecoveryCopy(openNoteId));
     }
@@ -1493,7 +1563,8 @@ bool App::RestoreCopy(size_t index) {
             restoreError = "Couldn't make a new note to restore it into";
             return false;
         }
-        std::string renamed = library.RenameNote(id, copy.title + " (recovered)");
+        std::string renamed =
+            library.RenameNote(id, copy.title + " (recovered)");
         if (!renamed.empty()) {
             id = renamed;
         }
@@ -1551,7 +1622,8 @@ void App::KeepCopiesForLater() {
 }
 
 bool App::RenameOpenNote(const std::string& title) {
-    if (editorUi.collaboration || editorUi.collaborationBusy()) return false;
+    if (editorUi.collaboration || editorUi.collaborationBusy())
+        return false;
     std::string id = library.RenameNote(openNoteId, title);
     if (id.empty()) {
         editorUi.renameError =
@@ -1574,6 +1646,8 @@ bool App::RenameOpenNote(const std::string& title) {
     editorUi.renameError.clear();
     return true;
 }
+
+static ManualUi intro;
 
 void App::Frame() {
     now = std::time(nullptr);
@@ -1620,12 +1694,19 @@ void App::Frame() {
     case Screen::Plugins:
         DrawPluginsScreen(*this);
         break;
+    case Screen::Manual:
+        DrawManualScreen(*this);
+        break;
     case Screen::Settings:
         DrawSettingsScreen(*this);
         break;
     case Screen::Account:
         DrawAccountScreen(*this);
         break;
+    }
+
+    if (drawIntro && screen != Screen::Login) {
+        drawIntro = DrawIntroManual(*this, intro);
     }
 
     ImGui::End();

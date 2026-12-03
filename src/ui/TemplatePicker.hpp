@@ -24,7 +24,7 @@ struct TemplatesUi {
     char name[128] = "";  // being typed, to save or rename
     // Line counts picked on the tiles, kept while the app is open
     std::map<std::string, int> lines;
-    std::string saved;    // the last template saved from the editor
+    std::string saved; // the last template saved from the editor
     double savedUntil = 0;
 };
 
@@ -45,5 +45,4 @@ void DrawTemplatePicker(App& app);
  * template. Open and draw it at the same place, like the picker
  */
 void OpenSaveTemplate(App& app, const std::string& title);
-void DrawSaveTemplate(App& app, const NoteSummary& note,
-                      const UndoTree& tree);
+void DrawSaveTemplate(App& app, const NoteSummary& note, const UndoTree& tree);

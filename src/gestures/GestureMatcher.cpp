@@ -55,9 +55,9 @@ GestureMatcher::Result NoGesture(size_t count) {
  */
 Vector2 PositionAt(const Points& track, double t) {
     // Time v before the sample
-    auto after = std::upper_bound(
-            track.begin(), track.end(), t,
-        [](double v, const Sample& s) { return v < s.time; });
+    auto after =
+        std::upper_bound(track.begin(), track.end(), t,
+                         [](double v, const Sample& s) { return v < s.time; });
 
     return after == track.begin() ? track.front().position
                                   : (after - 1)->position;
@@ -69,21 +69,17 @@ GestureMatcher::GestureMatcher() {}
 
 GestureMatcher::GestureMatcher(Config cfg) : config(cfg) {}
 
-void GestureMatcher::Reset() {
-    state = State();
-}
+void GestureMatcher::Reset() { state = State(); }
 
 void GestureMatcher::Clear() {
     state = State();
     fingers.clear();
 }
 
-size_t GestureMatcher::FingerCount() const {
-    return fingers.size();
-}
+size_t GestureMatcher::FingerCount() const { return fingers.size(); }
 
-GestureMatcher::Result GestureMatcher::Feed(
-        double time, const std::vector<Touch>& touches) {
+GestureMatcher::Result GestureMatcher::Feed(double time,
+                                            const std::vector<Touch>& touches) {
 
     // Fingers got added or removed
     bool membershipChanged = false;
@@ -131,8 +127,8 @@ GestureMatcher::Result GestureMatcher::Feed(
         Reset();
     }
 
-
-    // Every report gives every finger a sample. A finger that did not move repeats its position
+    // Every report gives every finger a sample. A finger that did not move
+    // repeats its position
     for (Finger& f : fingers) {
         Sample sample;
         sample.position = f.position;
@@ -150,17 +146,17 @@ GestureMatcher::Result GestureMatcher::Feed(
     }
 
     switch (fingers.size()) {
-        case 2:
-            return Update(fingers[0].track, fingers[1].track);
-         case 3: 
-            return Update(fingers[0].track, fingers[1].track, fingers[2].track);
-         default: {
-            // Gesture stopped
-            Reset();
-            Result result;
-            result.fingers = fingers.size();
-            return result;
-         }
+    case 2:
+        return Update(fingers[0].track, fingers[1].track);
+    case 3:
+        return Update(fingers[0].track, fingers[1].track, fingers[2].track);
+    default: {
+        // Gesture stopped
+        Reset();
+        Result result;
+        result.fingers = fingers.size();
+        return result;
+    }
     }
 }
 
@@ -175,8 +171,7 @@ GestureMatcher::Result GestureMatcher::Update(const Points& a,
     return UpdateFingers(tracks, 2);
 }
 
-GestureMatcher::Result GestureMatcher::Update(const Points& a,
-                                              const Points& b,
+GestureMatcher::Result GestureMatcher::Update(const Points& a, const Points& b,
                                               const Points& c) {
     const Points* tracks[] = {&a, &b, &c};
     return UpdateFingers(tracks, 3);
@@ -258,8 +253,8 @@ bool GestureMatcher::TryLock() {
     return true;
 }
 
-GestureMatcher::Result GestureMatcher::UpdateFingers(
-    const Points* const* tracks, size_t count) {
+GestureMatcher::Result
+GestureMatcher::UpdateFingers(const Points* const* tracks, size_t count) {
 
     // Fingers lifted, the gesture is over
     if (!AllHavePoints(tracks, count)) {
@@ -310,9 +305,9 @@ GestureMatcher::Result GestureMatcher::UpdateFingers(
     // Each sample of the first finger newer than the last update is a frame
     const Points& lead = *tracks[0];
     // Time v before the sample
-    auto next = std::upper_bound(
-        lead.begin(), lead.end(), state.lastTime,
-        [](double v, const Sample& s) { return v < s.time; });
+    auto next =
+        std::upper_bound(lead.begin(), lead.end(), state.lastTime,
+                         [](double v, const Sample& s) { return v < s.time; });
 
     double newest = state.lastTime;
 

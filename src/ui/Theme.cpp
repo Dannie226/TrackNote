@@ -31,20 +31,18 @@ static std::string FontDir() {
 
     if (len > 0 && len < MAX_PATH) {
 
-        std::filesystem::path dir = std::filesystem::path(buf).parent_path() / "assets" / "fonts";
+        std::filesystem::path dir =
+            std::filesystem::path(buf).parent_path() / "assets" / "fonts";
 
         if (std::filesystem::exists(dir)) {
 
             return dir.string() + "\\";
-
         }
-
     }
 #else
     if (const char* appdir = std::getenv("APPDIR")) {
 
         return std::string(appdir) + "/usr/share/tracknote/assets/fonts/";
-
     }
 #endif
     return std::string(TRACKNOTE_ASSETS) + "/fonts/";

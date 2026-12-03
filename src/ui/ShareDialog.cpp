@@ -29,8 +29,7 @@ static bool RoleCombo(const char* id, Role& role, float width) {
 
 // The change is shown right away and sent. Without sign-in it stays on
 // this device only
-static void Send(App& app, const std::string& noteId,
-                 std::vector<Share> before,
+static void Send(App& app, const std::string& noteId, std::vector<Share> before,
                  std::function<std::string(const ServerClient&)> request) {
     ShareUi& ui = app.editorUi.sharing;
     if (!app.server.Ready()) {
@@ -38,11 +37,10 @@ static void Send(App& app, const std::string& noteId,
     }
     ui.before = std::move(before);
     ui.sendingNote = noteId;
-    ui.sending = std::async(
-        std::launch::async,
-        [server = app.server, request = std::move(request)] {
-            return request(server);
-        });
+    ui.sending = std::async(std::launch::async, [server = app.server,
+                                                 request = std::move(request)] {
+        return request(server);
+    });
 }
 
 // A change the server refused is undone
@@ -96,20 +94,19 @@ static void StartPublic(
     ui.publicNote = noteId;
     ui.publicError.clear();
     ui.linkCopied = false;
-    ui.publicTask = std::async(
-        std::launch::async,
-        [server = app.server, request = std::move(request)] {
-            PublicFetch result;
-            result.error = request(server, result.state);
-            return result;
-        });
+    ui.publicTask =
+        std::async(std::launch::async,
+                   [server = app.server, request = std::move(request)] {
+                       PublicFetch result;
+                       result.error = request(server, result.state);
+                       return result;
+                   });
 }
 
 // A failed change leaves the state it had
 static void FinishPublic(ShareUi& ui) {
-    if (!ui.publicTask.valid() ||
-        ui.publicTask.wait_for(std::chrono::seconds(0)) !=
-            std::future_status::ready) {
+    if (!ui.publicTask.valid() || ui.publicTask.wait_for(std::chrono::seconds(
+                                      0)) != std::future_status::ready) {
         return;
     }
     PublicFetch result = ui.publicTask.get();
@@ -178,8 +175,8 @@ static void DrawPublicLink(App& app, const NoteSummary& note) {
     }
     if (!ui.publicError.empty()) {
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + kDialogWidth);
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
-                           "%s", ui.publicError.c_str());
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error), "%s",
+                           ui.publicError.c_str());
         ImGui::PopTextWrapPos();
     }
 }
@@ -215,8 +212,8 @@ static void DrawDialog(App& app, const NoteSummary& note) {
     ImGui::Dummy(ImVec2(0, 4));
 
     float roleWidth = 110.0f;
-    float shareWidth = ImGui::CalcTextSize("Share").x +
-                       ImGui::GetStyle().FramePadding.x * 2;
+    float shareWidth =
+        ImGui::CalcTextSize("Share").x + ImGui::GetStyle().FramePadding.x * 2;
     float spacing = ImGui::GetStyle().ItemSpacing.x;
     // Enter leaves the field, so it takes the focus back for the next one
     if (ImGui::IsWindowAppearing() || ui.focusEmail) {
@@ -225,9 +222,9 @@ static void DrawDialog(App& app, const NoteSummary& note) {
     }
     ImGui::SetNextItemWidth(kDialogWidth - roleWidth - shareWidth -
                             spacing * 2);
-    bool enter = ImGui::InputTextWithHint(
-        "##share-email", "Email address", ui.email, sizeof(ui.email),
-        ImGuiInputTextFlags_EnterReturnsTrue);
+    bool enter = ImGui::InputTextWithHint("##share-email", "Email address",
+                                          ui.email, sizeof(ui.email),
+                                          ImGuiInputTextFlags_EnterReturnsTrue);
     ImGui::SameLine();
     RoleCombo("##share-role", ui.role, roleWidth);
     ImGui::SameLine();
@@ -256,8 +253,8 @@ static void DrawDialog(App& app, const NoteSummary& note) {
         ui.focusEmail = true;
     }
     if (!ui.error.empty()) {
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
-                           "%s", ui.error.c_str());
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error), "%s",
+                           ui.error.c_str());
     }
 
     ImGui::Dummy(ImVec2(0, 4));
@@ -291,8 +288,8 @@ static void DrawDialog(App& app, const NoteSummary& note) {
     ImGui::EndDisabled();
     if (removed >= 0) {
         Send(app, note.id, before,
-             [id = note.id, email = shares[removed].email](
-                 const ServerClient& server) {
+             [id = note.id,
+              email = shares[removed].email](const ServerClient& server) {
                  return SendUnshare(server, id, email);
              });
         shares.erase(shares.begin() + removed);
@@ -307,8 +304,8 @@ static void DrawDialog(App& app, const NoteSummary& note) {
                          : loading ? "Loading..."
                          : busy    ? "Saving..."
                                    : "";
-    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextFaint),
-                       "%s", status);
+    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextFaint), "%s",
+                       status);
     float doneWidth =
         ImGui::CalcTextSize("Done").x + ImGui::GetStyle().FramePadding.x * 2;
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + kDialogWidth - doneWidth);

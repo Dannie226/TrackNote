@@ -10,7 +10,7 @@ namespace {
 // How long a lone finger waits before inking, in seconds. Fingers of a two
 // finger gesture land within about this much of each other
 constexpr double kGestureHold = 0.06;
-}
+} // namespace
 
 void InputManager::addBackend(std::unique_ptr<InputBackend> backend) {
     backends_vec.push_back(std::move(backend));
@@ -114,8 +114,8 @@ void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
             it = raw.erase(it);
             continue;
         }
-        ScreenPoint p = MapFingerToScreen(mapping, it->x, it->y, padWidth,
-                                          padHeight);
+        ScreenPoint p =
+            MapFingerToScreen(mapping, it->x, it->y, padWidth, padHeight);
         it->x = p.x;
         it->y = p.y;
         ++it;
@@ -144,12 +144,13 @@ void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
         } else if (!padLatched && !hasPrimary && padHoldSince < 0.0) {
             padHoldSince = now;
         }
-        const bool holding = !padLatched && !hasPrimary &&
-                             now - padHoldSince < kGestureHold;
+        const bool holding =
+            !padLatched && !hasPrimary && now - padHoldSince < kGestureHold;
         if ((padLatched || holding) && !clicking) {
             // Ink from any source stops, which ends a stroke already going
             for (auto it = raw.begin(); it != raw.end();) {
-                if (holding && !haveHold && it->source == BrushSource::Touchpad) {
+                if (holding && !haveHold &&
+                    it->source == BrushSource::Touchpad) {
                     haveHold = true;
                     holdX = it->x;
                     holdY = it->y;
@@ -226,8 +227,8 @@ void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
         last_y = pick->y;
         if (pick->source == BrushSource::Touchpad && haveHold) {
             // Start where the finger landed, not where it is after the wait
-            event_vec.push_back({pick->source, pick->id, BrushPhase::Down,
-                                 holdX, holdY});
+            event_vec.push_back(
+                {pick->source, pick->id, BrushPhase::Down, holdX, holdY});
             if (holdX != pick->x || holdY != pick->y) {
                 event_vec.push_back({pick->source, pick->id,
                                      BrushPhase::Drawing, pick->x, pick->y});
@@ -245,7 +246,7 @@ void InputManager::update(const InputContext& ctx, bool uiWantsMouse) {
     }
 
     // Two finger gestures, which never draw
-    // While locked out the gestures are reset and nothing is reported; 
+    // While locked out the gestures are reset and nothing is reported;
     // Lockout keeps them disabled for a moment after to prevent misinput
     // Otherwise they are fed every frame, even with no fingers, so a lift is
     // noticed. The aspect ratio is pad height over width, 1 if the size is

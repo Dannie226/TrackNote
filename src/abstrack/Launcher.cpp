@@ -1,8 +1,8 @@
 #include "abstrack/Launcher.hpp"
 #include "../../packaging/AppPaths.hpp"
 
-#include <filesystem>
 #include <cstdlib>
+#include <filesystem>
 
 #ifdef __APPLE__
 #include "MacBundle/BundlePaths.hpp"
@@ -101,7 +101,8 @@ bool TrackingAppLauncher::Open() {
     }
 #endif
     if (const char* appdir = std::getenv("APPDIR"))
-        path = std::filesystem::path(appdir) / "usr/libexec/abstrack/AbsTrackGui";
+        path =
+            std::filesystem::path(appdir) / "usr/libexec/abstrack/AbsTrackGui";
 #endif
     std::error_code error;
     if (path.empty() || !std::filesystem::exists(path, error)) {
@@ -116,8 +117,8 @@ bool TrackingAppLauncher::Open() {
     startup.cb = sizeof(startup);
     PROCESS_INFORMATION info{};
     if (!CreateProcessW(path.c_str(), commandLine.data(), nullptr, nullptr,
-                        FALSE, 0, nullptr, path.parent_path().c_str(),
-                        &startup, &info)) {
+                        FALSE, 0, nullptr, path.parent_path().c_str(), &startup,
+                        &info)) {
         message = "Couldn't start the absolute tracking app";
         return false;
     }
@@ -127,8 +128,8 @@ bool TrackingAppLauncher::Open() {
     std::string program = path.string();
     char* argv[] = {program.data(), nullptr};
     pid_t child = 0;
-    if (posix_spawn(&child, program.c_str(), nullptr, nullptr, argv,
-                    environ) != 0) {
+    if (posix_spawn(&child, program.c_str(), nullptr, nullptr, argv, environ) !=
+        0) {
         message = "Couldn't start the absolute tracking app";
         return false;
     }

@@ -213,8 +213,8 @@ void DrawTemplatePicker(App& app) {
         }
     }
     if (!ui.error.empty()) {
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
-                           "%s", ui.error.c_str());
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error), "%s",
+                           ui.error.c_str());
     }
     if (ImGui::Button("Cancel") ||
         (ImGui::IsKeyPressed(ImGuiKey_Escape) && !renaming)) {
@@ -236,8 +236,7 @@ void OpenSaveTemplate(App& app, const std::string& title) {
     ImGui::OpenPopup(kSavePopup);
 }
 
-void DrawSaveTemplate(App& app, const NoteSummary& note,
-                      const UndoTree& tree) {
+void DrawSaveTemplate(App& app, const NoteSummary& note, const UndoTree& tree) {
     TemplatesUi& ui = app.templatesUi;
     if (!ImGui::BeginPopupModal(kSavePopup, nullptr,
                                 ImGuiWindowFlags_AlwaysAutoResize |
@@ -267,8 +266,8 @@ void DrawSaveTemplate(App& app, const NoteSummary& note,
         ImGui::CloseCurrentPopup();
     }
     if (!ui.error.empty()) {
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
-                           "%s", ui.error.c_str());
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error), "%s",
+                           ui.error.c_str());
     }
     ImGui::EndPopup();
 }

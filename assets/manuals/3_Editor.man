@@ -1,0 +1,341 @@
+# Editor Manual
+
+This is a manual page detailing how the note editor in the app 
+works.
+
+The editor can be accessed by clicking on a note card in the 
+Library, or by clicking the "Active Note" tab in the side bar 
+to return to whatever note was the most recently opened by you.
+
+Shortcuts or keybinds are mentioned throughout this article. 
+you wish to change them, please see the Settings manual to 
+learn more.
+
+The overall headings are as follows (Hit "Ctrl+F" to search 
+for the headings, or use the search box above):
+
+Drawing Tools
+
+Item Selection
+
+Note Navigation
+
+Undo and Redo
+
+Text Boxes
+
+Shapes
+
+Drawing Modes
+
+Pages and Layers
+
+Quick View
+
+Note Tags
+
+Note Comments
+
+Imports and Exports
+
+Note Renaming and Saving
+
+Note Copying and Deleting
+
+## Drawing Tools
+
+All drawing tools have a size slider, and each have their own 
+look. All icons are at the top of the screen, split between two 
+tool bars, or on the side depending on the selected appearance 
+setting.
+
+### Pen Tool ($pen$)
+
+The pen tool is your standard drawing utensil, nothing fancy.
+
+It is either the icon at the very top if you are viewing the 
+editor tools as a side bar, or it is in the top toolbar, as 
+the fourth icon from the left.
+
+
+To use the pen, you can either click the pen icon, or use the 
+keybind "$pen$".
+
+### Pencil Tool
+
+The pencil tool is a drawing tool that has a grain in it's drawing 
+making some parts of it slightly darker than others.
+
+To use the pencil, you have to click on the pencil icon to the right 
+of or below the pen icon depending on tool placement.
+
+### Brush Tool
+
+The brush tool is a drawing tool that has thinner strokes the faster 
+you move your cursor across the screen.
+
+To use the brush, you have to click on the brush icon to the right 
+of or below the pencil icon.
+
+### Eraser Tool ($eraser$)
+
+The eraser tool erases entire strokes from the note. It is not very 
+fine-grained, so use it carefully.
+
+To use the eraser, you can either click on the eraser icon to the 
+right of or below the brush icon, or you can use the keybind "$eraser$".
+
+### Size Slider
+
+The size slider controls the tool draw size. To change the draw size,
+you have to drag the slider.
+
+The slider can be found in the bottom tool bar all the way to the left, 
+or below the select tool depending on configured tool placement.
+
+### Colors
+
+There are a few pre-set colors that you can choose from. These will be 
+found either to the right of or below the size slider. If you don't like 
+any of the pre-sets, you may also click on the "More colors" button, or 
+the color circle to the left of or above it. That color circle always 
+shows the currently selected color.
+
+## Item Selection
+
+To select items on screen, you can use the lasso tool, which will then 
+let you move around the items.
+
+## Note navigation
+
+Note navigation is achieved through touch gestures.
+
+With two fingers, dragging them across the trackpad pans around the note, 
+stretching or pinching them zooms in or out, and rotating your fingers will 
+rotate the note.
+
+If you would prefer, you can also use keybinds for zooming in ("$zoom_in$") 
+and zooming out ("$zoom_out$")
+
+## Undo and Redo
+
+The undo and redo features in this app relies on a full tree of changes.
+
+When you undo, the app remembers which changes were made, so even if 
+you undo a change, and then perform more changes, you can still go 
+back to the original before you undid the first change.
+
+Redo works exactly as you would expect from other apps, in that it 
+redoes the most recently undone change, working it's way back down 
+through your changes.
+
+Undo is "Ctrl+Z" on Windows and Linux, and "Cmd+Z" on MacOS, or by 
+clicking the button all the way on the left of the top tool bar.
+
+Redo is "Ctrl+Shift+Z" on Windows and Linux, and "Cmd+Shift+Z" on 
+MacOS, or by clicking the button to the right of the Undo button.
+
+You can access the full history of your note through the branch icon 
+to the right of the Redo button. Clicking that shows the full history 
+of edits you have made to the note, and clicking an row returns back 
+to that note state where more edits can be made.
+
+## Text Boxes
+
+The app has a text feature which can render text in the canvas, and 
+supports Markdown rendering.
+
+You can use this by clicking the text icon to the right of or below the 
+lasso icon, or using the keybind "$text$", then creating a text box and 
+typing into it.
+
+Hitting "Enter" exits the text box, so to create a new line in the text box, 
+you must hit "Shift+Enter".
+
+## Shapes
+
+The app has a shapes feature which can render different shapes in the
+canvas. It can render Rectangles, Squares, Ellipses, Circles, Triangles,
+Regular N-gons, Stars, and Arrows as either just a stroke, or filled in 
+and at different angles. The tool width slider does not change the width
+of the stroke drawn on shapes, there is a dedicated slider for that in 
+the shapes menu as well as a few preset widths.
+
+You can use this by clicking the shapes icon to the right of or below 
+the text icon.
+
+## Drawing Modes
+
+There are a few different drawing modes that the app supports.
+
+One set of modes is Relative and Absolute.
+
+The other is Cue Drawing.
+
+### Relative and Absolute
+
+Relative drawing mode draws using your mouse cursor. Click and drag 
+to draw something on screen, or use the Draw key ("$draw$") to draw.
+See Settings manual for configuration of the Draw key.
+
+Absolute drawing mode uses absolute input devices to draw strokes on 
+your screen. For this app, you can use a laptop trackpad or an 
+external drawing tablet as the absolute input device.
+
+To switch between the modes, you can either click the button on the right 
+side of the bottom tool bar, or use the keybind "$drawing_mode$".
+
+### Cue Drawing
+
+Cue drawing is a mode where you can draw something out without it being 
+saved. This is very helpful if you want to draw something on a laptop 
+but haven't quite gotten the hang of where tapping the trackpad will 
+land on screen.
+
+To activate or deactivate this drawing mode, you can click the checkbox 
+on the opposite side of the settings button to the absolute/relative button 
+or you can use the keybind "$cue$".
+
+## Pages and Layers
+
+The notes support multiple pages that you can switch between, and within pages 
+there are multiple drawing layers.
+
+### Pages
+
+Pages are separate objects within a note that you can switch between viewing.
+
+To access pages within a note, click the "Pages/Layers" button in 
+the top tool bar. This opens the "Pages" window where you can see a preview 
+of each page in the note, or click on the pages to go to that page.
+
+To switch between pages, click the page preview that you wish to go to, click the 
+"Prev" and "Next" buttons in the "Pages" menu to go to the previous and next 
+pages respectively, or use the keybinds "$prev_page$" or "$next_page$" for navigating 
+to the previous and next pages respectively.
+
+You can also use 3 finger gestures to navigate between pages. 3 fingers dragged 
+to the left goes to the next page, 3 fingers dragged to the right goes to the 
+previous page.
+
+Pages also have a background. To set this, click the "Page" button to the right 
+of the "Pages/Layers" button, and you can then select the background of the page.
+
+Blank means that there is no background, it will look completely blank.
+
+Lined means that there will be horizontal lines spanning the entire screen at 
+equal height intervals.
+
+Grid means that there will be both horizontal lines and vertical lines spanning 
+the entire screen at equal intervals.
+
+Dotted means that there will be a grid of dots spanning the entire screen at the
+intersection of grid points.
+
+All page backgrounds scale through zooming out.
+
+In the same menu, clicking "Save as Template..." will save the page and everything 
+on it as a new template, which can then be accessed as a template. For more 
+information on templates, see the Library manual.
+
+### Layers
+
+Drawing layers are objects within a page that are separated from each other 
+such that you can toggle their visibility on and off or change their relative 
+rendering order within a page.
+
+Layers set the rendering order within a page, meaning that layers at the top 
+get rendered last, and will be on top of other layers.
+
+Within the Pages menu, you can see the layers in the current page, which one 
+is selected for editing (the highlighted one), and which ones are currently 
+active (checkbox next to them).
+
+From this menu, you can also create a new layer with the "Add" button, remove 
+the currently selected layer with the "Remove" button, or change the ordering 
+of layers with the "Up" and "Down" buttons.
+
+## Quick View
+
+There is also a "Quick View" menu which is accessed by clicking the "Quick View" 
+button. This works very similarly to the "Pages" menu for navigating between pages 
+but there is also a text input where you can input the page number, hit "Enter" or 
+click the "Go" button, and that page gets opened up.
+
+In the "Quick View" menu, there is also a "Read mode" button which turns on read-only 
+mode. In this mode, no edits can take place, and you can pan around the note via clicking 
+and dragging.
+
+## Note Tags
+
+Note tags are little strings that you can tag notes with to sort them for later use.
+
+At the very top of the screen, to the right of the note name, there will be a list 
+of tags. To remove a tag, click the "x" on the right side of the tag, or double click 
+the tag. To add a tag, click the "Add tag" button, type in the name of the tag, and 
+hit "Enter".
+
+For tag searching, see the "Library" manual.
+
+## Note Comments
+
+Note comments are pieces of text within the note itself that comment on goings on in 
+the note.
+
+To create a comment, click the "Add Comment" button in the top toolbar, and then click 
+on the note canvas. This creates a new comment that you can then write text into. If you 
+hit "Enter", it will save the comment.
+
+To open a comment, click on the icon with the name of the commenter next to the comment date.
+
+To edit or delete a comment, first open the comment, then click the edit or delete buttons 
+underneath the comment text.
+
+To reply to a comment, first open the comment, then click the text box at the bottom, write your 
+reply, then click reply or hit "Enter".
+
+To resolve a comment, first open the comment, then click on the resolve button at the top. 
+Resolved comments do not show up in the note, but do still show up in the "Comments" window.
+
+To access all comments on a note, you can click the "Comments" button in the top toolbar. This 
+opens a window that shows all comments within the notes, including resolved comments. The 
+number at the end of the button shows how many Open (not Resolved) there are in the note.
+
+In the comments window, you can also toggle the showing of comments on the canvas entirely.
+
+## Imports and Exports
+
+You can import files into the note, and export the note as various different file types.
+
+To import a file, click "Import" on the top-right of the screen, and type in the path to 
+the file you wish to import, then click "Add", or hit "Enter" on your keyboard. PNG, JPEG,
+PDF, and SVG files are supported.
+
+To export the note as a file, click "Export" on the top-right of the screen, and type the 
+name of the folder that you wish to save the file in. After that, click one of the save 
+buttons, and the note file will be converted to the format, saved in the provided folder.
+
+## Note Renaming and Saving
+
+To rename a note, click on the note name in the top-left of the screen, next to the library 
+return button. From there, type in the new name of the note, and either hit "Enter" or click 
+off the title to save. If you hit "Escape", this will not save the new name of the note.
+
+To save a note, you can either hit the save button in the top-right, to the left of the 
+"Import" button, or you can use "Ctrl+S" on Windows and Linux, "Cmd+S" on MacOS. There is 
+a save indicator next to the save button indicating whether there are unsaved changes that 
+need to be saved.
+
+## Note Copying and Deleting
+
+TL;DR: These are Library features, not Editor features.
+
+So, why am I putting this section in the Editor manual? Because people might end up 
+looking here looking for how to perform these actions. It makes sense, the Editor is 
+where you do all of the note editing, it makes sense these actions would be here too. 
+But they aren't. So, instead of making people dig through the other manual pages to 
+find these features, I am putting a section here so that people know where the 
+feature information can be found. Sorry about having a section that just points to a 
+different manual, but people are probably going to look here for these features (you 
+did), and I would rather point them in the right direction then have them be completely 
+lost.

@@ -21,9 +21,9 @@ std::string AppDataFolder() {
     fs::path base = fs::u8path(EnvironmentPath("APPDATA"));
 #elif defined(__APPLE__)
     std::string home = EnvironmentPath("HOME");
-    fs::path base = home.empty() ? fs::path()
-                                 : fs::u8path(home) /
-                                       "Library/Application Support";
+    fs::path base = home.empty()
+                        ? fs::path()
+                        : fs::u8path(home) / "Library/Application Support";
 #else
     fs::path base = fs::u8path(EnvironmentPath("XDG_DATA_HOME"));
     if (base.empty()) {

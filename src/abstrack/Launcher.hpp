@@ -10,7 +10,7 @@
  * The app keeps running after TrackNote exits
  */
 class TrackingAppLauncher {
-  public:
+public:
     TrackingAppLauncher() = default;
     TrackingAppLauncher(const TrackingAppLauncher&) = delete;
     TrackingAppLauncher& operator=(const TrackingAppLauncher&) = delete;
@@ -27,7 +27,7 @@ class TrackingAppLauncher {
     // Why the last Open failed, empty if it didn't
     const std::string& Message() const { return message; }
 
-  private:
+private:
 #ifdef _WIN32
     void* process = nullptr; // HANDLE
 #else

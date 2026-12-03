@@ -10,10 +10,10 @@
 namespace {
 
 constexpr float kPinRadius = 11.0f;
-constexpr float kPinLift = 16.0f;   // from the spot to the middle of the pin
+constexpr float kPinLift = 16.0f; // from the spot to the middle of the pin
 constexpr float kPinHit = 14.0f;
 constexpr float kWindowWidth = 320.0f;
-constexpr float kClickSlop = 6.0f;  // a press that moves more is a drag
+constexpr float kClickSlop = 6.0f; // a press that moves more is a drag
 
 bool IsBlank(const char* text) {
     for (; *text; text++) {
@@ -67,13 +67,13 @@ bool DrawMessage(CommentUi& ui, CommentBoard& board, const Message& message,
     bool changed = false;
 
     ImVec2 p = ImGui::GetCursorScreenPos();
-    ui::Avatar(draw, font, ImVec2(p.x + 12, p.y + 12), 12.0f,
-               message.author.id, message.author.name);
+    ui::Avatar(draw, font, ImVec2(p.x + 12, p.y + 12), 12.0f, message.author.id,
+               message.author.name);
     ImGui::SetCursorScreenPos(ImVec2(p.x + 32, p.y));
-    ImGui::TextUnformatted(message.author.name.empty()
-                               ? "Unknown"
-                               : message.author.name.c_str());
-    ImGui::SetCursorScreenPos(ImVec2(p.x + 32, p.y + ImGui::GetTextLineHeight()));
+    ImGui::TextUnformatted(
+        message.author.name.empty() ? "Unknown" : message.author.name.c_str());
+    ImGui::SetCursorScreenPos(
+        ImVec2(p.x + 32, p.y + ImGui::GetTextLineHeight()));
     std::string when = FormatTime(message.createdAt, now);
     if (message.editedAt != 0) {
         when += " (edited)";
@@ -106,9 +106,10 @@ bool DrawMessage(CommentUi& ui, CommentBoard& board, const Message& message,
         if (!ui.readOnly && CommentBoard::CanModify(user, message.author)) {
             if (ui.confirmDelete == message.id) {
                 const Comment* owner = board.Find(message.id);
-                ImGui::TextDisabled("%s", message.root && owner && !owner->replies.empty()
-                                        ? "Delete this comment and its replies?"
-                                        : "Delete?");
+                ImGui::TextDisabled(
+                    "%s", message.root && owner && !owner->replies.empty()
+                              ? "Delete this comment and its replies?"
+                              : "Delete?");
                 ImGui::SameLine();
                 if (ImGui::SmallButton("Yes")) {
                     changed = board.Delete(message.id, user);
@@ -147,8 +148,7 @@ void SwitchThread(CommentUi& ui) {
 }
 
 void DrawThreadWindow(CommentUi& ui, Canvas& canvas, const Camera& camera,
-                      const ScreenRect& rect, const Person& user,
-                      int64_t now) {
+                      const ScreenRect& rect, const Person& user, int64_t now) {
     CommentBoard& board = canvas.Comments();
     const Comment* found = board.Find(ui.selected);
     // Gone (deleted here or by a page being deleted), or on another page
@@ -162,8 +162,9 @@ void DrawThreadWindow(CommentUi& ui, Canvas& canvas, const Camera& camera,
     // under the drawing
     Comment thread = *found;
     ImVec2 spot = CommentToScreen(camera, rect, thread.x, thread.y);
-    float x = std::clamp(spot.x + 22.0f, rect.x,
-                         std::max(rect.x, rect.x + rect.width - kWindowWidth - 8));
+    float x =
+        std::clamp(spot.x + 22.0f, rect.x,
+                   std::max(rect.x, rect.x + rect.width - kWindowWidth - 8));
     float y = std::clamp(spot.y - 40.0f, rect.y,
                          std::max(rect.y, rect.y + rect.height - 120.0f));
     ImGui::SetNextWindowPos(ImVec2(x, y));
@@ -171,10 +172,9 @@ void DrawThreadWindow(CommentUi& ui, Canvas& canvas, const Camera& camera,
                                         ImVec2(kWindowWidth, 440));
 
     bool open = true;
-    ImGuiWindowFlags flags = ImGuiWindowFlags_AlwaysAutoResize |
-                             ImGuiWindowFlags_NoCollapse |
-                             ImGuiWindowFlags_NoMove |
-                             ImGuiWindowFlags_NoSavedSettings;
+    ImGuiWindowFlags flags =
+        ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse |
+        ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
     if (!ImGui::Begin("Comment###commentThread", &open, flags)) {
         ImGui::End();
         return;
@@ -248,16 +248,16 @@ void DrawThreadWindow(CommentUi& ui, Canvas& canvas, const Camera& camera,
 }
 
 void DrawDraftWindow(CommentUi& ui, Canvas& canvas, const Camera& camera,
-                     const ScreenRect& rect, const Person& user,
-                     int64_t now) {
+                     const ScreenRect& rect, const Person& user, int64_t now) {
     // A comment being written belongs to the page it was started on
     if (ui.draft.page != canvas.curPageIndex()) {
         ui.draft.active = false;
         return;
     }
     ImVec2 spot = CommentToScreen(camera, rect, ui.draft.x, ui.draft.y);
-    float x = std::clamp(spot.x + 22.0f, rect.x,
-                         std::max(rect.x, rect.x + rect.width - kWindowWidth - 8));
+    float x =
+        std::clamp(spot.x + 22.0f, rect.x,
+                   std::max(rect.x, rect.x + rect.width - kWindowWidth - 8));
     float y = std::clamp(spot.y - 40.0f, rect.y,
                          std::max(rect.y, rect.y + rect.height - 140.0f));
     ImGui::SetNextWindowPos(ImVec2(x, y));
@@ -265,10 +265,9 @@ void DrawDraftWindow(CommentUi& ui, Canvas& canvas, const Camera& camera,
                                         ImVec2(kWindowWidth, 440));
 
     bool open = true;
-    ImGuiWindowFlags flags = ImGuiWindowFlags_AlwaysAutoResize |
-                             ImGuiWindowFlags_NoCollapse |
-                             ImGuiWindowFlags_NoMove |
-                             ImGuiWindowFlags_NoSavedSettings;
+    ImGuiWindowFlags flags =
+        ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse |
+        ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
     if (!ImGui::Begin("New comment###commentDraft", &open, flags)) {
         ImGui::End();
         return;
@@ -296,17 +295,16 @@ void DrawDraftWindow(CommentUi& ui, Canvas& canvas, const Camera& camera,
     post = ImGui::Button("Post") || (send && !IsBlank(ui.draftText));
     ImGui::EndDisabled();
     ImGui::SameLine();
-    bool cancel = ImGui::Button("Cancel") ||
-                  (ImGui::IsWindowFocused() &&
-                   ImGui::IsKeyPressed(ImGuiKey_Escape));
+    bool cancel =
+        ImGui::Button("Cancel") ||
+        (ImGui::IsWindowFocused() && ImGui::IsKeyPressed(ImGuiKey_Escape));
     ImGui::SameLine();
     ImGui::TextDisabled("Shift+Enter for a new line");
     ImGui::End();
 
     if (post) {
-        uint64_t id = canvas.Comments().Add(ui.draft.page, ui.draft.x,
-                                            ui.draft.y, user, ui.draftText,
-                                            now);
+        uint64_t id = canvas.Comments().Add(
+            ui.draft.page, ui.draft.x, ui.draft.y, user, ui.draftText, now);
         if (id != 0) {
             ui.selected = id;
             ui.draft.active = false;
@@ -334,8 +332,8 @@ void CommentUi::Reset() {
     editText[0] = '\0';
 }
 
-ImVec2 CommentToScreen(const Camera& camera, const ScreenRect& canvas,
-                       float x, float y) {
+ImVec2 CommentToScreen(const Camera& camera, const ScreenRect& canvas, float x,
+                       float y) {
     Vector2 local = camera.WorldSpaceToLocal(Vector2(x, y));
     return ImVec2(
         canvas.x + static_cast<float>((local.x + 1) * canvas.width / 2),
@@ -390,15 +388,17 @@ void DrawCommentMarkers(ImDrawList* draw, const Camera& camera,
     }
     ImFont* font = ImGui::GetFont();
 
-    auto pin = [&](ImVec2 spot, const std::string& id,
-                   const std::string& name, bool selected, bool faded) {
+    auto pin = [&](ImVec2 spot, const std::string& id, const std::string& name,
+                   bool selected, bool faded) {
         ImVec2 c = PinCenter(spot);
         int alpha = faded ? 110 : 255;
         draw->AddCircleFilled(ImVec2(c.x + 1, c.y + 2), kPinRadius + 2,
                               IM_COL32(0, 0, 0, faded ? 20 : 50));
-        draw->AddTriangleFilled(ImVec2(c.x - 6, c.y + 8), ImVec2(c.x + 6, c.y + 8),
-                                spot, IM_COL32(255, 255, 255, alpha));
-        draw->AddCircleFilled(c, kPinRadius + 2, IM_COL32(255, 255, 255, alpha));
+        draw->AddTriangleFilled(ImVec2(c.x - 6, c.y + 8),
+                                ImVec2(c.x + 6, c.y + 8), spot,
+                                IM_COL32(255, 255, 255, alpha));
+        draw->AddCircleFilled(c, kPinRadius + 2,
+                              IM_COL32(255, 255, 255, alpha));
         ui::Avatar(draw, font, c, kPinRadius, id, name);
         if (selected) {
             draw->AddCircle(c, kPinRadius + 4, Palette::Accent, 0, 2.0f);
@@ -413,9 +413,8 @@ void DrawCommentMarkers(ImDrawList* draw, const Camera& camera,
                 comment->id == ui.selected, false);
 
             // The author and when, beside the pin
-            std::string label = comment->author.name.empty()
-                                    ? "Unknown"
-                                    : comment->author.name;
+            std::string label =
+                comment->author.name.empty() ? "Unknown" : comment->author.name;
             label += "  " + FormatTime(comment->createdAt, now);
             if (!comment->replies.empty()) {
                 label += "  +" + std::to_string(comment->replies.size());
@@ -482,7 +481,8 @@ void DrawCommentsPanel(CommentUi& ui, Canvas& canvas, Camera& camera,
             ImGui::TextDisabled(resolved ? "Nothing has been resolved."
                                          : "No open comments.");
             if (!resolved) {
-                ImGui::TextDisabled("Pick Comment and click the note to add one.");
+                ImGui::TextDisabled(
+                    "Pick Comment and click the note to add one.");
             }
             return;
         }
@@ -507,11 +507,12 @@ void DrawCommentsPanel(CommentUi& ui, Canvas& canvas, Camera& camera,
                              : comment->author.name.c_str());
             std::string page = "Page " + std::to_string(comment->page + 1);
             ImVec2 pageSize = ui::Measure(font, page.c_str());
-            ui::DrawText(draw, font, ImVec2(p.x + width - pageSize.x - 4, p.y + 3),
+            ui::DrawText(draw, font,
+                         ImVec2(p.x + width - pageSize.x - 4, p.y + 3),
                          Palette::TextMuted, page.c_str());
 
-            std::string snippet = ui::Ellipsize(
-                font, OneLine(comment->text), width - 8);
+            std::string snippet =
+                ui::Ellipsize(font, OneLine(comment->text), width - 8);
             ui::DrawText(draw, font, ImVec2(p.x + 4, p.y + line + 6),
                          Palette::Text, snippet.c_str());
 
@@ -531,10 +532,10 @@ void DrawCommentsPanel(CommentUi& ui, Canvas& canvas, Camera& camera,
                             : "  " + std::to_string(comment->replies.size()) +
                                   " replies";
             }
-            ui::DrawText(draw, font, ImVec2(p.x + 4, p.y + line * 2 + 9),
-                         Palette::TextMuted,
-                         ui::Ellipsize(font, meta, width - (resolved ? 70 : 8))
-                             .c_str());
+            ui::DrawText(
+                draw, font, ImVec2(p.x + 4, p.y + line * 2 + 9),
+                Palette::TextMuted,
+                ui::Ellipsize(font, meta, width - (resolved ? 70 : 8)).c_str());
 
             if (resolved && !ui.readOnly) {
                 ImGui::SetCursorScreenPos(

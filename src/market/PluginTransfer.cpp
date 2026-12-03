@@ -78,9 +78,8 @@ std::string DownloadPlugin(const ServerClient& server,
         return error;
     }
     auto checksum = response.headers.find("x-track-note-plugin-checksum");
-    std::string hex = checksum == response.headers.end()
-                          ? ""
-                          : ChecksumHex(checksum->second);
+    std::string hex =
+        checksum == response.headers.end() ? "" : ChecksumHex(checksum->second);
     // Without it the download can't be checked, so it isn't used
     if (hex.empty()) {
         return "The server didn't say what the download should be, so it "
@@ -144,8 +143,7 @@ std::string ReadPluginFolder(const std::string& folder,
             return "\"" + file.path + "\" is too big";
         }
         total += static_cast<size_t>(size);
-        if (read.size() >= kMaxPluginFiles ||
-            total > kMaxPluginDownloadBytes) {
+        if (read.size() >= kMaxPluginFiles || total > kMaxPluginDownloadBytes) {
             return "The plugin has too many files, or they're too big";
         }
         std::ifstream in(it->path(), std::ios::binary);

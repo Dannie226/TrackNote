@@ -172,10 +172,12 @@ static std::string WriteLayout(const UndoTree& tree) {
             WriteString(out, layer.name);
             write_u8(out, layer.visible);
             write_u64(out, layer.strokes.size());
-            for (auto id : layer.strokes) write_u64(out, id);
+            for (auto id : layer.strokes)
+                write_u64(out, id);
         }
         write_u64(out, page.textBoxes.size());
-        for (auto id : page.textBoxes) write_u64(out, id);
+        for (auto id : page.textBoxes)
+            write_u64(out, id);
     }
     write_u64(out, tree.layoutLocations.size());
     for (const auto& loc : tree.layoutLocations) {
@@ -191,7 +193,8 @@ static void ReadLayout(FileParser& parser, UndoTree& tree) {
     tree.layoutLocations.clear();
     std::vector<uint8_t> bytes;
     uint16_t type;
-    if (!parser.ReadAsset("TrackNote_CanvasLayout", bytes, type) || type != 1) return;
+    if (!parser.ReadAsset("TrackNote_CanvasLayout", bytes, type) || type != 1)
+        return;
     std::istringstream in(std::string(bytes.begin(), bytes.end()));
     CommentReader reader{in, bytes.size()};
     std::vector<UndoTree::PageLayout> layout;
@@ -206,19 +209,22 @@ static void ReadLayout(FileParser& parser, UndoTree& tree) {
         return ids;
     };
     auto pages = reader.Count(16);
-    if (pages > 10001) throw std::runtime_error("Too many pages");
+    if (pages > 10001)
+        throw std::runtime_error("Too many pages");
     for (uint64_t i = 0; i < pages; ++i) {
         UndoTree::PageLayout page;
         read_u64(in, page.id);
         auto layers = reader.Count(17);
-        if (layers == 0 || layers > 1001) throw std::runtime_error("Invalid layers");
+        if (layers == 0 || layers > 1001)
+            throw std::runtime_error("Invalid layers");
         for (uint64_t j = 0; j < layers; ++j) {
             uint64_t id;
             read_u64(in, id);
             auto name = reader.String();
             uint8_t visible;
             read_u8(in, visible);
-            page.layers.push_back({std::move(name), visible != 0, readIds(), id});
+            page.layers.push_back(
+                {std::move(name), visible != 0, readIds(), id});
         }
         page.textBoxes = readIds();
         layout.push_back(std::move(page));
@@ -231,17 +237,18 @@ static void ReadLayout(FileParser& parser, UndoTree& tree) {
         read_u64(in, id);
         read_u32(in, page);
         read_u32(in, layer);
-        if (page > layout.size() || (page && layer >= layout[page - 1].layers.size() + 2))
+        if (page > layout.size() ||
+            (page && layer >= layout[page - 1].layers.size() + 2))
             throw std::runtime_error("Invalid canvas item location");
-        locations.push_back({id, static_cast<int>(page) - 1, static_cast<int>(layer) - 2});
+        locations.push_back(
+            {id, static_cast<int>(page) - 1, static_cast<int>(layer) - 2});
     }
     tree.layout = std::move(layout);
     tree.layoutLocations = std::move(locations);
 }
 
 bool WriteNoteFile(const std::string& path, const NoteSummary& note,
-                   const UndoTree& tree,
-                   const std::vector<Comment>& comments) {
+                   const UndoTree& tree, const std::vector<Comment>& comments) {
     std::ostringstream metadata;
     write_u32(metadata, kMetadataMagic);
     write_u32(metadata, kMetadataVersion);
@@ -267,7 +274,8 @@ bool WriteNoteFile(const std::string& path, const NoteSummary& note,
         writer.AddSegment(tree);
         if (!tree.layout.empty()) {
             auto layout = WriteLayout(tree);
-            writer.AddAsset("TrackNote_CanvasLayout", 1, layout.data(), layout.size());
+            writer.AddAsset("TrackNote_CanvasLayout", 1, layout.data(),
+                            layout.size());
         }
         writer.WriteFile();
     } catch (const std::exception&) {
@@ -276,8 +284,8 @@ bool WriteNoteFile(const std::string& path, const NoteSummary& note,
     return true;
 }
 
-bool ReadNoteFile(const std::string& path, NoteSummary& note,
-                  UndoTree* tree, std::vector<Comment>* comments) {
+bool ReadNoteFile(const std::string& path, NoteSummary& note, UndoTree* tree,
+                  std::vector<Comment>* comments) {
     try {
         FileParser parser(path);
 
@@ -330,8 +338,8 @@ bool ReadNoteFile(const std::string& path, NoteSummary& note,
     return true;
 }
 
-bool ReadNoteBytes(const std::string& bytes, NoteSummary& note,
-                   UndoTree* tree, std::vector<Comment>* comments) {
+bool ReadNoteBytes(const std::string& bytes, NoteSummary& note, UndoTree* tree,
+                   std::vector<Comment>* comments) {
     // The parser reads from a file, so the bytes go in a temporary one
     std::error_code error;
     std::filesystem::path path = std::filesystem::temp_directory_path(error);

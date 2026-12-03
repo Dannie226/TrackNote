@@ -50,7 +50,8 @@ void DrawExportMenu(ExportController& exporter, const std::string& title,
 
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(),
                                 ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-        if (ImGui::BeginPopupModal("Export failed.", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        if (ImGui::BeginPopupModal("Export failed.", nullptr,
+                                   ImGuiWindowFlags_AlwaysAutoResize)) {
 
             ImGui::TextWrapped("%s", exporter.GetMessage().c_str());
             ImGui::Spacing();

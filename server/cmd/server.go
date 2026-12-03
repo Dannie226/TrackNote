@@ -42,6 +42,7 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 	}
 
 	strg := storage.NewFileStore(storage.NewS3Backend(awsCfg, "tracknote-bucket"))
+
 	hub := collab.NewCollabHub()
 
 	mux.Handle("/account/basic/", http.StripPrefix("/account/basic", basicAuthenticator.GetHandler()))

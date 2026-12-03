@@ -1,17 +1,16 @@
 #pragma once
 
 #include "abstrack/Launcher.hpp"
-#include "auth/Auth.hpp"
 #include "account/Collaboration.hpp"
+#include "auth/Auth.hpp"
 #include "auth/CollaborationSession.hpp"
 #include "auth/ProviderLogin.hpp"
+#include "docs/highlight.hpp"
 #include "editor/Autosave.hpp"
 #include "editor/Canvas.hpp"
 #include "editor/Overlay.hpp"
 #include "editor/SaveRules.hpp"
 #include "editor/ViewZoom.hpp"
-#include "recovery/RecoveryStore.hpp"
-#include "recovery/RestoreRules.hpp"
 #include "files/export/ExportController.hpp"
 #include "files/import/ImportController.hpp"
 #include "input/InputManager.h"
@@ -20,6 +19,8 @@
 #include "plugins/CanvasPluginHost.hpp"
 #include "plugins/PluginImporter.hpp"
 #include "plugins/PluginRuntime.hpp"
+#include "recovery/RecoveryStore.hpp"
+#include "recovery/RestoreRules.hpp"
 #include "server/Server.hpp"
 #include "settings/AppSettings.hpp"
 #include "settings/SettingsFile.hpp"
@@ -46,12 +47,19 @@ enum class Screen : uint8_t {
     Editor,
     Marketplace,
     Plugins,
-    Settings, // the app's settings, in tabs
-    Account,  // profile, password and account deletion
+    Manual,
+    Settings,
+    Account, // profile, password and account deletion
 };
 
 // The tabs on the Settings screen, in the order they're shown
-enum class SettingsTab : uint8_t { Saving, Shortcuts, Trackpad, Appearance, Phone };
+enum class SettingsTab : uint8_t {
+    Saving,
+    Shortcuts,
+    Trackpad,
+    Appearance,
+    Phone
+};
 
 struct SettingsUi {
     SettingsTab tab = SettingsTab::Saving; // the tab that's showing
@@ -77,8 +85,9 @@ struct LoginUi {
     char username[64] = "";
     char password[64] = "";
     std::string error;
-    std::string notice;       // good news, like "confirmation email sent"
-    bool registering = false; // the card creates an account instead of logging in
+    std::string notice; // good news, like "confirmation email sent"
+    bool registering =
+        false; // the card creates an account instead of logging in
     // provider icons loaded on the first frame. 0 if a
     // logo couldn't be loaded.
     uint32_t providerIcons[static_cast<int>(OAuthProvider::Count)] = {};
@@ -160,7 +169,13 @@ struct EditorUi {
     bool collaborationInitialized = false;
     bool collaborationReplayNeeded = false;
     std::future<std::pair<std::string, std::string>> collaborationDownload;
-    enum class CollaborationSave { Idle, DrainLocal, Pause, DrainServer, Upload };
+    enum class CollaborationSave {
+        Idle,
+        DrainLocal,
+        Pause,
+        DrainServer,
+        Upload
+    };
     CollaborationSave collaborationSave = CollaborationSave::Idle;
     std::future<std::string> collaborationPauseTask;
     std::future<CollaborationUpload> collaborationUploadTask;
@@ -174,7 +189,8 @@ struct EditorUi {
     bool collaborationLeaving = false;
     bool collaborationLeaveToLibrary = false;
     bool collaborationBusy() const {
-        return collaborationTask.valid() || collaborationDownload.valid() || collaborationLeaving ||
+        return collaborationTask.valid() || collaborationDownload.valid() ||
+               collaborationLeaving ||
                collaborationSave != CollaborationSave::Idle;
     }
     std::future<std::string> collaborationTask;
@@ -203,7 +219,7 @@ struct EditorUi {
     bool settingsCollapsed = false; // as of the last frame it was drawn
     bool focusSettings = false;     // uncollapse and focus it next frame
     SettingsUi settingsWindow;      // its tab, apart from the screen's
-    float headerWidth = 0.0f; // right-aligned header buttons, last frame
+    float headerWidth = 0.0f;       // right-aligned header buttons, last frame
     // The bars keep their full layout in a narrow window and scroll
     // instead. They end at barsRight, the window's edge or past it to fit
     // what the rows needed last frame (barsNeed), with this gap between
@@ -218,14 +234,14 @@ struct EditorUi {
     bool renaming = false; // the title is a text field
     char titleEdit[128] = "";
     std::string renameError;
-    std::string saveError; // why the last save failed, if it did
+    std::string saveError;  // why the last save failed, if it did
     bool autosaved = false; // the last save to disk was an autosave
     // A save to the cloud the server hasn't answered yet, and how the
     // last one for cloudNoteId went
     std::future<std::string> cloudSaving;
     std::string cloudNoteId;
     SharedRef<UndoTree::Node> cloudChange; // the change that was sent
-    NoteVersion cloudSending; // the whole version that was sent
+    NoteVersion cloudSending;              // the whole version that was sent
     std::string cloudError;
     bool cloudSaved = false;
     // The upload in flight, or the last one, was started by cloud autosave
@@ -276,18 +292,17 @@ struct EditorUi {
 
     bool showPluginCommands = false; // the Plugin commands window
     char pluginFilter[64] = "";
-    std::string pluginError; // why the last plugin command failed
-    double pageToastUntil = 0;    // show "Page N of M" until this time
-    int stripPage = -1; // page the previews were scrolled to last frame
-    bool quickView = false; // every page at once
-    char jumpTo[8] = "";    // a page number typed in quick view
-    bool readMode = false;  // the pad only reads: one finger drags the view
+    std::string pluginError;   // why the last plugin command failed
+    double pageToastUntil = 0; // show "Page N of M" until this time
+    int stripPage = -1;        // page the previews were scrolled to last frame
+    bool quickView = false;    // every page at once
+    char jumpTo[8] = "";       // a page number typed in quick view
+    bool readMode = false;     // the pad only reads: one finger drags the view
     bool mousePanning = false; // a middle button drag is moving the view
     // When a finger was last on the touchpad, ImGui seconds. The pad's own
     // scroll comes in as wheel turns too, so the wheel waits after it
     double padTouchedAt = -1.0;
     std::string jumpError;
-
 };
 
 struct PluginDownload {
@@ -347,6 +362,51 @@ struct PluginsUi {
     std::string sharingId;
     std::string shareMessage;
     bool shareFailed = false;
+};
+
+struct ManualUi {
+    enum LineType { Header1, Header2, Header3, NormalText };
+
+    struct LineEntry {
+        LineType type;
+        std::string_view line;
+    };
+
+    std::vector<LineEntry> lines;
+    std::string text;
+    std::vector<size_t> suffixArray;
+    std::vector<size_t> searchIndices;
+    size_t searchLen;
+    char searchBuf[256];
+    size_t searchIndex = 0;
+    bool shouldScroll = false;
+    bool shouldFocusSearch = false;
+    std::vector<std::pair<size_t, std::string>> manuals;
+    std::string manualName;
+
+    TextHighlighter highlighter;
+    //     std::vector<LineEntry> lines;
+    //     std::string text;
+    //     std::vector<size_t> suffixArray;
+    //     TextHighlighter highlighter;
+
+    ManualUi() { memset(searchBuf, 0, sizeof(searchBuf)); }
+
+    void Clear() {
+        lines.clear();
+        text.clear();
+        suffixArray.clear();
+        searchIndices.clear();
+        searchLen = 0;
+        memset(searchBuf, 0, sizeof(searchBuf));
+        searchIndex = 0;
+        shouldScroll = false;
+        shouldFocusSearch = false;
+        manualName.clear();
+        highlighter.Clear();
+    }
+
+    void ClearManualDirectory() { manuals.clear(); }
 };
 
 // The see-through layer over the screen (ScreenOverlay). Its drawing is
@@ -415,7 +475,7 @@ struct AccountUi {
     std::string passwordStatus;
     bool passwordError = false;
     std::future<std::string> passwordSending; // why it failed, if it did
-    char deleteConfirm[128] = ""; // the email, typed again
+    char deleteConfirm[128] = "";             // the email, typed again
     std::string deleteStatus;
     bool deleteError = false;
     std::future<std::string> deleteSending; // why it failed, if it did
@@ -426,8 +486,8 @@ struct AccountUi {
 // phone input (only Linux has it so far), or when the port was taken
 struct PhoneLink {
     bool available = false;
-    std::string error;      // why it isn't available, shown in place of the code
-    std::string token;      // the pairing code
+    std::string error; // why it isn't available, shown in place of the code
+    std::string token; // the pairing code
     uint16_t port = 0;
     std::function<bool()> connected; // a phone is paired right now
 };
@@ -459,11 +519,13 @@ struct App {
     EditorUi editorUi;
     MarketplaceUi marketplaceUi;
     PluginsUi pluginsUi;
+    ManualUi manualUi;
     AccountUi accountUi;
     AppSettings settings;
     SettingsUi settingsUi;
     SavePromptUi savePrompt;
     bool quitting = false; // the main loop ends after this frame
+    bool drawIntro = false;
 
     /*
      * Recovery copies of unsaved notes, with crash recovery on, and the
@@ -489,9 +551,9 @@ struct App {
     // The settings file (settings.json in the user's TrackNote folder),
     // empty when there's no folder to put it in
     std::string settingsPath;
-    SavedSettings writtenSettings;   // as of the last read or write
-    double settingsWrittenAt = 0.0;  // steady clock seconds, last write
-    std::string settingsError;       // why the file couldn't be read or written
+    SavedSettings writtenSettings;  // as of the last read or write
+    double settingsWrittenAt = 0.0; // steady clock seconds, last write
+    std::string settingsError;      // why the file couldn't be read or written
 
     // What the Settings screen shows, ready to compare or write
     SavedSettings CurrentSettings() const;
@@ -782,11 +844,14 @@ void DrawStrokes(ImDrawList* draw, ImVec2 min, const Camera& camera,
  * A page fitted between min and max: its background, strokes, and a bar
  * where each text box is. canvasSize is the part of the note it shows
  */
-void DrawPagePreview(ImDrawList* draw, ImVec2 min, ImVec2 max,
-                     const Page& page, Vector2 canvasSize,
+void DrawPagePreview(ImDrawList* draw, ImVec2 min, ImVec2 max, const Page& page,
+                     Vector2 canvasSize,
                      PageBackground background = PageBackground::Blank);
 void DrawMarketplaceScreen(App& app);
 void DrawPluginsScreen(App& app);
+
+void DrawManualScreen(App& app);
+bool DrawIntroManual(App& app, ManualUi& introManual);
 
 /*
  * How many plugins need a look: running ones that have logged errors,

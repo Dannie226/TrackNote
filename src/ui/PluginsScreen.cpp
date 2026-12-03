@@ -42,8 +42,7 @@ int PluginsNeedingAttention(const App& app) {
     return count;
 }
 
-static float WrappedHeight(ImFont* font, const std::string& text,
-                           float width) {
+static float WrappedHeight(ImFont* font, const std::string& text, float width) {
     return font->CalcTextSizeA(font->LegacySize, FLT_MAX, width, text.c_str())
         .y;
 }
@@ -74,8 +73,8 @@ static std::vector<Note> NotesFor(const App& app, const PluginInfo& info,
     std::vector<Note> notes;
     if (health == Health::Erroring) {
         int errors = app.pluginHost.ErrorCount(info.manifest.id);
-        std::string count = errors == 1 ? "1 error" : std::to_string(errors) +
-                                                          " errors";
+        std::string count =
+            errors == 1 ? "1 error" : std::to_string(errors) + " errors";
         notes.push_back({count + " since loading. Latest: " +
                              app.pluginHost.LastError(info.manifest.id),
                          Palette::Warning});
@@ -139,12 +138,11 @@ static void DrawRow(const App& app, ImVec2 pos, float width,
     std::string name =
         manifest.name.empty() ? FolderName(info.folder) : manifest.name;
     float textWidth = width - kRowPad * 2;
-    ui::DrawText(
-        draw, app.fonts.cardTitle, ImVec2(pos.x + kRowPad, pos.y + 12),
-        Palette::Text,
-        ui::Ellipsize(app.fonts.cardTitle, name,
-                      textWidth - statusWidth - 12 - buttonWidth)
-            .c_str());
+    ui::DrawText(draw, app.fonts.cardTitle, ImVec2(pos.x + kRowPad, pos.y + 12),
+                 Palette::Text,
+                 ui::Ellipsize(app.fonts.cardTitle, name,
+                               textWidth - statusWidth - 12 - buttonWidth)
+                     .c_str());
 
     std::string details;
     if (!manifest.version.empty()) {
@@ -197,9 +195,8 @@ static float DrawMessages(const App& app, ImVec2 pos, float width) {
     for (size_t i = first; i < entries.size(); i++) {
         const PluginLogEntry& entry = entries[i];
         std::string line = entry.pluginId + ": " + entry.message;
-        ImU32 color = entry.level == PluginLogLevel::Error
-                          ? Palette::Error
-                          : Palette::TextMuted;
+        ImU32 color = entry.level == PluginLogLevel::Error ? Palette::Error
+                                                           : Palette::TextMuted;
         ui::DrawText(draw, app.fonts.body, ImVec2(pos.x, y), color,
                      line.c_str(), width);
         y += WrappedHeight(app.fonts.body, line, width) + 4;
@@ -237,8 +234,7 @@ static void FinishSharing(App& app) {
     ui.shareFailed = !error.empty();
     ui.shareMessage = ui.shareFailed
                           ? "Couldn't share " + ui.sharingId + ": " + error
-                          : "Shared " + ui.sharingId +
-                                " on the plugin market";
+                          : "Shared " + ui.sharingId + " on the plugin market";
     if (!ui.shareFailed) {
         app.marketplaceUi.asked = false; // the market shows it next time
     }
@@ -300,7 +296,8 @@ void DrawPluginsScreen(App& app) {
         ui.folderError = OpenInFileManager(app.pluginsFolder)
                              ? ""
                              : "Couldn't open the file manager. The folder "
-                               "is " + app.pluginsFolder;
+                               "is " +
+                                   app.pluginsFolder;
     }
     ImGui::EndDisabled();
     ui::Tooltip("Put each plugin's folder in here, then press Reload");
@@ -364,10 +361,9 @@ void DrawPluginsScreen(App& app) {
                                      ? "RUNNING WITH ERRORS"
                                      : "RUNNING";
             float statusWidth = ui::Measure(app.fonts.badge, status).x + 12;
-            ImGui::SetCursorScreenPos(
-                ImVec2(start.x + kPad + inner - kRowPad - statusWidth - 8 -
-                           shareWidth,
-                       y + 10));
+            ImGui::SetCursorScreenPos(ImVec2(start.x + kPad + inner - kRowPad -
+                                                 statusWidth - 8 - shareWidth,
+                                             y + 10));
             ImGui::PushID(static_cast<int>(i));
             ImGui::BeginDisabled(ui.sharing.valid());
             if (ui::Button("##share-plugin", app.fonts, "", "Share", false,

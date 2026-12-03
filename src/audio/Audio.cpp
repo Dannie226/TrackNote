@@ -15,15 +15,14 @@
 
 namespace audio {
 
-    struct Recorder::Impl {
+struct Recorder::Impl {
 
-        ma_encoder encoder;
-        ma_device device;
-        bool encoderReady = false;
-        bool deviceReady = false;
-        std::atomic<uint64_t> frames{0};
-
-    };
+    ma_encoder encoder;
+    ma_device device;
+    bool encoderReady = false;
+    bool deviceReady = false;
+    std::atomic<uint64_t> frames{0};
+};
 
 static void OnCapture(ma_device* device, void*, const void* input,
                       ma_uint32 frameCount) {
@@ -180,7 +179,8 @@ std::string Player::Load(const std::filesystem::path& wav) {
     }
     impl->decoderReady = true;
     impl->rate = std::max<uint32_t>(1, impl->decoder.outputSampleRate);
-    ma_decoder_get_length_in_pcm_frames(&impl->decoder, &impl->length);
+    ma_decoder_get_length_in_pcm_frames(&impl->decoder,
+                                        (ma_uint64*)&impl->length);
 
     ma_device_config config = ma_device_config_init(ma_device_type_playback);
     config.playback.format = impl->decoder.outputFormat;

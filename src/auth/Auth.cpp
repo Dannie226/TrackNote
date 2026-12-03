@@ -69,15 +69,17 @@ bool PostCredentials(const std::string& url, const char* username,
     return true;
 }
 
-}  // namespace
+} // namespace
 
 bool IsValidSessionId(const std::string& id) {
-    if (id.size() < 16 || id.size() > 512) return false;
+    if (id.size() < 16 || id.size() > 512)
+        return false;
     for (char c : id) {
         bool allowed = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
                        (c >= '0' && c <= '9') || std::strchr("-._~+/=", c);
         // A NUL is "allowed" by strchr, which would match the terminator
-        if (!allowed || c == '\0') return false;
+        if (!allowed || c == '\0')
+            return false;
     }
     return true;
 }
@@ -97,7 +99,8 @@ bool RegisterAccount(const char* username, char* password, size_t passwordSize,
     // Collect every problem so the user sees them all at once
     std::string problems;
     auto addProblem = [&problems](const std::string& msg) {
-        if (!problems.empty()) problems += ". ";
+        if (!problems.empty())
+            problems += ". ";
         problems += msg;
     };
 
@@ -124,7 +127,8 @@ bool RegisterAccount(const char* username, char* password, size_t passwordSize,
 
     int complexity = 4; // TODO: Password complexity given by zxcvbn
     if (complexity < 1) {
-        message = "Password is too simple, complexity " + std::to_string(complexity) + " < 1";
+        message = "Password is too simple, complexity " +
+                  std::to_string(complexity) + " < 1";
         return false;
     }
 
@@ -151,7 +155,8 @@ bool RegisterAccount(const char* username, char* password, size_t passwordSize,
         return false;
     }
     if (status != 200 && status != 201) {
-        message = "Registration failed. Server error (" + std::to_string(status) + ")";
+        message = "Registration failed. Server error (" +
+                  std::to_string(status) + ")";
         return false;
     }
 
@@ -185,7 +190,8 @@ bool Authenticate(const char* username, char* password, size_t passwordSize,
     }
     if (response.status != 200) {
         Wipe(response.sessionCookie);
-        message = "Login failed (server error " + std::to_string(response.status) + ")";
+        message = "Login failed (server error " +
+                  std::to_string(response.status) + ")";
         return false;
     }
 

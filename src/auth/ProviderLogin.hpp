@@ -33,8 +33,7 @@ public:
      * so the user can pick again after closing the browser tab. False,
      * with message set, if the provider isn't supported yet
      */
-    bool Start(OAuthProvider provider, OidcIntent intent,
-               std::string& message);
+    bool Start(OAuthProvider provider, OidcIntent intent, std::string& message);
 
     // Stops the sign-in. Finished then reports it as cancelled
     void Cancel();

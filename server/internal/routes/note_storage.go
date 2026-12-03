@@ -3,6 +3,7 @@ package routes
 import (
 	"encoding/base64"
 	"encoding/json/v2"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -12,6 +13,7 @@ import (
 	"github.com/Dannie226/TrackNote/server/internal/middleware"
 	"github.com/Dannie226/TrackNote/server/internal/queries"
 	"github.com/Dannie226/TrackNote/server/internal/storage"
+	"github.com/jackc/pgx/v5"
 	"golang.org/x/time/rate"
 )
 
@@ -43,24 +45,28 @@ func UploadNoteFile(storage *storage.FileStore) http.HandlerFunc {
 
 		noteId, err := q.GetNoteID(r.Context(), userId, fileHash)
 
-		if err != nil {
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			logger.Error("Failed to get note id", "error", err)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 
-		collab, err := q.GetNoteCollab(r.Context(), noteId)
+		// If note doesn't exist, it cannot possibly be
+		// collaborating
+		if err == nil {
+			collab, err := q.GetNoteCollab(r.Context(), noteId)
 
-		if err != nil {
-			logger.Error("Failed to get if note is collaborating", "error", err)
-			w.WriteHeader(http.StatusInternalServerError)
-			return
-		}
+			if err != nil {
+				logger.Error("Failed to get if note is collaborating", "error", err)
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
 
-		if collab {
-			logger.Error("Note is being collaborated on")
-			w.WriteHeader(http.StatusInternalServerError)
-			return
+			if collab {
+				logger.Error("Note is being collaborated on")
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
 		}
 
 		err = storage.StoreNote(r.Context(), r.Body, fileName, userId, userSel, q)

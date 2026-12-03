@@ -12,11 +12,11 @@
 // An imported image on a note's canvas, and the GPU texture the UI made for it
 struct PlacedImage {
     FileImporter::Object object;
-    uint32_t texture = 0; // 0 until the UI uploads it
-    bool stale = true;    // bitmap changed, texture needs uploading again
-    int page = 0;         // the note page it sits on (0-based)
-    bool pending = false; // PDF/SVG not drawn yet, done when its page is shown
-    bool failed = false;  // drawing it failed, so don't keep trying
+    uint32_t texture = 0;  // 0 until the UI uploads it
+    bool stale = true;     // bitmap changed, texture needs uploading again
+    int page = 0;          // the note page it sits on (0-based)
+    bool pending = false;  // PDF/SVG not drawn yet, done when its page is shown
+    bool failed = false;   // drawing it failed, so don't keep trying
     uint64_t importId = 0; // images from one import share this
 };
 
@@ -41,7 +41,7 @@ struct PageTarget {
  * and placed on the next editor frame, when the open note is known
  */
 class ImportController {
-  public:
+public:
     /*
      * Reads the file and puts it in the middle of the canvas, scaled
      * down to fit. Returns false if the type isn't supported or the
@@ -90,7 +90,8 @@ class ImportController {
     // Index of the selected image if it is on this page, or -1
     int SelectedIndex(const std::string& noteId, int page);
 
-    bool MoveSelected(const std::string& noteId, int page, double dx, double dy);
+    bool MoveSelected(const std::string& noteId, int page, double dx,
+                      double dy);
     bool RemoveSelected(const std::string& noteId, int page);
 
     // Takes off what the last import added (all the pages of a PDF).
@@ -117,7 +118,7 @@ class ImportController {
     void RenameNote(const std::string& from, const std::string& to);
     const std::string& GetMessage() const { return message; }
 
-  private:
+private:
     struct NoteImages {
         FileImporter importer;
         std::vector<PlacedImage> images;
@@ -129,7 +130,8 @@ class ImportController {
     bool RemoveAt(NoteImages& note, size_t index);
     // Where a new image goes on its page, and its size, for the canvas
     void Place(FileImporter::Object& object, FileImporter::AssetType type,
-               const NoteImages& note, int page, const ScreenRect& canvas) const;
+               const NoteImages& note, int page,
+               const ScreenRect& canvas) const;
 
     double scale = 1.0;
     std::map<std::string, NoteImages> notes;

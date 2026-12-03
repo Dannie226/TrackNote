@@ -7,9 +7,9 @@
 #include "auth/Wipe.hpp"
 
 #include <algorithm>
+#include <cfloat>
 #include <chrono>
 #include <cstdio>
-#include <cfloat>
 #include <string>
 #include <vector>
 
@@ -93,8 +93,8 @@ void DrawSavingSettings(App& app) {
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
                            "There's no TrackNote folder to keep copies in");
     } else if (settings.crashRecovery && !app.recoveryError.empty()) {
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error),
-                           "%s", app.recoveryError.c_str());
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Error), "%s",
+                           app.recoveryError.c_str());
     }
 }
 
@@ -194,9 +194,9 @@ static void CopyRow(const std::string& text, const std::string& note = "") {
 void DrawPhoneSettings(App& app) {
     const PhoneLink& phone = app.phoneLink;
     if (!phone.available) {
-        ImGui::PushStyleColor(ImGuiCol_Text,
-                              phone.error.empty() ? Palette::TextMuted
-                                                  : Palette::Error);
+        ImGui::PushStyleColor(ImGuiCol_Text, phone.error.empty()
+                                                 ? Palette::TextMuted
+                                                 : Palette::Error);
         ImGui::TextWrapped("%s", phone.error.empty()
                                      ? "Phone input isn't available on this "
                                        "computer yet."
@@ -223,9 +223,8 @@ void DrawPhoneSettings(App& app) {
 
     ImGui::Dummy(ImVec2(0, 8));
     bool connected = phone.connected && phone.connected();
-    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted),
-                       "%s", connected ? "Phone connected"
-                                       : "Waiting for a phone");
+    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::TextMuted), "%s",
+                       connected ? "Phone connected" : "Waiting for a phone");
 }
 
 void DrawTrackpadSettings(App& app) {
@@ -290,8 +289,7 @@ static const TabInfo kTabs[] = {
  * in a card; in the editor's window they're plain, under the subtitle.
  * A jump selects ui.tab once, then clicks pick tabs as usual
  */
-static void DrawTabs(App& app, SettingsUi& ui, bool inEditor,
-                     float cardWidth) {
+static void DrawTabs(App& app, SettingsUi& ui, bool inEditor, float cardWidth) {
     // Settings save on their own, so a file that can't be read or written
     // is the one thing to say here
     if (!app.settingsError.empty()) {
@@ -303,8 +301,8 @@ static void DrawTabs(App& app, SettingsUi& ui, bool inEditor,
         return;
     }
     for (const TabInfo& info : kTabs) {
-        std::string label = std::string(info.icon) + "  " + info.name +
-                            "###" + info.name;
+        std::string label =
+            std::string(info.icon) + "  " + info.name + "###" + info.name;
         ImGuiTabItemFlags flags = ui.jump && ui.tab == info.tab
                                       ? ImGuiTabItemFlags_SetSelected
                                       : ImGuiTabItemFlags_None;
@@ -372,8 +370,7 @@ void DrawSettingsWindow(App& app) {
         ImGui::SetNextWindowFocus();
         ui.focusSettings = false;
     }
-    bool visible = ImGui::Begin("Settings###editor-settings",
-                                &ui.showSettings,
+    bool visible = ImGui::Begin("Settings###editor-settings", &ui.showSettings,
                                 ImGuiWindowFlags_AlwaysAutoResize);
     ui.settingsCollapsed = ImGui::IsWindowCollapsed();
     if (visible) {
@@ -412,6 +409,5 @@ void DrawSettingsScreen(App& app) {
     DrawTabs(app, app.settingsUi, false, cardWidth);
     ImGui::EndGroup();
     ImGui::EndChild();
-    StopRebindingUnlessShown(app,
-                             app.settingsUi.tab == SettingsTab::Shortcuts);
+    StopRebindingUnlessShown(app, app.settingsUi.tab == SettingsTab::Shortcuts);
 }

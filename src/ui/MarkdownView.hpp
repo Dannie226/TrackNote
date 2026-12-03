@@ -10,4 +10,4 @@
  * With a null draw list it only measures
  */
 ImVec2 DrawMarkdown(ImDrawList* draw, const Fonts& fonts, ImVec2 pos,
-                   float width, float size, const std::string& text);
+                    float width, float size, const std::string& text);

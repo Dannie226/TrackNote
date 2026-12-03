@@ -38,7 +38,7 @@ inline bool operator!=(const SavedSettings& a, const SavedSettings& b) {
 
 // What the absolute tracking app keeps. Tracking itself always starts off
 struct SavedTracking {
-    Area screenArea;   // from the desktop's top-left, like its GUI
+    Area screenArea; // from the desktop's top-left, like its GUI
     Area trackpadArea = {0.5f, 0.5f, 1.0f, 1.0f};
     float rotation = 0.0f;
     bool lockAspectRatio = false;

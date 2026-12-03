@@ -80,8 +80,7 @@ std::string SendUsernameChange(const ServerClient& server,
 /*
  * Why the new email can't be used, or empty if it can
  */
-std::string NewEmailError(const std::string& current,
-                          const std::string& next);
+std::string NewEmailError(const std::string& current, const std::string& next);
 
 // A pasted code without spaces or line breaks. The code is long, so an
 // email app may wrap it

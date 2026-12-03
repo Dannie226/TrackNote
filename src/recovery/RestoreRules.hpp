@@ -19,10 +19,10 @@ enum class RestoreKind : unsigned char {
 
 // The app as it is now, for the copy's note
 struct RestoreContext {
-    std::string notesFolder;  // the library's, empty for sample notes
+    std::string notesFolder; // the library's, empty for sample notes
     bool signedIn = false;
-    bool noteExists = false;  // in the library, the same kind as the copy
-    bool viewOnly = false;    // the note is shared to read
+    bool noteExists = false; // in the library, the same kind as the copy
+    bool viewOnly = false;   // the note is shared to read
 };
 
 RestoreKind HowToRestore(const RecoveryCopy& copy,

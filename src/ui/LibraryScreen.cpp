@@ -4,10 +4,10 @@
 
 #include "account/Account.hpp"
 #include "account/CloudNotes.hpp"
-#include "model/DiskNoteSource.hpp"
-#include <cstdio>
 #include "account/SharedNotes.hpp"
 #include "file/NoteFile.hpp"
+#include "model/DiskNoteSource.hpp"
+#include <cstdio>
 
 #include <algorithm>
 #include <chrono>
@@ -87,17 +87,21 @@ static bool CopyNameTaken(App& app, const std::string& file) {
 
 static void AskToCopy(App& app, const NoteSummary* note, CopyUi::Kind kind) {
     CopyUi& ui = app.libraryUi.copying;
-    if (ui.task.valid()) return;
+    if (ui.task.valid())
+        return;
     ui.kind = kind;
     ui.sourceId = note ? note->id : "";
-    ui.file = note ? (kind == CopyUi::Kind::Shared ? SharedNoteFile(*note)
-                          : kind == CopyUi::Kind::Owned ? app.library.CloudFile(note->id)
-                                                       : note->id) : "";
+    ui.file =
+        note ? (kind == CopyUi::Kind::Shared  ? SharedNoteFile(*note)
+                : kind == CopyUi::Kind::Owned ? app.library.CloudFile(note->id)
+                                              : note->id)
+             : "";
     ui.owner = note ? note->owner.id : "";
     ui.folder.clear();
     if (kind == CopyUi::Kind::Local || kind == CopyUi::Kind::Owned) {
         auto slash = ui.file.rfind('/');
-        if (slash != std::string::npos) ui.folder = ui.file.substr(0, slash);
+        if (slash != std::string::npos)
+            ui.folder = ui.file.substr(0, slash);
     }
     std::string base = "Copy of " + (note ? note->title : "Public note");
     std::string title = base;
@@ -112,7 +116,8 @@ static void AskToCopy(App& app, const NoteSummary* note, CopyUi::Kind kind) {
     ui.open = true;
 }
 
-static void ShowCopyDestination(App& app, bool cloud, const std::string& folder) {
+static void ShowCopyDestination(App& app, bool cloud,
+                                const std::string& folder) {
     auto& ui = app.libraryUi;
     ui.query.view = cloud ? LibraryView::Cloud : LibraryView::All;
     ui.query.folderId = cloud ? "" : folder;
@@ -123,7 +128,8 @@ static void ShowCopyDestination(App& app, bool cloud, const std::string& folder)
 
 static void DrawCopyDialog(App& app) {
     CopyUi& ui = app.libraryUi.copying;
-    if (ui.task.valid() && ui.task.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+    if (ui.task.valid() && ui.task.wait_for(std::chrono::seconds(0)) ==
+                               std::future_status::ready) {
         std::string error = ui.task.get();
         if (ui.session == app.sessionGeneration) {
             ui.error = error;
@@ -136,9 +142,12 @@ static void DrawCopyDialog(App& app) {
             }
         }
     }
-    if (ui.open && !ImGui::IsPopupOpen("Copy note")) ImGui::OpenPopup("Copy note");
+    if (ui.open && !ImGui::IsPopupOpen("Copy note"))
+        ImGui::OpenPopup("Copy note");
     ImGui::SetNextWindowSize(ImVec2(460, 0));
-    if (!ImGui::BeginPopupModal("Copy note", nullptr, ImGuiWindowFlags_NoResize)) return;
+    if (!ImGui::BeginPopupModal("Copy note", nullptr,
+                                ImGuiWindowFlags_NoResize))
+        return;
     if (!ui.open || ui.session != app.sessionGeneration) {
         ui.open = false;
         ImGui::CloseCurrentPopup();
@@ -147,15 +156,22 @@ static void DrawCopyDialog(App& app) {
     }
     bool local = ui.kind == CopyUi::Kind::Local;
     bool busy = ui.task.valid();
-    ImGui::TextWrapped("%s", local ? "Copy the last saved file on this computer. Unsaved edits are not included."
-                                             : "Copy the version saved on the server into your cloud account.");
-    if (!ui.file.empty()) ImGui::TextWrapped("Source: %s", ui.file.c_str());
-    ImGui::TextWrapped("Destination: %s / %s", local ? "This computer" : "My Cloud",
+    ImGui::TextWrapped(
+        "%s",
+        local
+            ? "Copy the last saved file on this computer. Unsaved edits are "
+              "not included."
+            : "Copy the version saved on the server into your cloud account.");
+    if (!ui.file.empty())
+        ImGui::TextWrapped("Source: %s", ui.file.c_str());
+    ImGui::TextWrapped("Destination: %s / %s",
+                       local ? "This computer" : "My Cloud",
                        ui.folder.empty() ? "Library" : ui.folder.c_str());
     ImGui::BeginDisabled(busy);
     if (ui.kind == CopyUi::Kind::Public) {
         ImGui::SetNextItemWidth(-1);
-        ImGui::InputTextWithHint("##public-source", "Public note link or ID", ui.publicLink, sizeof(ui.publicLink));
+        ImGui::InputTextWithHint("##public-source", "Public note link or ID",
+                                 ui.publicLink, sizeof(ui.publicLink));
     }
     ImGui::SetNextItemWidth(-1);
     ImGui::InputText("##copy-name", ui.name, sizeof(ui.name));
@@ -170,18 +186,27 @@ static void DrawCopyDialog(App& app) {
     if (copy) {
         std::string title = ui.name;
         auto first = title.find_first_not_of(' ');
-        title = first == std::string::npos ? "" : title.substr(first, title.find_last_not_of(' ') - first + 1);
+        title =
+            first == std::string::npos
+                ? ""
+                : title.substr(first, title.find_last_not_of(' ') - first + 1);
         std::string destination = CopyDestination(ui, title);
         std::string publicId = ParsePublicNoteId(ui.publicLink);
         ui.error.clear();
-        if (title.empty() || title.find('/') != std::string::npos || !DiskNoteSource::IsSafeNoteId(destination))
+        if (title.empty() || title.find('/') != std::string::npos ||
+            !DiskNoteSource::IsSafeNoteId(destination))
             ui.error = "Enter a valid note name without path separators.";
-        else if (CopyNameTaken(app, destination)) ui.error = "A note with that name already exists.";
-        else if (!local && !app.server.Ready()) ui.error = "Sign in to copy notes in the cloud.";
-        else if (ui.kind == CopyUi::Kind::Public && publicId.empty()) ui.error = "Enter a public note ID or TrackNote public link.";
+        else if (CopyNameTaken(app, destination))
+            ui.error = "A note with that name already exists.";
+        else if (!local && !app.server.Ready())
+            ui.error = "Sign in to copy notes in the cloud.";
+        else if (ui.kind == CopyUi::Kind::Public && publicId.empty())
+            ui.error = "Enter a public note ID or TrackNote public link.";
         else if (local) {
-            if (app.library.CopyLocalNote(ui.sourceId, destination, app.now).empty())
-                ui.error = "Couldn't copy the saved note. Check the name and folder permissions.";
+            if (app.library.CopyLocalNote(ui.sourceId, destination, app.now)
+                    .empty())
+                ui.error = "Couldn't copy the saved note. Check the name and "
+                           "folder permissions.";
             else {
                 ShowCopyDestination(app, false, ui.folder);
                 ui.notice = "Copy created on this computer.";
@@ -189,16 +214,22 @@ static void DrawCopyDialog(App& app) {
                 ImGui::CloseCurrentPopup();
             }
         } else {
-            ui.task = std::async(std::launch::async,
-                [server = app.server, kind = ui.kind, file = ui.file, owner = ui.owner, publicId, destination] {
-                    if (kind == CopyUi::Kind::Public) return CopyPublicNote(server, publicId, destination);
-                    if (kind == CopyUi::Kind::Shared) return CopySharedNote(server, file, owner, destination);
+            ui.task = std::async(
+                std::launch::async,
+                [server = app.server, kind = ui.kind, file = ui.file,
+                 owner = ui.owner, publicId, destination] {
+                    if (kind == CopyUi::Kind::Public)
+                        return CopyPublicNote(server, publicId, destination);
+                    if (kind == CopyUi::Kind::Shared)
+                        return CopySharedNote(server, file, owner, destination);
                     return CopyOwnedNote(server, file, destination);
                 });
         }
     }
-    if (busy) ImGui::TextUnformatted("Copying...");
-    if (!ui.error.empty()) ImGui::TextWrapped("%s", ui.error.c_str());
+    if (busy)
+        ImGui::TextUnformatted("Copying...");
+    if (!ui.error.empty())
+        ImGui::TextWrapped("%s", ui.error.c_str());
     ImGui::EndPopup();
 }
 
@@ -215,7 +246,8 @@ static float DrawHeader(App& app, ImVec2 origin, float width) {
         "You have " + std::to_string(app.library.CountNotes("")) + where;
 
     float folderWidth = ui::Measure(app.fonts.medium, "Notes Folder").x + 64;
-    float publicWidth = ui::Measure(app.fonts.medium, "Copy public note...").x + 24;
+    float publicWidth =
+        ui::Measure(app.fonts.medium, "Copy public note...").x + 24;
     float newWidth = ui::Measure(app.fonts.medium, "New Note").x + 64;
     float searchWidth = std::min(260.0f, std::max(140.0f, width * 0.22f));
     float actions = folderWidth + publicWidth + newWidth + searchWidth + 36;
@@ -223,10 +255,10 @@ static float DrawHeader(App& app, ImVec2 origin, float width) {
     // path in the summary is cut short to make room
     float room = width - 2 * kPad - 24 - actions;
     bool oneRow =
-        room >= std::max(160.0f, ui::Measure(app.fonts.heading,
-                                              greeting.c_str()).x);
-    summary = ui::Ellipsize(app.fonts.body, summary,
-                            oneRow ? room : width * 0.4f);
+        room >=
+        std::max(160.0f, ui::Measure(app.fonts.heading, greeting.c_str()).x);
+    summary =
+        ui::Ellipsize(app.fonts.body, summary, oneRow ? room : width * 0.4f);
     float height = oneRow ? kHeaderHeight : kTallHeaderHeight;
     draw->AddRectFilled(origin, ImVec2(origin.x + width, origin.y + height),
                         Palette::HeaderBg);
@@ -305,8 +337,8 @@ static float DrawFilterBar(App& app, ImVec2 origin, float width) {
     float viewsWidth = kPad;
     for (const ViewChip& chip : views) {
         bool star = chip.view == LibraryView::Favorites;
-        viewsWidth +=
-            ui::Measure(app.fonts.body, chip.label).x + 20 + (star ? 16 : 0) + 8;
+        viewsWidth += ui::Measure(app.fonts.body, chip.label).x + 20 +
+                      (star ? 16 : 0) + 8;
     }
     float controlsWidth = sortWidth + 178 + kPad; // from the order button
     float inner = std::max(width, viewsWidth + 16 + controlsWidth);
@@ -657,7 +689,6 @@ struct MoveUi {
     std::string noteId;
     std::string folder;
     std::string error;
-
 };
 
 static MoveUi gMove;
@@ -669,53 +700,49 @@ static void AskToMove(const NoteSummary& note) {
     gMove.folder = note.folderId;
     gMove.error.clear();
     gMove.askToOpen = true;
-
 }
 
-static void ListFolders(App& app, const std::string& parent, int depth, std::vector<std::pair<const Folder*, int>>& out) {
+static void ListFolders(App& app, const std::string& parent, int depth,
+                        std::vector<std::pair<const Folder*, int>>& out) {
 
     if (depth > 16) {
 
         return;
-
     }
 
     for (const Folder* folder : app.library.ChildFolders(parent)) {
 
         out.push_back({folder, depth});
         ListFolders(app, folder->id, depth + 1, out);
-
     }
-
 }
 
-static std::string MoveNote(App& app, const NoteSummary& note, const std::string& folder) {
+static std::string MoveNote(App& app, const NoteSummary& note,
+                            const std::string& folder) {
 
     if (app.library.IsOnServer(note.id)) {
 
         return "Only notes on this computer can be moved";
-
     }
 
     if (folder == note.folderId) {
 
         return "It's already in that folder";
-
     }
 
-    std::string name = note.id.substr(note.id.rfind('/') == std::string::npos ? 0 : note.id.rfind('/') + 1);
+    std::string name = note.id.substr(
+        note.id.rfind('/') == std::string::npos ? 0 : note.id.rfind('/') + 1);
     std::string dest = (folder.empty() ? "" : folder + "/") + name;
 
     if (!DiskNoteSource::IsSafeNoteId(dest)) {
 
         return "Cannot use that folder";
-
     }
 
     if (CopyNameTaken(app, dest)) {
 
-        return "A note of the same name already exists in that folder. Please rename one of the files and try again";
-
+        return "A note of the same name already exists in that folder. Please "
+               "rename one of the files and try again";
     }
 
     std::string title = note.title;
@@ -723,13 +750,12 @@ static std::string MoveNote(App& app, const NoteSummary& note, const std::string
     if (app.MoveNote(note.id, folder).empty()) {
 
         return "Couldn't move the note. Check the folder permissions";
-
     }
 
-    gMoveNotice = "Moved \"" + title + "\" to " + (folder.empty() ? std::string("My Library") : folder) + ".";
+    gMoveNotice = "Moved \"" + title + "\" to " +
+                  (folder.empty() ? std::string("My Library") : folder) + ".";
     ShowCopyDestination(app, false, folder);
     return "";
-
 }
 
 static void DrawMoveDialog(App& app) {
@@ -738,15 +764,14 @@ static void DrawMoveDialog(App& app) {
 
         ImGui::OpenPopup("Move note");
         gMove.askToOpen = false;
-
     }
 
     ImGui::SetNextWindowSize(ImVec2(420, 0));
 
-    if (!ImGui::BeginPopupModal("Move note", nullptr, ImGuiWindowFlags_NoResize)) {
+    if (!ImGui::BeginPopupModal("Move note", nullptr,
+                                ImGuiWindowFlags_NoResize)) {
 
         return;
-
     }
 
     const NoteSummary* note = app.library.FindNote(gMove.noteId);
@@ -756,7 +781,6 @@ static void DrawMoveDialog(App& app) {
         ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
         return;
-
     }
 
     ImGui::TextWrapped("Move \"%s\" to:", note->title.c_str());
@@ -768,7 +792,6 @@ static void DrawMoveDialog(App& app) {
     if (ImGui::Selectable("My Library", gMove.folder.empty())) {
 
         gMove.folder.clear();
-
     }
 
     for (const auto& [folder, depth] : folders) {
@@ -776,15 +799,14 @@ static void DrawMoveDialog(App& app) {
         ImGui::PushID(folder->id.c_str());
         ImGui::Indent(14.0 * (depth + 1));
 
-        if (ImGui::Selectable(folder->name.c_str(), gMove.folder == folder->id)) {
+        if (ImGui::Selectable(folder->name.c_str(),
+                              gMove.folder == folder->id)) {
 
             gMove.folder = folder->id;
-
         }
 
         ImGui::Unindent(14.0 * (depth + 1));
         ImGui::PopID();
-
     }
 
     ImGui::EndChild();
@@ -795,18 +817,17 @@ static void DrawMoveDialog(App& app) {
     ImGui::EndDisabled();
     ImGui::SameLine();
 
-    bool cancel = ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape);
+    bool cancel =
+        ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape);
 
     if (same) {
 
         ImGui::TextDisabled("It's already in that folder");
-
     }
 
     if (!gMove.error.empty()) {
 
         ImGui::TextWrapped("%s", gMove.error.c_str());
-
     }
 
     if (move) {
@@ -817,18 +838,15 @@ static void DrawMoveDialog(App& app) {
 
             gMove.noteId.clear();
             ImGui::CloseCurrentPopup();
-
         }
 
     } else if (cancel) {
 
         gMove.noteId.clear();
         ImGui::CloseCurrentPopup();
-
     }
 
     ImGui::EndPopup();
-
 }
 
 // What can be done to a note besides opening it. Notes shared with the
@@ -844,7 +862,8 @@ static void DrawNoteMenu(App& app, const NoteSummary& note) {
         ImGui::TextDisabled("Only the owner can delete this note");
     }
     if (onDevice && UsingDisk(app) &&
-        ImGui::MenuItem("Copy on this computer...", nullptr, false, !app.libraryUi.copying.task.valid()))
+        ImGui::MenuItem("Copy on this computer...", nullptr, false,
+                        !app.libraryUi.copying.task.valid()))
         AskToCopy(app, &note, CopyUi::Kind::Local);
     if (onDevice && UsingDisk(app) && ImGui::MenuItem("Move to folder...")) {
         AskToMove(note);
@@ -852,8 +871,10 @@ static void DrawNoteMenu(App& app, const NoteSummary& note) {
     bool shared = library.IsOnServer(note.id) && !cloudOnly;
     if ((library.IsInCloud(note.id) || shared) &&
         ImGui::MenuItem("Copy in cloud...", nullptr, false,
-                        app.server.Ready() && !app.libraryUi.copying.task.valid()))
-        AskToCopy(app, &note, shared ? CopyUi::Kind::Shared : CopyUi::Kind::Owned);
+                        app.server.Ready() &&
+                            !app.libraryUi.copying.task.valid()))
+        AskToCopy(app, &note,
+                  shared ? CopyUi::Kind::Shared : CopyUi::Kind::Owned);
     if (cloudOnly && ImGui::MenuItem("Download to this computer")) {
         app.OpenNote(note.id);
     }
@@ -872,7 +893,8 @@ static void DrawNoteMenu(App& app, const NoteSummary& note) {
 // Right after the card or row's button: a right click opens the menu,
 // and hovering says where the note is from
 static void NoteItemExtras(App& app, const NoteSummary& note) {
-    ImGui::OpenPopupOnItemClick("##note-menu", ImGuiPopupFlags_MouseButtonRight);
+    ImGui::OpenPopupOnItemClick("##note-menu",
+                                ImGuiPopupFlags_MouseButtonRight);
     if (app.library.IsCloudOnly(note.id)) {
         ImGui::SetItemTooltip("Only in your cloud. Open it to download it to "
                               "this computer");
@@ -937,8 +959,7 @@ static void DrawCard(App& app, ImVec2 pos, float width,
     DrawTags(app, draw, ImVec2(pos.x + 16, footerY), textStart - 8, note);
     DrawFavoriteStar(app, ImVec2(pos.x + width - 24, pos.y + 24), hovered,
                      note);
-    DrawMenuButton(app, ImVec2(pos.x + width - 52, pos.y + 24), hovered,
-                   note);
+    DrawMenuButton(app, ImVec2(pos.x + width - 52, pos.y + 24), hovered, note);
     ImGui::PopID();
 }
 
@@ -1025,9 +1046,8 @@ static void DrawNotes(App& app, float width,
 // library first shows and each time either view is picked
 static void UpdateSharedNotes(App& app) {
     LibraryUi& ui = app.libraryUi;
-    if (ui.sharedFetch.valid() &&
-        ui.sharedFetch.wait_for(std::chrono::seconds(0)) ==
-            std::future_status::ready) {
+    if (ui.sharedFetch.valid() && ui.sharedFetch.wait_for(std::chrono::seconds(
+                                      0)) == std::future_status::ready) {
         SharedFetch result = ui.sharedFetch.get();
         ui.sharedError = result.error;
         if (result.error.empty()) {
@@ -1049,9 +1069,8 @@ static void UpdateSharedNotes(App& app) {
 // A downloaded note becomes a canvas, which OpenNote then opens like
 // any other
 static void FinishDownload(App& app) {
-    if (!app.download.valid() ||
-        app.download.wait_for(std::chrono::seconds(0)) !=
-            std::future_status::ready) {
+    if (!app.download.valid() || app.download.wait_for(std::chrono::seconds(
+                                     0)) != std::future_status::ready) {
         return;
     }
     NoteDownload result = app.download.get();
@@ -1162,8 +1181,8 @@ static void DrawDeleteDialog(App& app) {
     bool confirmed = ImGui::Button("Delete");
     ImGui::PopStyleColor(3);
     ImGui::SameLine();
-    bool cancelled = ImGui::Button("Cancel") ||
-                     ImGui::IsKeyPressed(ImGuiKey_Escape);
+    bool cancelled =
+        ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape);
 
     if (confirmed) {
         std::string id = note->id;
@@ -1209,19 +1228,21 @@ void DrawLibraryScreen(App& app) {
     if (!app.libraryUi.copying.notice.empty()) {
         ImGui::SetCursorPosX(kPad);
         ImGui::TextWrapped("%s", app.libraryUi.copying.notice.c_str());
-        if (app.libraryUi.copying.cloudNotice && !app.libraryUi.sharedError.empty()) {
+        if (app.libraryUi.copying.cloudNotice &&
+            !app.libraryUi.sharedError.empty()) {
             ImGui::SetCursorPosX(kPad);
-            ImGui::TextWrapped("The copy was created, but the list could not be refreshed.");
+            ImGui::TextWrapped(
+                "The copy was created, but the list could not be refreshed.");
             ImGui::SetCursorPosX(kPad);
-            if (ImGui::Button("Refresh notes")) app.libraryUi.refreshShared = true;
+            if (ImGui::Button("Refresh notes"))
+                app.libraryUi.refreshShared = true;
         }
     }
     if (!gMoveNotice.empty()) {
         ImGui::SetCursorPosX(kPad);
         ImGui::TextWrapped("%s", gMoveNotice.c_str());
     }
-    if (query.view == LibraryView::Shared ||
-        query.view == LibraryView::Cloud) {
+    if (query.view == LibraryView::Shared || query.view == LibraryView::Cloud) {
         const std::string& error = app.libraryUi.sharedError;
         ImGui::SetCursorPosX(kPad);
         if (!app.server.Ready()) {
@@ -1239,21 +1260,20 @@ void DrawLibraryScreen(App& app) {
         !app.libraryUi.deleteError.empty()) {
         bool deleting = app.libraryUi.cloudDelete.valid();
         ImGui::SetCursorPosX(kPad);
-        ImGui::TextColored(
-            ImGui::ColorConvertU32ToFloat4(deleting ? Palette::TextMuted
-                                                    : Palette::Error),
-            "%s",
-            deleting ? "Deleting from the cloud..."
-                     : app.libraryUi.deleteError.c_str());
+        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(
+                               deleting ? Palette::TextMuted : Palette::Error),
+                           "%s",
+                           deleting ? "Deleting from the cloud..."
+                                    : app.libraryUi.deleteError.c_str());
     }
     if (app.download.valid() || !app.downloadError.empty()) {
         ImGui::SetCursorPosX(kPad);
         ImGui::TextColored(
-            ImGui::ColorConvertU32ToFloat4(app.download.valid()
-                                               ? Palette::TextMuted
-                                               : Palette::Error),
-            "%s", app.download.valid() ? "Downloading the note..."
-                                       : app.downloadError.c_str());
+            ImGui::ColorConvertU32ToFloat4(
+                app.download.valid() ? Palette::TextMuted : Palette::Error),
+            "%s",
+            app.download.valid() ? "Downloading the note..."
+                                 : app.downloadError.c_str());
     }
     ImGui::SetCursorPosX(kPad);
     ImGui::Dummy(ImVec2(0, 4));

@@ -98,8 +98,8 @@ void DrawUndoHistory(Canvas& canvas, bool& open,
     constexpr float kColumn = 16.0f;
     ImDrawList* draw = ImGui::GetWindowDrawList();
     ImVec2 origin = ImGui::GetCursorScreenPos();
-    float width = std::max(ImGui::GetContentRegionAvail().x,
-                           columns * kColumn + 120.0f);
+    float width =
+        std::max(ImGui::GetContentRegionAvail().x, columns * kColumn + 120.0f);
     float textX = origin.x + columns * kColumn + 8.0f;
     auto Dot = [&](const Row& row, int i) {
         return ImVec2(origin.x + kColumn / 2 + row.column * kColumn,
@@ -154,9 +154,9 @@ void DrawUndoHistory(Canvas& canvas, bool& open,
         }
         float textY = top.y + (kRow - ImGui::GetTextLineHeight()) / 2;
         draw->AddText(ImVec2(textX, textY),
-                      isCurrent    ? Palette::Accent
-                      : isApplied  ? Palette::Text
-                                   : Palette::TextMuted,
+                      isCurrent   ? Palette::Accent
+                      : isApplied ? Palette::Text
+                                  : Palette::TextMuted,
                       label.c_str());
     }
     // Gives the window the rows' size so it scrolls

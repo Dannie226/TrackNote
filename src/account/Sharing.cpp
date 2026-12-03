@@ -59,10 +59,10 @@ static std::string Post(const ServerClient& server, const char* path,
 }
 
 static json ShareBody(const std::string& noteName, const Share& share) {
-    return {{"note_name", noteName},
-            {"share_email", share.email},
-            {"permission_level",
-             share.role == Role::Editor ? "Editor" : "Viewer"}};
+    return {
+        {"note_name", noteName},
+        {"share_email", share.email},
+        {"permission_level", share.role == Role::Editor ? "Editor" : "Viewer"}};
 }
 
 std::string SendShare(const ServerClient& server, const std::string& noteName,
@@ -75,8 +75,8 @@ std::string SendRoleChange(const ServerClient& server,
     return Post(server, "/notes/update_share", ShareBody(noteName, share));
 }
 
-std::string SendUnshare(const ServerClient& server,
-                        const std::string& noteName, const std::string& email) {
+std::string SendUnshare(const ServerClient& server, const std::string& noteName,
+                        const std::string& email) {
     return Post(server, "/notes/unshare",
                 {{"note_name", noteName}, {"share_email", email}});
 }
@@ -91,8 +91,7 @@ bool ParseSharedWith(const std::string& body, std::vector<Share>& out) {
                 continue;
             }
             shares.push_back({person.at("email").get<std::string>(),
-                              level == "Editor" ? Role::Editor
-                                                : Role::Viewer});
+                              level == "Editor" ? Role::Editor : Role::Viewer});
         }
     } catch (const json::exception&) {
         return false;
@@ -106,8 +105,7 @@ std::string FetchSharedWith(const ServerClient& server,
                             std::vector<Share>& out) {
     ServerResponse response;
     std::string error = RequestError(
-        server.get("/notes/shared_with/" + EscapePathPart(noteName),
-                   response),
+        server.get("/notes/shared_with/" + EscapePathPart(noteName), response),
         response);
     if (error.empty() && !ParseSharedWith(response.body, out)) {
         error = "The server's share list couldn't be read";
@@ -126,8 +124,7 @@ static bool IsPublicId(const std::string& id) {
 std::string FetchPublicState(const ServerClient& server,
                              const std::string& noteName, PublicState& out) {
     ServerResponse response;
-    if (!server.get("/notes/public_id/" + EscapePathPart(noteName),
-                    response)) {
+    if (!server.get("/notes/public_id/" + EscapePathPart(noteName), response)) {
         return "Couldn't reach the server";
     }
     if (response.status != 200) {
@@ -141,8 +138,8 @@ std::string FetchPublicState(const ServerClient& server,
     return "";
 }
 
-std::string SendPublish(const ServerClient& server,
-                        const std::string& noteName, PublicState& out) {
+std::string SendPublish(const ServerClient& server, const std::string& noteName,
+                        PublicState& out) {
     std::string error =
         Post(server, "/notes/publish", {{"note_name", noteName}});
     if (!error.empty()) {

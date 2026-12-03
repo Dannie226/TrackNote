@@ -1,0 +1,161 @@
+# Library Manual
+
+This is a manual page detailing how the note library in the app 
+works.
+
+The Library can be accessed by clicking the "Library" tab in the 
+side bar on the app, or by clicking the "Library" button in the 
+top-left of the screen when in the note editor.
+
+The library shows all notes that you have access to, and lets you 
+select one for editing.
+
+The overall headings are as follows (Hit "Ctrl+F" to search 
+for the headings, or use the search box above):
+
+View Modes
+
+Breadcrumbs
+
+Sorts
+
+Filters
+
+Note Root Folder
+
+New Notes
+
+Note Templates
+
+Copying and Deleting Notes
+
+## View Modes
+
+You can have the library show the notes in a few ways. One of them 
+is as note cards, and the other is as a list.
+
+To show the notes as cards, click the 4 box icon on the left side 
+of the tool bar at the top of the screen.
+
+If you instead want to show the notes as a list, click the 3 stacked 
+bars icon next to the card icon.
+
+## Breadcrumbs
+
+Breadcrumbs are the way that the library lets you quickly navigate 
+back to parent note folders. Breadcrumbs are found below the Filter 
+List (see below), and fill in with the directory path that you have 
+descended into. To navigate back up, simply click some previous folder 
+in the Breadcrumb trail.
+
+## Sorts
+
+There are a few different ways that you can have your notes sorted. 
+All of these ways can be sorted in ascending, or descending order, 
+and can be selected next to where you find the view modes.
+
+You can sort your notes by the last edited date ("Date Edited"), by 
+the last opened date ("Date Opened"), by the creation date ("Date 
+Created"), by the name of the note ("Name"), or by the tags in the 
+note ("Tag").
+
+The "Tag" ordering orders the notes by the first tags in the list 
+and if no tags are found, then the note is ordered at the end.
+
+## Filters
+
+There are also a few ways to filter how many notes you see. All of 
+the filter options are found at the top of the screen on the left. 
+This bar will be referred to as the "Filter Bar" in the proceeding 
+sections. The "All Notes" filter option does no filtering at all.
+
+### Folders
+
+Folders are a way of keeping track of notes more easily. Folders are 
+found below the Filter Bar and Library Breadcrumbs. All other filter 
+options are constrained by the folders. Folders show all notes within 
+the specific folder and all sub-folders. To see which top level 
+folder a note is in, that is in the top-left of the note card, or 
+apparently non-existent in the list view.
+
+### Search
+
+Searching for notes checks if the note name or any tag on the note 
+contains the search string. This is filtered down by whichever folder 
+you are in.
+
+### Favorites
+
+To toggle favorite on a note, hover over a note and you will see 
+a star icon in the top right corner of the card on a note card, 
+or the far left of the listing in the list view. Click that to 
+toggle favorite on the note.
+
+### Recently Edited
+
+The recently edited view shows all notes that have been edited in the 
+past week.
+
+### Tags
+
+All tags that you put on a note become a filter option, meaning that you 
+can filter your notes based on the tags you put on them.
+
+### Shared with Me and My Cloud
+
+These are Cloud features, so please see the Cloud manual.
+
+## Note Root Folder
+
+All local notes live directly on your harddrive. The library is just 
+a representation of that. To properly show this, you need to provide 
+a directory for your notes to live in. This can be done in the top-right 
+corner by clicking the "Notes Folder" button, typing in the path to 
+the folder, and either hitting "Enter" or clicking "Open".
+
+## New Notes
+
+You can create a new note by clicking the "New Note" button at the 
+top of the screen. This will create a new note in the current 
+folder that you have open, and open it in the note editor.
+
+## Note Templates
+
+Note templates are a way for you to create a note with some structure 
+without explicitly having to set up the note in that way.
+
+### Basic Templates
+
+The basic templates create an empty note with the page background being 
+the selected template. See the Editor manual, under "Pages and Layers" 
+for information about the page backgrounds.
+
+### Structured
+
+These notes have some presets built in.
+
+Cornell Notes: Includes a title textbox, a set of cues, notes, and a 
+summary at the bottom, all separated by delimiters, with a lined 
+background.
+
+Meeting Notes: Includes a title textbox, a date line, attendees line,
+meeting agenda block, meeting notes block, and action items, with a 
+lined background.
+
+### Custom Templates
+
+You can take a page in a note and turn it into a custom template. For 
+information on how to do that, see the Editor manual.
+
+## Copying and Deleting Notes
+
+You can copy or delete a note by clicking on the 3 dots in the top-left 
+corner of the note card or far right of the list element, and then click 
+either "Copy on this computer" or "Delete from this computer".
+
+Copy will open up a dialog asking you what you want to name the new note, 
+then it will create the new note, and put you in the folder in which the 
+new note was created.
+
+Delete will open a confirmation dialog to make sure you do wish to delete 
+the note.

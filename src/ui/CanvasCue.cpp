@@ -1,8 +1,8 @@
 #include "./CanvasCue.hpp"
 #include "./Widgets.hpp"
-#include "ui/PageBackground.hpp"
-#include "tools/Cue.hpp"
 #include "./editor/Canvas.hpp"
+#include "tools/Cue.hpp"
+#include "ui/PageBackground.hpp"
 
 #include <algorithm>
 #include <vector>
@@ -57,7 +57,7 @@ static float CheckboxWidth(const char* label) {
 
 void DrawCueToggle(EditorUi& ui, Canvas& note) {
     if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutPreviousPage)) {
-            note.prevPage();
+        note.prevPage();
     }
     if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutNextPage)) {
 
@@ -76,7 +76,7 @@ void DrawCueToggle(EditorUi& ui, Canvas& note) {
     // Opens the Settings window on its Trackpad tab, expanded and in
     // front. Closes it only when it's already showing that tab, like the
     // button
-    if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutTrackpadArea)) {
+    if (abstrack::HotkeyPressed(ui.shortcuts, kShortcutSettings)) {
         ToggleSettingsWindow(ui, SettingsTab::Trackpad);
     }
     // The draw key toggle only lasts while it's the chosen kind and the
@@ -97,12 +97,13 @@ void DrawCueToggle(EditorUi& ui, Canvas& note) {
     float modeWidth =
         ImGui::CalcTextSize("Absolute").x + style.FramePadding.x * 2;
     float spacing = style.ItemSpacing.x;
-    float width = ImGui::CalcTextSize("Drawing mode").x + spacing +
-                  modeWidth + spacing + CheckboxWidth("Cue");
+    float width = ImGui::CalcTextSize("Drawing mode").x + spacing + modeWidth +
+                  spacing + CheckboxWidth("Cue");
     ImGui::SameLine();
-    ui.barsNeed = std::max(ui.barsNeed, ImGui::GetCursorPosX() +
-                                            EditorUi::kBarsGap + width);
-    ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), ui.barsRight - width));
+    ui.barsNeed = std::max(ui.barsNeed,
+                           ImGui::GetCursorPosX() + EditorUi::kBarsGap + width);
+    ImGui::SetCursorPosX(
+        std::max(ImGui::GetCursorPosX(), ui.barsRight - width));
     ImGui::AlignTextToFramePadding();
     ui::ToolbarLabel("Drawing mode");
     ImGui::SameLine();

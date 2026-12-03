@@ -10,9 +10,9 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include <windows.h>
 #include <objbase.h>
 #include <shellapi.h>
+#include <windows.h>
 #else
 #include <spawn.h>
 #include <sys/wait.h>
@@ -49,7 +49,8 @@ bool OpenInBrowser(const std::string& url) {
                                               COINIT_DISABLE_OLE1DDE);
     HINSTANCE result = ShellExecuteA(nullptr, "open", url.c_str(), nullptr,
                                      nullptr, SW_SHOWNORMAL);
-    if (SUCCEEDED(com)) CoUninitialize();
+    if (SUCCEEDED(com))
+        CoUninitialize();
     return reinterpret_cast<INT_PTR>(result) > 32;
 #else
 #if defined(__APPLE__)
@@ -65,12 +66,13 @@ bool OpenInBrowser(const std::string& url) {
     }
     // Both hand the link to the browser and exit straight away
     int status = 0;
-    if (waitpid(pid, &status, 0) < 0) return false;
+    if (waitpid(pid, &status, 0) < 0)
+        return false;
     return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 #endif
 }
 
-}  // namespace
+} // namespace
 
 ProviderLogin::~ProviderLogin() { Stop(); }
 
@@ -103,7 +105,8 @@ void ProviderLogin::Cancel() { cancel_ = true; }
 
 void ProviderLogin::Stop() {
     cancel_ = true;
-    if (thread_.joinable()) thread_.join();
+    if (thread_.joinable())
+        thread_.join();
     running_ = false;
     std::lock_guard<std::mutex> lock(mutex_);
     Wipe(sessionId_);
@@ -121,7 +124,8 @@ std::string ProviderLogin::Status() const {
 
 bool ProviderLogin::Finished(Session& session, bool& signedIn,
                              std::string& message) {
-    if (!running_ || !done_) return false;
+    if (!running_ || !done_)
+        return false;
     thread_.join();
     running_ = false;
 

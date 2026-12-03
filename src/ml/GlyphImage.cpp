@@ -10,14 +10,18 @@ static std::vector<unsigned char> Render(const std::vector<Polyline>& strokes,
     float minX = 1e9f, minY = 1e9f, maxX = -1e9f, maxY = -1e9f;
     for (const Polyline& s : strokes)
         for (auto [x, y] : s) {
-            minX = std::min(minX, x);  maxX = std::max(maxX, x);
-            minY = std::min(minY, y);  maxY = std::max(maxY, y);
+            minX = std::min(minX, x);
+            maxX = std::max(maxX, x);
+            minY = std::min(minY, y);
+            maxY = std::max(maxY, y);
         }
-    if (minX > maxX) return img;   // nothing to draw
+    if (minX > maxX)
+        return img; // nothing to draw
 
     float w = std::max(maxX - minX, 1.0f);
     float h = std::max(maxY - minY, 1.0f);
-    float scale = std::min(maxW / w, maxH / h);   // shrink or grow to fit the allowed box
+    float scale =
+        std::min(maxW / w, maxH / h); // shrink or grow to fit the allowed box
     float offX = centerX ? (W - w * scale) / 2.0f : 4.0f;
     float offY = (H - h * scale) / 2.0f;
 
@@ -35,7 +39,8 @@ static std::vector<unsigned char> Render(const std::vector<Polyline>& strokes,
         for (size_t i = 0; i < s.size(); i++) {
             auto [x0, y0] = s[i];
             auto [x1, y1] = s[std::min(i + 1, s.size() - 1)];
-            int steps = std::max(1, int(std::hypot(x1 - x0, y1 - y0) * scale * 2));
+            int steps =
+                std::max(1, int(std::hypot(x1 - x0, y1 - y0) * scale * 2));
             for (int k = 0; k <= steps; k++) {
                 float t = float(k) / steps;
                 stamp(offX + (x0 + (x1 - x0) * t - minX) * scale,
@@ -50,6 +55,7 @@ std::vector<unsigned char> RenderGlyph(const std::vector<Polyline>& strokes) {
 }
 
 std::vector<unsigned char> RenderWord(const std::vector<Polyline>& strokes) {
-    // The word's box is at most 24 dots tall and fits inside the width with a margin
+    // The word's box is at most 24 dots tall and fits inside the width with a
+    // margin
     return Render(strokes, kWordW, kWordH, kWordW - 8.0f, 24.0f, false);
 }

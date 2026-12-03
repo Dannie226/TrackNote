@@ -70,8 +70,8 @@ LoadPlan ResolveLoadOrder(const std::vector<PluginManifest>& manifests) {
         for (const auto& [id, rangeText] : manifests[i].dependencies) {
             auto found = byId.find(id);
             if (found == byId.end()) {
-                plan.failed[i] = "Needs " + Quoted(id) +
-                                 ", which isn't installed";
+                plan.failed[i] =
+                    "Needs " + Quoted(id) + ", which isn't installed";
                 break;
             }
             if (found->second.size() > 1) {
@@ -82,8 +82,8 @@ LoadPlan ResolveLoadOrder(const std::vector<PluginManifest>& manifests) {
             Version version;
             if (!ParseVersionRange(rangeText, range) ||
                 !ParseVersion(dependency.version, version)) {
-                plan.failed[i] = "Can't read the version of " + Quoted(id) +
-                                 " it needs";
+                plan.failed[i] =
+                    "Can't read the version of " + Quoted(id) + " it needs";
                 break;
             }
             if (!range.Matches(version)) {

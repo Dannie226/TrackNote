@@ -35,8 +35,8 @@ std::string SendShare(const ServerClient& server, const std::string& noteName,
                       const Share& share);
 std::string SendRoleChange(const ServerClient& server,
                            const std::string& noteName, const Share& share);
-std::string SendUnshare(const ServerClient& server,
-                        const std::string& noteName, const std::string& email);
+std::string SendUnshare(const ServerClient& server, const std::string& noteName,
+                        const std::string& email);
 
 /*
  * Reads the server's list of who a note is shared with, the owner left
@@ -74,8 +74,8 @@ std::string FetchPublicState(const ServerClient& server,
  * The note has to be saved to the cloud first. Returns why it failed, or
  * empty with out set to the note's new state
  */
-std::string SendPublish(const ServerClient& server,
-                        const std::string& noteName, PublicState& out);
+std::string SendPublish(const ServerClient& server, const std::string& noteName,
+                        PublicState& out);
 std::string SendUnpublish(const ServerClient& server,
                           const std::string& noteName, PublicState& out);
 

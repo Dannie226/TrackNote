@@ -46,6 +46,7 @@ add_executable(TrackNote
     src/ui/MarketplaceScreen.cpp
     src/ui/PluginsScreen.cpp
     src/ui/PluginCommandsWindow.cpp
+    src/ui/ManualScreen.cpp
     src/ui/OpenFolder.cpp
     src/ui/AccountScreen.cpp
     src/ui/SettingsScreen.cpp
@@ -94,6 +95,10 @@ add_executable(TrackNote
 
     src/files/import/FileImporter.cpp
     src/files/import/ImportController.cpp
+
+    # Documentation code
+    src/docs/suffix.cpp
+    src/docs/highlight.cpp
 
     # Lets plugins draw on the open note
     src/plugins/CanvasPluginHost.cpp
@@ -668,6 +673,14 @@ add_executable(CloudNotesTests tests/CloudNotesTests.cpp)
 target_link_libraries(CloudNotesTests PRIVATE tracknote_account)
 target_include_directories(CloudNotesTests PRIVATE libraries/json/include)
 add_test(NAME CloudNotesTests COMMAND CloudNotesTests)
+
+add_executable(SubstringTests)
+target_sources(SubstringTests PRIVATE
+    tests/SubstringTests.cpp
+    src/docs/suffix.cpp
+)
+target_include_directories(SubstringTests PRIVATE src)
+add_test(NAME SubstringTests COMMAND SubstringTests)
 
 add_executable(CollaborationLogTests tests/CollaborationLogTests.cpp)
 target_link_libraries(CollaborationLogTests PRIVATE tracknote_account)

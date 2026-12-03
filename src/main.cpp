@@ -24,7 +24,8 @@ static void OnDrop(GLFWwindow* window, int count, const char** paths) {
     if (app == nullptr || app->screen != Screen::Editor) {
         return;
     }
-    app->editorUi.importer.QueueDrop(std::vector<std::string>(paths, paths + count));
+    app->editorUi.importer.QueueDrop(
+        std::vector<std::string>(paths, paths + count));
 }
 
 #include <memory>
@@ -99,9 +100,8 @@ int main(int argc, char** argv) {
 
     // Optional argument: the folder to load notes from. Otherwise a notes
     // folder in the app's data folder, made on first run
-    std::filesystem::path notesDir =
-        argc > 1 ? std::filesystem::path(argv[1])
-                 : AppPaths::DataDir() / "notes";
+    std::filesystem::path notesDir = argc > 1 ? std::filesystem::path(argv[1])
+                                              : AppPaths::DataDir() / "notes";
     std::error_code ec;
     std::filesystem::create_directories(notesDir, ec);
 
@@ -120,8 +120,7 @@ int main(int argc, char** argv) {
 #endif
 
 #ifdef TRACK_MACOS
-    app.input.addBackend(
-        std::make_unique<MacTouchpadBackend>());
+    app.input.addBackend(std::make_unique<MacTouchpadBackend>());
 #endif
 
 #ifdef TRACK_LINUX

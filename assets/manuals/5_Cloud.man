@@ -1,0 +1,170 @@
+# Cloud Manual
+
+This is a manual page detailing how the cloud features in the 
+app work.
+
+The other manuals all detail the local only capabilities of the app.
+
+The overall headings are as follows (Hit "Ctrl+F" to search 
+for the headings, or use the search box above):
+
+Login
+
+Saving Notes to the Cloud
+
+Sharing Notes
+
+Shared Note Features
+
+Live Collaboration
+
+Plugin Marketplace
+
+Account Settings
+
+## Login
+
+Login is the screen you see when you first open up the app, so 
+you saw it before you reached this screen here. If you saw the 
+screen and thought the app only worked after you registered an 
+account, I'm sorry. If you skipped through the login screen 
+without making an account, you can make an account.
+
+If you wish to use any of the other features in this document, 
+you must have a cloud account. Now, this app is open-source, so 
+please feel free to take the server code, build it, and put it 
+on your own VPS. You will have to change a decent amount for it 
+to work and be secure, but the basic functionality is there, you 
+just need to move away from AWS stuff (maybe), and fill in stubs, 
+and change all the endpoints in the client code.
+
+You can create an account or login with basic credentials, or with 
+OIDC credentials. Basic credentials require further email verification 
+as well as remembering a password.
+
+## Saving Notes to the Cloud
+
+To save notes to the cloud, you have to be editing a note. At the 
+top of the screen, next to the Save button, there is also a "Save 
+to Cloud" button. Clicking that button will upload the note to the 
+cloud service. The cloud service has an upload limit of 8GB because 
+I don't want to have to pay for massive amounts of data storage. If 
+you run the server yourself, feel free to change the limit.
+
+When viewing notes in the library, you will see which notes are 
+stored in the cloud, and can filter for only cloud notes using the 
+"My Cloud" filter option.
+
+The autosave feature also has a dedicated toggle in settings and 
+timer for autosaving to the cloud. This is helpful in the event that 
+saving the note locally succeeds, but saving to the cloud doesn't.
+
+## Sharing Notes
+
+To share a note with someone else, you have to be editing the note. 
+At the top of the screen, next to the save indicator, there is a "Share" 
+button.
+
+Click that button and input the persons email who you wish to share 
+the note with. There are two permission levels for sharing a note; 
+Editor and Viewer. Under "People with access" in the share dialog, 
+you can edit the permissions people have, or unshare the note with 
+them.
+
+You can also create a public link that allows anyone to view the note,
+including in a web browser. To do this, click the checkbox under the 
+"People with access" section, in the "Public link" section, and then 
+copy the share link.
+
+When opening up the library, you will see all notes that are shared 
+with you, and you can explicitly filter for them using the "Shared 
+with Me" filter option.
+
+Notes that are shared with you as a Viewer say "View only" and cannot 
+be edited. Notes that are shared with you as an Editor you can edit 
+and save using the same buttons you would if you owned the note.
+
+## Shared Note Features
+
+Sharing notes also shares comments and tags within the note, which is 
+the actual point of that feature, although it does work in a local 
+only context.
+
+## Live Collaboration
+
+There is a feature where you can collaborate live on a note with people 
+who the note is shared with.
+
+To start off, the note you wish to start collaborating on must be owned 
+by you, and you must be editing it. From there, you will see a "Start 
+collaboration" button at the top, next to the share button.
+
+If the note isn't owned by you, you can join a collaboration by clicking 
+the "Join collaboration" button, but if a collaboration isn't started, 
+then it will not work. To get updates from the collaboration, you must 
+click the "Join collaboration" button.
+
+When a note is being collaborated on, if you don't own the note, you 
+cannot save the note. If you do own the note, you can save the note. 
+Saving the note will temporarily pause updates while the note is being 
+saved and updated.
+
+Otherwise, all updates appear to the other people in the collaboration 
+live. If you can edit the note, you can partake in editing the note, if 
+you cannot edit the note, then you can still receive live updates on 
+what is happening, but cannot send any.
+
+If the note is shared with you, and you leave the note, you stop receiving 
+updates, and will need to re-join if you wish to.
+
+If you own the note, and you leave the note, it will stop the collaboration 
+and optionally ask you if you wish to save the updates. Stopping the 
+collaboration manually also asks if you wish to save the updates.
+
+## Plugin Marketplace
+
+# As a point of safety: Plugins are code someone else wrote running on your 
+# computer. (technically, so is this app, but whatever). We do not vet the 
+# plugins, we do not vet the developer. Download plugins at your own risk.
+
+The plugin marketplace is a way for you to find and install plugins for 
+tracknote. Plugins in general are not a cloud only feature, only the 
+marketplace is. You can still install plugins manually.
+
+To use the marketplace, click on the "Plugin Market" tab in the side 
+bar. From here, you can search for plugins and install plugins. To 
+search for a plugin, you type the name of the pluin in the search bar 
+in the top-left corner of the screen. Once you hit search, the app will 
+list a lot of plugins with names that matched the one you searched.
+
+From these listed plugins, there will be a "Get" button that you can 
+click. This downloads and installs the plugin. Once again, we do not vet 
+plugins. We do not vet plugin developers. Install plugins at your own 
+risk. If you think you found a plugin that has malware, please send the 
+plugin name, and developer email to pluginsafety@tracknoteapp.com and we 
+will get to reviewing it eventually (We are college students, cut us 
+some slack).
+
+If you are a developer and wrote a plugin yourself, you are allowed to 
+upload the plugin for others to use. You will see an upload button on 
+your plugin in the "Installed Plugins" screen.
+
+## Account Settings
+
+You have an account with us, that means you should be able to update 
+information relating to that account.
+
+At the bottom of the sidepanel, there is your account information. If 
+you click on that, you will be brought to a page that lets you change 
+your email address and password (if you used basic authentication). It 
+also lets you sign out of the session here, and delete your account.
+
+Changing your email address will force an email verification to ensure 
+that you actually own that email.
+
+Deleting your account will delete all cloud notes and all plugins 
+associated with your account. It will also send you a code over email 
+to make absolutely sure that you are the person deleting the account.
+
+Account settings do not affect any local information, it is a cloud 
+only settings menu.

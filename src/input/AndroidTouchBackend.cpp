@@ -1,8 +1,8 @@
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <sys/select.h>
 #include <sys/socket.h>
-#include <fcntl.h>
 #include <unistd.h>
 
 #include "AndroidTouchBackend.h"
@@ -26,7 +26,14 @@ constexpr auto helloTimeout = std::chrono::seconds(5);
 constexpr auto idleTimeout = std::chrono::seconds(3);
 
 // Android's MotionEvent actions
-enum { actionDown, actionUp, actionMove, actionCancel, actionPointerDown = 5, actionPointerUp };
+enum {
+    actionDown,
+    actionUp,
+    actionMove,
+    actionCancel,
+    actionPointerDown = 5,
+    actionPointerUp
+};
 
 // True when there is something to read within 100 ms
 bool readable(int s) {
@@ -40,7 +47,8 @@ bool readable(int s) {
 // 8 hex digits: short enough to type, and serve() slows down wrong guesses
 std::string makeToken() {
     unsigned char bytes[4];
-    if (RAND_bytes(bytes, sizeof(bytes)) != 1) return {};
+    if (RAND_bytes(bytes, sizeof(bytes)) != 1)
+        return {};
     const char* hex = "0123456789abcdef";
     std::string token;
     for (unsigned char b : bytes) {
@@ -80,11 +88,13 @@ std::string loadOrCreateToken() {
     if (!path.empty()) {
         std::ifstream in(path);
         std::string saved;
-        if (in >> saved && validToken(saved)) return saved;
+        if (in >> saved && validToken(saved))
+            return saved;
     }
 
     std::string token = makeToken();
-    if (token.empty() || path.empty()) return token;
+    if (token.empty() || path.empty())
+        return token;
 
     std::error_code ignored;
     std::filesystem::create_directories(path.parent_path(), ignored);
@@ -101,21 +111,21 @@ std::string loadOrCreateToken() {
     return token;
 }
 
-}  // namespace
+} // namespace
 
 AndroidTouchBackend::AndroidTouchBackend() = default;
 
-AndroidTouchBackend::~AndroidTouchBackend() {
-    stop();
-}
+AndroidTouchBackend::~AndroidTouchBackend() { stop(); }
 
 bool AndroidTouchBackend::start(uint16_t port) {
     stop();
     token_ = loadOrCreateToken();
-    if (token_.empty()) return false;
+    if (token_.empty())
+        return false;
 
     int s = socket(AF_INET, SOCK_STREAM, 0);
-    if (s < 0) return false;
+    if (s < 0)
+        return false;
 
     int yes = 1;
     setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
@@ -140,8 +150,10 @@ bool AndroidTouchBackend::start(uint16_t port) {
 
 void AndroidTouchBackend::stop() {
     running_ = false;
-    if (thread_.joinable()) thread_.join();
-    if (listener_ >= 0) close(listener_);
+    if (thread_.joinable())
+        thread_.join();
+    if (listener_ >= 0)
+        close(listener_);
     listener_ = -1;
     port_ = 0;
     disconnect();
@@ -150,9 +162,11 @@ void AndroidTouchBackend::stop() {
 // One phone at a time
 void AndroidTouchBackend::run() {
     while (running_) {
-        if (!readable(listener_)) continue;
+        if (!readable(listener_))
+            continue;
         int client = accept(listener_, nullptr, nullptr);
-        if (client < 0) continue;
+        if (client < 0)
+            continue;
         serve(client);
         disconnect();
         close(client);
@@ -167,10 +181,12 @@ void AndroidTouchBackend::serve(int client) {
     auto deadline = Clock::now() + helloTimeout;
 
     while (running_ && Clock::now() < deadline) {
-        if (!readable(client)) continue;
+        if (!readable(client))
+            continue;
         char chunk[512];
         auto n = recv(client, chunk, sizeof(chunk), 0);
-        if (n <= 0) return;
+        if (n <= 0)
+            return;
         buffer.append(chunk, static_cast<size_t>(n));
 
         size_t end;
@@ -179,18 +195,21 @@ void AndroidTouchBackend::serve(int client) {
             buffer.erase(0, end + 1);
             if (!paired) {
                 if (line.size() != hello.size() ||
-                    CRYPTO_memcmp(line.data(), hello.data(), hello.size()) != 0) {
+                    CRYPTO_memcmp(line.data(), hello.data(), hello.size()) !=
+                        0) {
                     std::this_thread::sleep_for(std::chrono::seconds(1));
                     return;
                 }
-                if (send(client, "OK\n", 3, MSG_NOSIGNAL) != 3) return;
+                if (send(client, "OK\n", 3, MSG_NOSIGNAL) != 3)
+                    return;
                 paired = true;
             } else if (!line.empty() && !apply(line)) {
                 return;
             }
             deadline = Clock::now() + idleTimeout;
         }
-        if (buffer.size() > maxLine) return;
+        if (buffer.size() > maxLine)
+            return;
     }
 }
 
@@ -208,14 +227,15 @@ bool AndroidTouchBackend::apply(const std::string& line) {
         auto event = nlohmann::json::parse(line);
         int action = event.at("action");
         // Hover and the like don't change which fingers are down
-        if (action != actionDown && action != actionUp && action != actionMove &&
-            action != actionCancel && action != actionPointerDown &&
-            action != actionPointerUp) {
+        if (action != actionDown && action != actionUp &&
+            action != actionMove && action != actionCancel &&
+            action != actionPointerDown && action != actionPointerUp) {
             return true;
         }
         width = event.at("height");
         height = event.at("width");
-        if (!(width > 0 && height > 0)) return false;
+        if (!(width > 0 && height > 0))
+            return false;
 
         // The event still lists the finger that is lifting
         const auto& pointers = event.at("pointers");
@@ -224,11 +244,14 @@ bool AndroidTouchBackend::apply(const std::string& line) {
                             : pointers.size();
         if (action != actionUp && action != actionCancel) {
             for (size_t i = 0; i < pointers.size(); i++) {
-                if (i == lifted) continue;
-                Contact c{pointers[i].at("id"), pointers[i].at("y"), pointers[i].at("x")};
+                if (i == lifted)
+                    continue;
+                Contact c{pointers[i].at("id"), pointers[i].at("y"),
+                          pointers[i].at("x")};
                 c.x = std::clamp(c.x / width, 0.0f, 1.0f);
                 c.y = 1.0f - std::clamp(c.y / height, 0.0f, 1.0f);
-                if (ids.insert(c.id).second) contacts.push_back(c);
+                if (ids.insert(c.id).second)
+                    contacts.push_back(c);
             }
         }
     } catch (const nlohmann::json::exception&) {
@@ -236,7 +259,7 @@ bool AndroidTouchBackend::apply(const std::string& line) {
     }
 
     std::lock_guard<std::mutex> lock(mutex_);
-    info_ = {true, width / 16, height / 16};  // about 400 dpi
+    info_ = {true, width / 16, height / 16}; // about 400 dpi
 
     // Fingers no longer listed have lifted. One that was never polled stays
     // for one poll, so a quick tap isn't lost
@@ -291,12 +314,14 @@ TrackpadInfo AndroidTouchBackend::trackpadInfo() const {
     return enabled_ ? info_ : TrackpadInfo{};
 }
 
-void AndroidTouchBackend::poll(const InputContext&, std::vector<BrushDetails>& out) {
+void AndroidTouchBackend::poll(const InputContext&,
+                               std::vector<BrushDetails>& out) {
     std::lock_guard<std::mutex> lock(mutex_);
     for (auto it = fingers_.begin(); it != fingers_.end();) {
         Finger& finger = it->second;
         if (enabled_) {
-            out.push_back({BrushSource::Touchpad, finger.id, finger.x, finger.y});
+            out.push_back(
+                {BrushSource::Touchpad, finger.id, finger.x, finger.y});
         }
         finger.unpolled = false;
         it = finger.lifted ? fingers_.erase(it) : std::next(it);

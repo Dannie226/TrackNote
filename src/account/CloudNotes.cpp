@@ -7,8 +7,7 @@
 
 // Header values end at a line break, so a name with one can't be sent
 static bool FitsInHeader(const std::string& value) {
-    return !value.empty() &&
-           value.find_first_of("\r\n") == std::string::npos;
+    return !value.empty() && value.find_first_of("\r\n") == std::string::npos;
 }
 
 // It comes back as base64url text, which goes in a header
@@ -85,8 +84,7 @@ std::string DeleteCloudNote(const ServerClient& server,
     }
     ServerResponse response;
     std::string body = nlohmann::json{{"file_name", name}}.dump();
-    return RequestError(server.post("/notes/delete", body, response),
-                        response);
+    return RequestError(server.post("/notes/delete", body, response), response);
 }
 
 std::string UploadSharedNote(const ServerClient& server,
@@ -98,9 +96,11 @@ std::string UploadSharedNote(const ServerClient& server,
                   {"x-track-note-owner-email: " + EscapePathPart(ownerEmail)});
 }
 
-static std::string CopyRequest(const ServerClient& server, const std::string& path,
+static std::string CopyRequest(const ServerClient& server,
+                               const std::string& path,
                                const nlohmann::json& body) {
-    if (!server.Ready()) return "Sign in to copy notes in the cloud";
+    if (!server.Ready())
+        return "Sign in to copy notes in the cloud";
     ServerResponse response;
     return RequestError(server.post(path, body.dump(), response), response);
 }
@@ -111,25 +111,33 @@ std::string CopyOwnedNote(const ServerClient& server, const std::string& file,
                        {{"file_name", file}, {"copy_name", copyName}});
 }
 std::string CopySharedNote(const ServerClient& server, const std::string& file,
-                           const std::string& owner, const std::string& copyName) {
-    return CopyRequest(server, "/notes/copy_shared",
-                       {{"file_name", file}, {"owner", owner}, {"copy_name", copyName}});
+                           const std::string& owner,
+                           const std::string& copyName) {
+    return CopyRequest(
+        server, "/notes/copy_shared",
+        {{"file_name", file}, {"owner", owner}, {"copy_name", copyName}});
 }
-std::string CopyPublicNote(const ServerClient& server, const std::string& publicId,
+std::string CopyPublicNote(const ServerClient& server,
+                           const std::string& publicId,
                            const std::string& copyName) {
     return CopyRequest(server, "/notes/copy_public",
                        {{"public_id", publicId}, {"copy_name", copyName}});
 }
 std::string ParsePublicNoteId(const std::string& input) {
     auto first = input.find_first_not_of(" \t\r\n");
-    if (first == std::string::npos) return "";
-    std::string id = input.substr(first, input.find_last_not_of(" \t\r\n") - first + 1);
+    if (first == std::string::npos)
+        return "";
+    std::string id =
+        input.substr(first, input.find_last_not_of(" \t\r\n") - first + 1);
     const std::string prefix = "https://tracknoteapp.com/public/";
-    if (id.rfind(prefix, 0) == 0) id.erase(0, prefix.size());
-    if (id.empty()) return "";
+    if (id.rfind(prefix, 0) == 0)
+        id.erase(0, prefix.size());
+    if (id.empty())
+        return "";
     for (unsigned char c : id) {
         if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-              (c >= '0' && c <= '9') || c == '-' || c == '_')) return "";
+              (c >= '0' && c <= '9') || c == '-' || c == '_'))
+            return "";
     }
     return id;
 }

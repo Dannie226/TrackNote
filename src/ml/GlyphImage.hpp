@@ -4,8 +4,8 @@
 
 using Polyline = std::vector<std::pair<float, float>>;
 
-constexpr int kWordW = 160;   // word pictures are 160 dots wide
-constexpr int kWordH = 32;    // and 32 dots tall
+constexpr int kWordW = 160; // word pictures are 160 dots wide
+constexpr int kWordH = 32;  // and 32 dots tall
 
 // 28 by 28 picture of one letter: white ink on black, centered
 std::vector<unsigned char> RenderGlyph(const std::vector<Polyline>& strokes);

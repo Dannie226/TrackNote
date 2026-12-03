@@ -30,8 +30,7 @@ std::string UploadCollaborationNote(const ServerClient& server,
  */
 std::string UploadSharedNote(const ServerClient& server,
                              const std::string& ownerEmail,
-                             const std::string& name,
-                             const std::string& bytes);
+                             const std::string& name, const std::string& bytes);
 
 /*
  * Downloads one of the user's own notes from the cloud, as the note
@@ -52,8 +51,10 @@ std::string DeleteCloudNote(const ServerClient& server,
 std::string CopyOwnedNote(const ServerClient& server, const std::string& file,
                           const std::string& copyName);
 std::string CopySharedNote(const ServerClient& server, const std::string& file,
-                           const std::string& owner, const std::string& copyName);
-std::string CopyPublicNote(const ServerClient& server, const std::string& publicId,
+                           const std::string& owner,
+                           const std::string& copyName);
+std::string CopyPublicNote(const ServerClient& server,
+                           const std::string& publicId,
                            const std::string& copyName);
 // Accepts a raw base64url ID or the link produced by PublicNoteLink.
 std::string ParsePublicNoteId(const std::string& input);

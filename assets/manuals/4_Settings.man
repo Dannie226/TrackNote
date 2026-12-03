@@ -1,0 +1,123 @@
+# Settings Manual
+
+This is a manual page detailing what the settings in the app 
+are.
+
+The Settings Panel can be accessed by clicking the "Settings" 
+tab in the side bar on the app, or by clicking "Settings" in 
+the top right corner of the Editor.
+
+For each one of the headings listed, there will be a tab for 
+it at the top of the Settings Panel.
+
+The overall headings are as follows (Hit "Ctrl+F" to search 
+for the headings, or use the search box above):
+
+Saving
+
+Shortcuts
+
+Trackpad
+
+Appearance
+
+## Saving
+
+This tab controls settings for how the autosave feature works 
+as well as certain other settings so accidental mishaps don't 
+make you lose progress.
+
+### Autosave
+
+There is an autosave feature that will automatically save the 
+note you are editing after you stop editing it for a few 
+seconds. The default delay on this is 3 seconds, however you 
+can change that using the slider below
+
+### Progress loss features
+
+We have save prompts at certain locations throughout the app 
+so that way you don't accidentially lose progress.
+
+One of these locations is when exiting the note editor, the 
+other is when closing the app. The location on exiting the 
+note editor is optional, the one when closing the app is not.
+
+Finally, there is a feature that automatically saves note 
+to persistent storage in the event that the app crashes or 
+something else goes wrong and your note doesn't get saved 
+properly. You can turn this off underneath Crash recovery.
+
+## Shortcuts
+
+This tab lists out the keybinds that are used within the app. 
+For ease of use, they will also be listed here, followed by 
+the relevant manual to look at to learn more about what the 
+keybind is used for.
+
+Switch relative/absolute mode: "$drawing_mode$", Editor
+
+Show cue: "$cue$", Editor
+
+Draw (relative mode): "$draw$", Editor
+
+Pen: "$pen$", Editor
+
+Eraser: "$eraser$", Editor
+
+Settings: "$settings$", Settings
+
+Text: "$text$", Editor
+
+Lasso: "$lasso$", Editor
+
+Previous Page: "$prev_page$", Editor
+
+Next Page: "$next_page$", Editor
+
+Zoom In: "$zoom_in$", Editor
+
+Zoom Out: "$zoom_out$", Editor
+
+Draw on screen (in any app): "$overlay$", Overlay
+
+You can change the keybinds by clicking the "Change" button 
+on the right of the keybind listing. If you don't want the 
+action bound to a keybind at all, you can also hit "Clear".
+
+Because of how these manual pages work, you will not see 
+keybind updates immediately, however if you back out of and 
+then back into the manual entry, then the keybinds will be 
+updated.
+
+## Trackpad
+
+This tab, changes how the trackpad works with the app.
+
+From here, you can open up the Trackpad Area panel, or 
+change the relative mode draw key effect. The Trackpad 
+Area panel is documented in the Trackpad Area manual.
+
+### Relative Mode Draw Key
+
+There are 3 settings you can set the draw key mode to.
+
+"Off": Draw key does nothing
+
+"While Pressed": Draw key draws at your cursor position on 
+the canvas while the draw key is pressed
+
+"Toggle": When you hit the draw key, the setting toggles for 
+whether or not relative drawing will draw at your cursor.
+
+## Appearance
+
+This sets the theme and look of the app.
+
+Go and customize it yourself, we aren't going to tell you what 
+you like.
+
+For the preference of the person writing the manual, it is Dark 
+Mode with the darker green accent color (third from the left), 
+110% ui scale, the side bar on the left, collapsed, with editor 
+tools on the side.

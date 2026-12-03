@@ -5,7 +5,15 @@
 #include <cstdint>
 #include <vector>
 
-enum class Tool : uint8_t { Pen, Pencil, Brush, Highlighter, Eraser, Lasso, Text };
+enum class Tool : uint8_t {
+    Pen,
+    Pencil,
+    Brush,
+    Highlighter,
+    Eraser,
+    Lasso,
+    Text
+};
 
 constexpr int kToolCount = 7;
 

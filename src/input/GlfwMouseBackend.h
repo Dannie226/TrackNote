@@ -13,15 +13,18 @@ class GlfwMouseBackend : public InputBackend {
 public:
     explicit GlfwMouseBackend(GLFWwindow* w) : window_(w) {}
 
-    void poll(const InputContext& ctx, std::vector<BrushDetails>& out) override {
+    void poll(const InputContext& ctx,
+              std::vector<BrushDetails>& out) override {
         if (!ctx.mouseDraws &&
-            glfwGetMouseButton(window_, GLFW_MOUSE_BUTTON_LEFT) != GLFW_PRESS) return;
+            glfwGetMouseButton(window_, GLFW_MOUSE_BUTTON_LEFT) != GLFW_PRESS)
+            return;
         double x, y;
         glfwGetCursorPos(window_, &x, &y);
-        out.push_back({ BrushSource::Mouse, 0, (float)x, (float)y });
+        out.push_back({BrushSource::Mouse, 0, (float)x, (float)y});
     }
+
 private:
     GLFWwindow* window_;
 };
 
-#endif //TRACKNOTE_GLFWMOUSEBACKEND_H
+#endif // TRACKNOTE_GLFWMOUSEBACKEND_H

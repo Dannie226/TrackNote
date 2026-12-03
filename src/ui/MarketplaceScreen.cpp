@@ -35,8 +35,8 @@ static void InstallPlugin(App& app, const PluginListing& listing) {
     ui.installWarning.clear();
     if (ui.fromServer && app.server.Ready()) {
         ui.downloadingId = listing.id;
-        ui.downloading = std::async(
-            std::launch::async, [server = app.server, listing] {
+        ui.downloading =
+            std::async(std::launch::async, [server = app.server, listing] {
                 PluginDownload result;
                 result.error = DownloadPlugin(server, listing, result.plugin);
                 return result;
@@ -59,9 +59,8 @@ static void InstallPlugin(App& app, const PluginListing& listing) {
 // Installs the download once it's all here. ImportPlugin checks it first
 static void FinishDownload(App& app) {
     MarketplaceUi& ui = app.marketplaceUi;
-    if (!ui.downloading.valid() ||
-        ui.downloading.wait_for(std::chrono::seconds(0)) !=
-            std::future_status::ready) {
+    if (!ui.downloading.valid() || ui.downloading.wait_for(std::chrono::seconds(
+                                       0)) != std::future_status::ready) {
         return;
     }
     PluginDownload result = ui.downloading.get();
@@ -99,7 +98,7 @@ static void DrawGetButton(App& app, const PluginListing& listing,
     if (ui::Button("##get", app.fonts, installed ? Icon::Check : Icon::Download,
                    installed ? "Installed" : label, !installed, height)) {
         InstallPlugin(app, listing);
-                   }
+    }
     ImGui::EndDisabled();
     ImGui::PopID();
 }
@@ -202,8 +201,7 @@ static void DrawPluginCard(App& app, ImVec2 pos, ImVec2 size,
     }
 
     const MarketplaceUi& ui = app.marketplaceUi;
-    bool downloading =
-        ui.downloading.valid() && ui.downloadingId == listing.id;
+    bool downloading = ui.downloading.valid() && ui.downloadingId == listing.id;
     const char* label = IsInstalled(app, listing) ? "Installed"
                         : downloading             ? "Installing..."
                                                   : "Get";

@@ -22,7 +22,8 @@ namespace {
 
 struct CurlDeleter {
     void operator()(CURL* c) const {
-        if (c) curl_easy_cleanup(c);
+        if (c)
+            curl_easy_cleanup(c);
     }
 };
 using CurlPtr = std::unique_ptr<CURL, CurlDeleter>;
@@ -36,13 +37,15 @@ struct BodySink {
 size_t WriteCb(char* ptr, size_t size, size_t nmemb, void* userdata) {
     auto* sink = static_cast<BodySink*>(userdata);
     size_t n = size * nmemb;
-    if (sink->body->size() + n > sink->limit) return 0;  // abort transfer
+    if (sink->body->size() + n > sink->limit)
+        return 0; // abort transfer
     sink->body->append(ptr, n);
     return n;
 }
 
 bool StartsWithNoCase(std::string_view s, std::string_view prefix) {
-    if (s.size() < prefix.size()) return false;
+    if (s.size() < prefix.size())
+        return false;
     for (size_t i = 0; i < prefix.size(); ++i) {
         if (std::tolower(static_cast<unsigned char>(s[i])) !=
             std::tolower(static_cast<unsigned char>(prefix[i]))) {
@@ -71,7 +74,8 @@ void KeepServerHeader(std::string_view line, HttpResponse& response) {
         value.remove_prefix(1);
     }
     size_t end = value.find_first_of("\r\n");
-    if (end != std::string_view::npos) value = value.substr(0, end);
+    if (end != std::string_view::npos)
+        value = value.substr(0, end);
     if (value.size() <= kMaxValue) {
         response.headers[name] = std::string(value);
     }
@@ -91,18 +95,22 @@ size_t HeaderCb(char* ptr, size_t size, size_t nitems, void* userdata) {
         KeepServerHeader(line, *response);
         return n;
     }
-    if (!StartsWithNoCase(line, "set-cookie:")) return n;
+    if (!StartsWithNoCase(line, "set-cookie:"))
+        return n;
     line.remove_prefix(std::strlen("set-cookie:"));
     while (!line.empty() && (line.front() == ' ' || line.front() == '\t')) {
         line.remove_prefix(1);
     }
     const std::string name = std::string(kSessionCookieName) + "=";
-    if (line.substr(0, name.size()) != name) return n; // case matters in names
+    if (line.substr(0, name.size()) != name)
+        return n; // case matters in names
     line.remove_prefix(name.size());
 
     size_t end = line.find_first_of(";\r\n");
-    if (end != std::string_view::npos) line = line.substr(0, end);
-    if (line.size() > kMaxCookie) return n;
+    if (end != std::string_view::npos)
+        line = line.substr(0, end);
+    if (line.size() > kMaxCookie)
+        return n;
 
     Wipe(response->sessionCookie);
     response->sessionCookie.assign(line);
@@ -127,18 +135,21 @@ void SetHttpsOptions(CURL* curl, const std::string& url, HttpResponse* response,
 #if LIBCURL_VERSION_NUM >= 0x075500
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "https");
 #else
-    curl_easy_setopt(curl, CURLOPT_PROTOCOLS, static_cast<long>(CURLPROTO_HTTPS));
+    curl_easy_setopt(curl, CURLOPT_PROTOCOLS,
+                     static_cast<long>(CURLPROTO_HTTPS));
 #endif
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
     curl_easy_setopt(curl, CURLOPT_SSL_VERIFYHOST, 2L);
-    curl_easy_setopt(curl, CURLOPT_SSLVERSION, static_cast<long>(CURL_SSLVERSION_TLSv1_2));
+    curl_easy_setopt(curl, CURLOPT_SSLVERSION,
+                     static_cast<long>(CURL_SSLVERSION_TLSv1_2));
 #if defined(_WIN32) && defined(CURLSSLOPT_NATIVE_CA)
     // Trust the certificates Windows trusts. MSYS2's libcurl otherwise looks
     // for a CA bundle file relative to its DLL (..\etc\ssl\certs), which
     // isn't there once the DLL is copied next to the exe, so every request
     // failed certificate checks
-    curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, static_cast<long>(CURLSSLOPT_NATIVE_CA));
+    curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS,
+                     static_cast<long>(CURLSSLOPT_NATIVE_CA));
 #endif
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, options.timeoutSeconds);
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 7L);
@@ -152,9 +163,9 @@ void SetHttpsOptions(CURL* curl, const std::string& url, HttpResponse* response,
     }
 }
 
-bool HttpsRequest(const std::string& url, const std::string* postBody, Session* session,
-                  const char* contentType, const HttpOptions& options,
-                  HttpResponse& out) {
+bool HttpsRequest(const std::string& url, const std::string* postBody,
+                  Session* session, const char* contentType,
+                  const HttpOptions& options, HttpResponse& out) {
     out = {};
     if (!CurlReady()) {
         out.error = "Could not initialize networking";
@@ -196,7 +207,8 @@ bool HttpsRequest(const std::string& url, const std::string* postBody, Session* 
         }
         Wipe(header);
     }
-    if (headers) curl_easy_setopt(curl.get(), CURLOPT_HTTPHEADER, headers);
+    if (headers)
+        curl_easy_setopt(curl.get(), CURLOPT_HTTPHEADER, headers);
 
     CURLcode rc = curl_easy_perform(curl.get());
 
@@ -233,14 +245,15 @@ bool HttpsRequest(const std::string& url, const std::string* postBody, Session* 
     return true;
 }
 
-}  // namespace
+} // namespace
 
 bool HttpsGet(const std::string& url, HttpResponse& out, Session* session,
               const HttpOptions& options) {
     return HttpsRequest(url, nullptr, session, nullptr, options, out);
 }
 
-bool HttpsPost(const std::string& url, const std::string& body, HttpResponse& out,
-               Session* session, const char* contentType, const HttpOptions& options) {
+bool HttpsPost(const std::string& url, const std::string& body,
+               HttpResponse& out, Session* session, const char* contentType,
+               const HttpOptions& options) {
     return HttpsRequest(url, &body, session, contentType, options, out);
 }

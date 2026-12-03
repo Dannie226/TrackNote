@@ -29,9 +29,10 @@ public:
     NoteSummary CreateNote(const std::string& folderId, int64_t now) override;
     NoteSummary RenameNote(const NoteSummary& note,
                            const std::string& title) override;
-    NoteSummary CopyNote(const NoteSummary& note, const std::string& destination,
-                         int64_t now) override;
-    NoteSummary MoveNote(const NoteSummary& note, const std::string& folderId) override;
+    NoteSummary CopyNote(const NoteSummary& note,
+                         const std::string& destination, int64_t now) override;
+    NoteSummary MoveNote(const NoteSummary& note,
+                         const std::string& folderId) override;
     void SaveNote(const NoteSummary& note) override;
     bool LoadContent(const NoteSummary& note, UndoTree& tree,
                      std::vector<Comment>& comments) override;

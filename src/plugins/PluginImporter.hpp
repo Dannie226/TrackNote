@@ -27,14 +27,14 @@ struct ImportResult {
  * plugin) and then moved into place in one step.
  * Doesn't load the plugin: App::ImportDownloadedPlugin does that
  */
-ImportResult ImportDownloadedPlugin(
-    const DownloadedPlugin& download, const std::string& pluginsFolder,
-    const PluginUnpacker& unpack = UnpackPluginArchive);
+ImportResult
+ImportDownloadedPlugin(const DownloadedPlugin& download,
+                       const std::string& pluginsFolder,
+                       const PluginUnpacker& unpack = UnpackPluginArchive);
 
 /*
  * True when a folder in pluginsFolder is the plugin with this id, or is
  * named after it. A plugin whose plugin.json can't be read still counts
  * by its folder name, since importing over it would replace it
  */
-bool IsPluginInstalled(const std::string& pluginsFolder,
-                       const std::string& id);
+bool IsPluginInstalled(const std::string& pluginsFolder, const std::string& id);

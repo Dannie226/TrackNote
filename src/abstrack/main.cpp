@@ -14,18 +14,15 @@
 #include "abstrack/ui/ScreenOutline.hpp"
 #include "ui/Theme.hpp"
 
-static void GlfwErrorCallback(int error, const char* description)
-{
+static void GlfwErrorCallback(int error, const char* description) {
     std::fprintf(stderr, "GLFW error %d: %s\n", error, description);
 }
 
-static std::vector<Monitor> DetectMonitors()
-{
+static std::vector<Monitor> DetectMonitors() {
     std::vector<Monitor> result;
     int count = 0;
     GLFWmonitor** monitors = glfwGetMonitors(&count);
-    for (int i = 0; i < count; ++i)
-    {
+    for (int i = 0; i < count; ++i) {
         int x = 0, y = 0;
         glfwGetMonitorPos(monitors[i], &x, &y);
         const GLFWvidmode* mode = glfwGetVideoMode(monitors[i]);
@@ -34,15 +31,15 @@ static std::vector<Monitor> DetectMonitors()
 
         Monitor monitor;
         monitor.name = glfwGetMonitorName(monitors[i]);
-        monitor.area = { x + mode->width / 2.0f, y + mode->height / 2.0f,
-                        static_cast<float>(mode->width), static_cast<float>(mode->height) };
+        monitor.area = {x + mode->width / 2.0f, y + mode->height / 2.0f,
+                        static_cast<float>(mode->width),
+                        static_cast<float>(mode->height)};
         result.push_back(monitor);
     }
     return result;
 }
 
-int main()
-{
+int main() {
     glfwSetErrorCallback(GlfwErrorCallback);
     if (!glfwInit())
         return 1;
@@ -54,9 +51,9 @@ int main()
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE); // macOS
 
-    GLFWwindow* window = glfwCreateWindow(945, 880, "Absolute Tracking", nullptr, nullptr);
-    if (!window)
-    {
+    GLFWwindow* window =
+        glfwCreateWindow(945, 880, "Absolute Tracking", nullptr, nullptr);
+    if (!window) {
         glfwTerminate();
         return 1;
     }
@@ -64,8 +61,7 @@ int main()
     glfwSwapInterval(1);
 
     // Load OpenGL functions (needs a current context)
-    if (!gladLoadGL(glfwGetProcAddress))
-    {
+    if (!gladLoadGL(glfwGetProcAddress)) {
         std::fprintf(stderr, "Failed to load OpenGL\n");
         glfwDestroyWindow(window);
         glfwTerminate();
@@ -92,13 +88,11 @@ int main()
     ScreenOutline screenOutline;
     screenOutline.Create(window);
 
-    while (!glfwWindowShouldClose(window))
-    {
+    while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
 
         // dont render when minimized
-        if (glfwGetWindowAttrib(window, GLFW_ICONIFIED))
-        {
+        if (glfwGetWindowAttrib(window, GLFW_ICONIFIED)) {
             screenOutline.Hide();
             glfwWaitEvents();
             continue;
@@ -112,16 +106,14 @@ int main()
         if (state.wantsToQuit)
             glfwSetWindowShouldClose(window, GLFW_TRUE);
 
-        if (state.showScreenOutline)
-        {
-            // The GUI works relative to the desktop's top-left, the outline needs real OS coordinates
+        if (state.showScreenOutline) {
+            // The GUI works relative to the desktop's top-left, the outline
+            // needs real OS coordinates
             Area onDesktop = state.settings.screenArea;
             onDesktop.centerX += state.desktopLeft;
             onDesktop.centerY += state.desktopTop;
             screenOutline.Show(onDesktop);
-        }
-        else
-        {
+        } else {
             screenOutline.Hide();
         }
 
@@ -130,7 +122,8 @@ int main()
         glfwGetFramebufferSize(window, &fbWidth, &fbHeight);
         glViewport(0, 0, fbWidth, fbHeight);
         // TrackNote's content background
-        const ImVec4 background = ImGui::ColorConvertU32ToFloat4(Palette::ContentBg);
+        const ImVec4 background =
+            ImGui::ColorConvertU32ToFloat4(Palette::ContentBg);
         glClearColor(background.x, background.y, background.z, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());

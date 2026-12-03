@@ -74,9 +74,8 @@ std::string Lower(std::string text) {
 
 bool IsSha256Hex(const std::string& text) {
     return text.size() == 64 &&
-           std::all_of(text.begin(), text.end(), [](unsigned char c) {
-               return std::isxdigit(c) != 0;
-           });
+           std::all_of(text.begin(), text.end(),
+                       [](unsigned char c) { return std::isxdigit(c) != 0; });
 }
 
 // Checks every file's path and size, and that no two paths are one file
@@ -122,8 +121,8 @@ bool IsSafePluginPath(const std::string& path) {
             end = path.size();
         }
         std::string name = path.substr(start, end - start);
-        if (name.empty() || name == "." || name == ".." ||
-            name.back() == '.' || name.back() == ' ') {
+        if (name.empty() || name == "." || name == ".." || name.back() == '.' ||
+            name.back() == ' ') {
             return false;
         }
         start = end + 1;
@@ -250,9 +249,10 @@ bool VerifyDownloadedPlugin(const DownloadedPlugin& download,
         return false;
     }
 
-    auto manifestFile = std::find_if(
-        files.begin(), files.end(),
-        [](const PluginFile& file) { return file.path == "plugin.json"; });
+    auto manifestFile =
+        std::find_if(files.begin(), files.end(), [](const PluginFile& file) {
+            return file.path == "plugin.json";
+        });
     if (manifestFile == files.end()) {
         error = "The plugin has no plugin.json";
         return false;
@@ -281,13 +281,14 @@ bool VerifyDownloadedPlugin(const DownloadedPlugin& download,
         return false;
     }
     if (manifest.version != download.version) {
-        error = "The plugin is version " + manifest.version +
-                ", not the " + download.version + " that was listed";
+        error = "The plugin is version " + manifest.version + ", not the " +
+                download.version + " that was listed";
         return false;
     }
-    bool hasMain = std::any_of(
-        files.begin(), files.end(),
-        [&](const PluginFile& file) { return file.path == manifest.main; });
+    bool hasMain =
+        std::any_of(files.begin(), files.end(), [&](const PluginFile& file) {
+            return file.path == manifest.main;
+        });
     if (!hasMain) {
         error = "The plugin's main file \"" + manifest.main +
                 "\" isn't in the package";

@@ -64,9 +64,9 @@ void DrawPluginCommandsWindow(App& app, const Canvas& canvas) {
     const ScreenRect& area = ui.canvasRect;
     if (area.width > 0) {
         ImVec2 window = ImGui::GetMainViewport()->Pos;
-        ImGui::SetNextWindowPos(ImVec2(window.x + area.x + area.width - 12,
-                                       window.y + area.y + 12),
-                                ImGuiCond_FirstUseEver, ImVec2(1, 0));
+        ImGui::SetNextWindowPos(
+            ImVec2(window.x + area.x + area.width - 12, window.y + area.y + 12),
+            ImGuiCond_FirstUseEver, ImVec2(1, 0));
         ImGui::SetNextWindowSize(ImVec2(kWidth, area.height - 24),
                                  ImGuiCond_FirstUseEver);
     }

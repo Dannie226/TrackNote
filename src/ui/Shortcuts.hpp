@@ -13,16 +13,16 @@ enum ShortcutId {
     kShortcutDraw,
     kShortcutPen,
     kShortcutEraser,
+    kShortcutSettings,
     kShortcutLasso,
-    kShortcutTrackpadArea,
     kShortcutText,
     kShortcutPreviousPage,
     kShortcutNextPage,
     kShortcutZoomIn,
     kShortcutZoomOut,
     kShortcutZoomToSelection, // fits the view to the lasso selection
-    kShortcutPreviousView, // back from a jump, like a zoom to a selection
-    kShortcutOverlay, // works in every app, see GlobalHotkey
+    kShortcutPreviousView,    // back from a jump, like a zoom to a selection
+    kShortcutOverlay,         // works in every app, see GlobalHotkey
 };
 
 // How the draw key works in relative mode, where the absolute tracking

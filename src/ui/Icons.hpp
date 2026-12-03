@@ -41,34 +41,37 @@ inline constexpr const char* PanelLeftOpen = "\xee\x88\x9d"; // panel-left-open
 inline constexpr const char* PanelRightClose =
     "\xee\x90\xb2"; // panel-right-close
 inline constexpr const char* PanelRightOpen =
-    "\xee\x90\xb4";                                         // panel-right-open
-inline constexpr const char* Clear = "\xee\x82\x84";        // circle-x
-inline constexpr const char* UserPlus = "\xee\x86\xa2";     // user-plus
-inline constexpr const char* ZoomIn = "\xee\x86\xb6";       // zoom-in
-inline constexpr const char* ZoomOut = "\xee\x86\xb7";      // zoom-out
-inline constexpr const char* Maximize = "\xee\x84\x93";     // maximize-2
-inline constexpr const char* Minimize = "\xee\x84\x9b";     // minimize-2
-inline constexpr const char* Eye = "\xee\x82\xba";          // eye
-inline constexpr const char* EyeOff = "\xee\x82\xbb";       // eye-off
-inline constexpr const char* ScreenShare = "\xee\x85\x8f";  // screen-share
-inline constexpr const char* Palette = "\xee\x87\x9d";      // palette
-inline constexpr const char* Folder = "\xee\x83\x97";       // folder
-inline constexpr const char* FolderPlus = "\xee\x83\x99";   // folder-plus
-inline constexpr const char* Home = "\xee\x83\xb5";         // house
-inline constexpr const char* Cloud = "\xee\x82\x88";        // cloud
-inline constexpr const char* HardDrive = "\xee\x83\xad";    // hard-drive
-inline constexpr const char* Check = "\xee\x81\xac";        // check
-inline constexpr const char* Download = "\xee\x82\xb2";     // download
-inline constexpr const char* FileInput = "\xee\x83\x85";    // file-input
-inline constexpr const char* FileOutput = "\xee\x83\x88";   // file-output
-inline constexpr const char* Package = "\xee\x84\xa9";      // package
-inline constexpr const char* Users = "\xee\x86\xa4";        // users
-inline constexpr const char* User = "\xee\x86\x9f";         // user
-inline constexpr const char* Keyboard = "\xee\x8a\x84";     // keyboard
-inline constexpr const char* Touchpad = "\xee\x91\x89";     // touchpad
+    "\xee\x90\xb4";                                        // panel-right-open
+inline constexpr const char* Clear = "\xee\x82\x84";       // circle-x
+inline constexpr const char* UserPlus = "\xee\x86\xa2";    // user-plus
+inline constexpr const char* ZoomIn = "\xee\x86\xb6";      // zoom-in
+inline constexpr const char* ZoomOut = "\xee\x86\xb7";     // zoom-out
+inline constexpr const char* Maximize = "\xee\x84\x93";    // maximize-2
+inline constexpr const char* Minimize = "\xee\x84\x9b";    // minimize-2
+inline constexpr const char* Eye = "\xee\x82\xba";         // eye
+inline constexpr const char* EyeOff = "\xee\x82\xbb";      // eye-off
+inline constexpr const char* ScreenShare = "\xee\x85\x8f"; // screen-share
+inline constexpr const char* Palette = "\xee\x87\x9d";     // palette
+inline constexpr const char* Folder = "\xee\x83\x97";      // folder
+inline constexpr const char* FolderPlus = "\xee\x83\x99";  // folder-plus
+inline constexpr const char* Home = "\xee\x83\xb5";        // house
+inline constexpr const char* Cloud = "\xee\x82\x88";       // cloud
+inline constexpr const char* HardDrive = "\xee\x83\xad";   // hard-drive
+inline constexpr const char* Check = "\xee\x81\xac";       // check
+inline constexpr const char* Download = "\xee\x82\xb2";    // download
+inline constexpr const char* FileInput = "\xee\x83\x85";   // file-input
+inline constexpr const char* FileOutput = "\xee\x83\x88";  // file-output
+inline constexpr const char* Package = "\xee\x84\xa9";     // package
+inline constexpr const char* Users = "\xee\x86\xa4";       // users
+inline constexpr const char* User = "\xee\x86\x9f";        // user
+inline constexpr const char* Keyboard = "\xee\x8a\x84";    // keyboard
+inline constexpr const char* Touchpad = "\xee\x91\x89";    // touchpad
 inline constexpr const char* SortAsc = "\xee\x81\x8c"; // arrow-up-narrow-wide
 inline constexpr const char* SortDesc =
-    "\xee\x81\x87"; // arrow-down-wide-narrow
+    "\xee\x81\x87";                                   // arrow-down-wide-narrow
+inline constexpr const char* Manual = "\xee\x9a\xab"; // book-search
+inline constexpr const char* SeekUp = "\xee\x81\xb0"; // chevron-up
+inline constexpr const char* SeekDown = "\xee\x81\xad"; // chevron-down
 
 // Glyph range to merge into the text fonts
 inline constexpr unsigned short kFirst = 0xE047;

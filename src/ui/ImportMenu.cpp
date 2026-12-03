@@ -32,7 +32,8 @@ void DrawImportMenu(ImportController& importer, const std::string& noteId,
 
         ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(),
                                 ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-        if (ImGui::BeginPopupModal("Import failed.", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        if (ImGui::BeginPopupModal("Import failed.", nullptr,
+                                   ImGuiWindowFlags_AlwaysAutoResize)) {
 
             ImGui::TextWrapped("%s", importer.GetMessage().c_str());
             ImGui::Spacing();

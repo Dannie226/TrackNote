@@ -11,7 +11,7 @@
  * 1 across the pad, (0, 0) at the top-left
  */
 class MacTouchpadBackend : public InputBackend {
-  public:
+public:
     // Contacts are reported in relative mode too. The input manager only
     // lets them draw in absolute mode, and uses them for the draw key
     MacTouchpadBackend();
@@ -28,7 +28,7 @@ class MacTouchpadBackend : public InputBackend {
     // Called on the framework's thread with every finger on the pad
     void SetContacts(std::map<int, Contact> next);
 
-  private:
+private:
     void* device = nullptr;
     TrackpadInfo info;
     std::mutex mutex;

@@ -21,7 +21,7 @@
  *   FinishFrame()  after frame N+1 is rendered, which does the capture
  */
 class ExportController {
-  public:
+public:
     /*
      * Reads the pixels in the rect from the screen and writes them
      * to the path. Returns false if that failed
@@ -58,7 +58,7 @@ class ExportController {
 
     const std::string& GetMessage() const { return message; }
 
-  private:
+private:
     bool requested = false;
     bool capturing = false;
     std::string pngPath;

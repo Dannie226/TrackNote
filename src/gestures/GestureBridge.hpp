@@ -7,16 +7,14 @@
 #include <algorithm>
 #include <vector>
 
-
 /*
  *
  *
- * Call 
+ * Call
  * ViewDelta d = bridge.update(glfwGetTime(), touchpadReader.getContacts(),
  *                           touchpadReader.aspectRatio(), width, height);
  * Each frame to get the deltas since the last frame
  */
-
 
 /*
  * What the two finger gesture changed this frame, in window pixels.
@@ -154,4 +152,4 @@ private:
     std::vector<TrailPoint> trail;
 };
 
-#endif //TRACKNOTE_GESTUREBRIDGE_H
+#endif // TRACKNOTE_GESTUREBRIDGE_H

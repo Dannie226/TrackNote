@@ -12,63 +12,60 @@
 
 namespace audio {
 
-    constexpr uint32_t kSampleRate = 16000;
+constexpr uint32_t kSampleRate = 16000;
 
-    class Recorder {
+class Recorder {
 
-        public:
+public:
 
-            Recorder();
-            ~Recorder();
-            Recorder(const Recorder&) = delete;
-            Recorder& operator=(const Recorder&) = delete;
+    Recorder();
+    ~Recorder();
+    Recorder(const Recorder&) = delete;
+    Recorder& operator=(const Recorder&) = delete;
 
-            std::string Start(const std::filesystem::path& wav);
+    std::string Start(const std::filesystem::path& wav);
 
+    void Stop();
+    bool Active() const;
 
-            void Stop();
-            bool Active() const;
+    int64_t ElapsedMs() const;
 
-            int64_t ElapsedMs() const;
+    struct Impl;
 
-            struct Impl;
+private:
 
-        private:
+    std::unique_ptr<Impl> impl;
+};
 
-            std::unique_ptr<Impl> impl;
+class Player {
 
-    };
+public:
 
-    class Player {
+    Player();
+    ~Player();
+    Player(const Player&) = delete;
+    Player& operator=(const Player&) = delete;
 
-        public:
+    std::string Load(const std::filesystem::path& wav);
+    void Unload();
+    bool Loaded() const;
 
-            Player();
-            ~Player();
-            Player(const Player&) = delete;
-            Player& operator=(const Player&) = delete;
+    void Play();
+    void Pause();
+    bool Playing() const;
+    bool Finished() const;
 
-            std::string Load(const std::filesystem::path& wav);
-            void Unload();
-            bool Loaded() const;
+    void SeekMs(int64_t ms);
+    int64_t PositionMs() const;
+    int64_t LengthMs() const;
 
-            void Play();
-            void Pause();
-            bool Playing() const;
-            bool Finished() const;
+    struct Impl;
 
-            void SeekMs(int64_t ms);
-            int64_t PositionMs() const;
-            int64_t LengthMs() const;
+private:
 
-            struct Impl;
+    std::unique_ptr<Impl> impl;
+};
 
-        private:
+} // namespace audio
 
-            std::unique_ptr<Impl> impl;
-
-    };
-
-}
-
-#endif //TRACKNOTE_AUDIO_H
+#endif // TRACKNOTE_AUDIO_H

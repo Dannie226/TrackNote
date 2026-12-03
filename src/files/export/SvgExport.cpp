@@ -16,9 +16,7 @@ static std::string Hex(Color color) {
     return buffer;
 }
 
-static std::string Opacity(int alpha) {
-    return Num(alpha / 255.0f, "%.3f");
-}
+static std::string Opacity(int alpha) { return Num(alpha / 255.0f, "%.3f"); }
 
 // Corners joined into one path, optionally closed back to the first
 static std::string PathData(const std::vector<InkPoint>& ink, bool close) {
@@ -85,9 +83,9 @@ static std::string BuildContent(const std::vector<Stroke>& strokes) {
                     std::string d = "M" + Num(ink[i].x) + " " + Num(ink[i].y) +
                                     " L" + Num(ink[i + 1].x) + " " +
                                     Num(ink[i + 1].y);
-                    out += StrokedPath(
-                        d, stroke.color, (ink[i].width + ink[i + 1].width) / 2,
-                        ink[i].alpha, cap, "round");
+                    out += StrokedPath(d, stroke.color,
+                                       (ink[i].width + ink[i + 1].width) / 2,
+                                       ink[i].alpha, cap, "round");
                 }
             } else {
                 // One path, so see-through ink doesn't darken where

@@ -7,7 +7,7 @@ struct GLFWwindow;
 // Made of four thin, always-on-top, click-through windows (one per edge).
 // Note: Wayland doesn't let apps position windows, so it can't be placed there.
 class ScreenOutline {
-  public:
+public:
     void Create(GLFWwindow* mainWindow);
     void Destroy();
 
@@ -15,11 +15,11 @@ class ScreenOutline {
     void Show(const Area& area);
     void Hide();
 
-  private:
+private:
     void Redraw();
 
     GLFWwindow* mainWindow = nullptr;
-    GLFWwindow* edges[4]   = {};
+    GLFWwindow* edges[4] = {};
     Area currentArea;
     bool visible = false;
 };

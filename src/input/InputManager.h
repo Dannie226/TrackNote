@@ -16,24 +16,21 @@
 #include "abstrack/tracking/Tracking.hpp"
 #include "gestures/GestureBridge.hpp"
 
-enum class BrushSource
-{
+enum class BrushSource {
 
     Mouse,
     Touchpad
-    //others later
+    // others later
 
 };
 
-enum class BrushPhase
-{
+enum class BrushPhase {
 
-    Up, // connects to endStroke
-    Down, // connects to startStroke
+    Up,     // connects to endStroke
+    Down,   // connects to startStroke
     Drawing // connects to addPoint
 
 };
-
 
 enum class InputType {
 
@@ -43,29 +40,24 @@ enum class InputType {
 
 };
 
-
 // Backends report the mouse in window coordinates and touchpad contacts
 // as 0 to 1 across the pad (origin top-left). The manager maps touchpad
 // contacts onto the canvas before making events
-struct BrushDetails
-{
+struct BrushDetails {
 
     BrushSource source;
     int id;
     float x;
     float y;
-
 };
 
-struct BrushEvent
-{
+struct BrushEvent {
 
     BrushSource source;
     int id;
     BrushPhase phase;
     float x;
     float y;
-
 };
 
 struct InputContext {
@@ -84,14 +76,13 @@ struct InputContext {
     // Read mode: nothing draws, and clicking and dragging with one finger
     // counts as a two finger drag so it pans the view
     bool readMode = false;
-
 };
 
-class InputBackend
-{
+class InputBackend {
 public:
     virtual ~InputBackend() = default;
-    virtual void poll(const InputContext& ctx, std::vector<BrushDetails>& out) = 0;
+    virtual void poll(const InputContext& ctx,
+                      std::vector<BrushDetails>& out) = 0;
 
     // The touchpad this backend reads, if it reads one
     virtual TrackpadInfo trackpadInfo() const { return {}; }
@@ -100,7 +91,6 @@ public:
     // movement from it should be off, and back on when this is false.
     // Called every frame, so it has to be cheap when nothing changes
     virtual void setSystemCursorOff(bool off) { (void)off; }
-
 };
 
 class InputManager {
@@ -116,7 +106,7 @@ public:
     // mode can't leave the pad dead
     void endFrame();
 
-    const std::vector<BrushEvent>& events() const {return event_vec; }
+    const std::vector<BrushEvent>& events() const { return event_vec; }
 
     // The first backend's touchpad that was found
     TrackpadInfo trackpad() const;
@@ -137,10 +127,7 @@ public:
 private:
 
     using Key = std::pair<int, int>;
-    static Key keyOf(const BrushDetails& s)
-    {
-        return { (int)s.source, s.id };
-    }
+    static Key keyOf(const BrushDetails& s) { return {(int)s.source, s.id}; }
 
     bool updatedThisFrame = false;
 
@@ -177,7 +164,6 @@ private:
     bool padFingerDown = false;
     float padFingerX = 0;
     float padFingerY = 0;
-
 };
 
-#endif //TRACKNOTE_INPUTMANAGER_H
+#endif // TRACKNOTE_INPUTMANAGER_H

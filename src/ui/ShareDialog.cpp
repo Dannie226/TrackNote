@@ -326,7 +326,14 @@ void DrawShareButton(App& app, const NoteSummary& note) {
     bool owner = !app.library.IsShared(note);
     ImGui::BeginDisabled(!owner);
     std::string label = std::string(Icon::UserPlus) + "  Share";
-    if (ImGui::Button(label.c_str())) {
+    // Filled with the accent, so it stands out from the plain buttons
+    ImGui::PushStyleColor(ImGuiCol_Button, Palette::Accent);
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Palette::AccentHover);
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, Palette::AccentHover);
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::White);
+    bool open = ImGui::Button(label.c_str());
+    ImGui::PopStyleColor(4);
+    if (open) {
         ui.email[0] = '\0';
         ui.error.clear();
         Load(app, note.id);

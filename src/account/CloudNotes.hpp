@@ -19,6 +19,11 @@ std::string FetchUploadToken(const ServerClient& server, std::string& token);
 std::string UploadNote(const ServerClient& server, const std::string& name,
                        const std::string& bytes);
 
+// Upload a paused collaboration's snapshot, clearing its server update log.
+std::string UploadCollaborationNote(const ServerClient& server,
+                                    const std::string& name,
+                                    const std::string& bytes);
+
 /*
  * The same for a note someone shared with the user. Only works for
  * editors, the server refuses viewers

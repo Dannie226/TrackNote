@@ -257,3 +257,25 @@ It will be stored in the following way:
 2) Asset type will be 0
 3) The asset data will be a list of pairs of doubles for x and y
 coordinates of the stroke points
+
+#### Canvas Layout Asset
+
+The optional asset named `TrackNote_CanvasLayout` uses asset type 1. It
+keeps page and layer order, empty pages and layers, layer visibility, and
+the locations of strokes and text boxes. The undo tree still stores the
+content and history. Readers without this asset can reconstruct the
+canvas from the undo tree.
+
+All IDs and counts below are unsigned 64-bit integers unless specified
+otherwise. The data contains:
+
+1. Page count, followed by each page in display order.
+2. For each page, its ID and layer count, followed by its layers in
+   bottom-to-top order. Each layer contains its ID, a length-prefixed
+   UTF-8 name, a one-byte visibility flag, and a counted list of stroke IDs.
+3. After each page's layers, a counted list of that page's text box IDs.
+4. After all pages, a count and list of undo item locations. Each entry
+   contains the item ID, the page index plus one, and the layer index
+   plus two. The last two fields are unsigned 32-bit integers. A page
+   value of zero or a layer value of one marks a deleted location.
+   A layer value of zero identifies a text box.

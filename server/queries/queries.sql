@@ -118,6 +118,9 @@ delete from note_shared_with where note_id=$1 and user_id=$2;
 -- name: CreateNoteInfo :exec
 insert into notes (key, iv, owner, name_hash, name, object_id, last_update) values ($1, $2, $3, $4, $5, $6, now());
 
+-- name: SetNoteName :exec
+update notes set name=$1, name_hash=$2 where id=$3;
+
 -- name: SetNoteUpdate :exec
 update notes set last_update=now() where id=$1;
 

@@ -888,6 +888,15 @@ func (q *Queries) SetNoteCollab(ctx context.Context, collab bool, iD int64) erro
 	return err
 }
 
+const SetNoteName = `-- name: SetNoteName :exec
+update notes set name=$1, name_hash=$2 where id=$3
+`
+
+func (q *Queries) SetNoteName(ctx context.Context, name []byte, nameHash []byte, iD int64) error {
+	_, err := q.db.Exec(ctx, SetNoteName, name, nameHash, iD)
+	return err
+}
+
 const SetNoteUpdate = `-- name: SetNoteUpdate :exec
 update notes set last_update=now() where id=$1
 `

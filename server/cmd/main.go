@@ -110,7 +110,7 @@ func main() {
 		Handler:   handler,
 		Protocols: protocols,
 
-		MaxHeaderBytes: 1024,
+		MaxHeaderBytes: 8192,
 		IdleTimeout:    1 * time.Minute,
 		// Consider setting ReadTimeout, WriteTimeout, and IdleTimeout
 		// to prevent connections from taking resources indefinitely.

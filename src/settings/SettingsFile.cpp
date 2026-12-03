@@ -159,7 +159,8 @@ bool operator==(const SavedSettings& a, const SavedSettings& b) {
            a.app.accent == b.app.accent && a.app.uiScale == b.app.uiScale &&
            a.app.sidebarSide == b.app.sidebarSide &&
            a.app.sidebarCollapsed == b.app.sidebarCollapsed &&
-           a.app.toolbar == b.app.toolbar;
+           a.app.toolbar == b.app.toolbar &&
+           a.app.editorMenus == b.app.editorMenus;
 }
 
 std::string SettingsToJson(const SavedSettings& settings) {
@@ -189,7 +190,8 @@ std::string SettingsToJson(const SavedSettings& settings) {
            kSideNames[static_cast<int>(settings.app.sidebarSide) % 2]},
           {"sidebarCollapsed", settings.app.sidebarCollapsed},
           {"editorTools",
-           kToolbarNames[static_cast<int>(settings.app.toolbar) % 2]}}},
+           kToolbarNames[static_cast<int>(settings.app.toolbar) % 2]},
+          {"editorMenus", settings.app.editorMenus}}},
     };
     return root.dump(2);
 }
@@ -240,6 +242,7 @@ bool SettingsFromJson(const std::string& text, SavedSettings& settings) {
         ReadName(*layout, "sidebar", kSideNames, settings.app.sidebarSide);
         Read(*layout, "sidebarCollapsed", settings.app.sidebarCollapsed);
         ReadName(*layout, "editorTools", kToolbarNames, settings.app.toolbar);
+        Read(*layout, "editorMenus", settings.app.editorMenus);
     }
     return true;
 }

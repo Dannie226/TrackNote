@@ -29,6 +29,8 @@ Note Templates
 
 Copying and Deleting Notes
 
+Moving Notes
+
 ## View Modes
 
 You can have the library show the notes in a few ways. One of them 
@@ -159,3 +161,10 @@ new note was created.
 
 Delete will open a confirmation dialog to make sure you do wish to delete 
 the note.
+
+## Moving Notes
+
+You can click the three dots in the top right corner of the cards, or 
+on the right side of the list view, and click "Move to folder...". 
+After clicking the button, a popup will appear allowing you to select 
+a folder to move the note into.

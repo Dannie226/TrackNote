@@ -40,6 +40,8 @@ Imports and Exports
 
 Note Renaming and Saving
 
+Note Playback
+
 Note Copying and Deleting
 
 ## Drawing Tools
@@ -104,7 +106,8 @@ shows the currently selected color.
 ## Item Selection
 
 To select items on screen, you can use the lasso tool, which will then 
-let you move around the items.
+let you move around the items. The lasso tool can be accessed by clicking 
+the lasso icon below the eraser, or by using the keybind "$lasso$"
 
 ## Note navigation
 
@@ -325,6 +328,30 @@ To save a note, you can either hit the save button in the top-right, to the left
 "Import" button, or you can use "Ctrl+S" on Windows and Linux, "Cmd+S" on MacOS. There is 
 a save indicator next to the save button indicating whether there are unsaved changes that 
 need to be saved.
+
+## Note playback
+
+Note playback is a feature we have where you can record audio, take the note, and play the 
+updates back alongside the audio.
+
+To use this feature, click the Listen button in the top right corner of the screen. This 
+will open up a window that shows the last recording you have made, and allows you to pan 
+through it, see the updates as they get finished, and playback the audio that was recorded.
+
+To make a recording, click the "Record" button to the left of the "Listen" button. Clicking 
+this button immediately starts recording. It will record your actions and what you say, 
+alongside when they happened. After you are done, click the button again to stop recording, 
+and open up the recording window.
+
+Within the recording window, you can start playing the playback, navigate through the 
+playback directly, jump forwards or backwards by 5 or 10 seconds, remove the recording, and 
+jump to a spot in the recording where a certain stroke was drawn. If you want to show the 
+updates concurrently with the audio being played, you can click the checkbox underneath 
+the playback timer. Or, to jump to a spot in the playback where a certain stroke was drawn, 
+click the button at the bottom that says "Tap writing to jump," and then click some stroke 
+on screen. To delete a recording, click the "Delete recording" button at the bottom. You 
+have to click this button twice to make sure you aren't going to accidentially delete the 
+recording.
 
 ## Note Copying and Deleting
 

@@ -218,7 +218,7 @@ inline std::string ShortNumber(double n) {
  * The zoom level for the toolbar, zoom being the canvas width over the
  * camera's (1 is 100%). From 10% to 1000% it's a percent. Further in it's
  * how many times bigger (x40), and further out how many times smaller
- * (÷40), so it never rounds down to 0% however far out the view goes
+ * (-40), so it never rounds down to 0% however far out the view goes
  */
 inline std::string ZoomLabel(double zoom) {
     if (!(zoom > 0) || std::isinf(zoom)) {
@@ -228,7 +228,7 @@ inline std::string ZoomLabel(double zoom) {
         return "\xC3\x97" + ShortNumber(zoom); // ×
     }
     if (zoom < kPercentMin) {
-        return "\xC3\xB7" + ShortNumber(1 / zoom); // ÷
+        return "-" + ShortNumber(1 / zoom);
     }
     char text[16];
     std::snprintf(text, sizeof(text), "%.0f%%", zoom * 100);

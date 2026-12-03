@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/Dannie226/TrackNote/server/internal/keys"
 	"github.com/Dannie226/TrackNote/server/internal/queries"
@@ -589,6 +590,11 @@ func (s *FileStore) CopyNote(
 		CopiedFrom: pgtype.Int8{
 			Int64: info.ID,
 			Valid: true,
+		},
+		CopyDate: pgtype.Timestamptz{
+			Time:             time.Now(),
+			Valid:            true,
+			InfinityModifier: pgtype.Finite,
 		},
 	})
 

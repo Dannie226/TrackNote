@@ -116,7 +116,13 @@ where note_id=$1;
 delete from note_shared_with where note_id=$1 and user_id=$2;
 
 -- name: CreateNoteInfo :exec
-insert into notes (key, iv, owner, name_hash, name, object_id, copied_from, last_update) values ($1, $2, $3, $4, $5, $6, $7, now());
+insert into notes (
+    key, iv,
+    owner, name_hash, name,
+    object_id,
+    copied_from, copy_date,
+    last_update
+)values ($1, $2, $3, $4, $5, $6, $7, $8, now());
 
 -- name: SetNoteName :exec
 update notes set name=$1, name_hash=$2 where id=$3;
@@ -174,7 +180,7 @@ from public_notes as pn inner join notes as n on n.id=pn.note_id
 where public_id=$1;
 
 -- name: GetOwnedNotes :many
-select notes.name, notes.name_hash, notes.copied_from,
+select notes.name, notes.name_hash, notes.copied_from, notes.copy_date,
 exists (select 1 from public_notes where note_id=notes.id)
 from notes where notes.owner=$1;
 

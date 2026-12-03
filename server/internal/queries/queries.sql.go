@@ -112,7 +112,13 @@ func (q *Queries) CreateEmailUpdateToken(ctx context.Context, arg CreateEmailUpd
 }
 
 const CreateNoteInfo = `-- name: CreateNoteInfo :exec
-insert into notes (key, iv, owner, name_hash, name, object_id, copied_from, last_update) values ($1, $2, $3, $4, $5, $6, $7, now())
+insert into notes (
+    key, iv,
+    owner, name_hash, name,
+    object_id,
+    copied_from, copy_date,
+    last_update
+)values ($1, $2, $3, $4, $5, $6, $7, $8, now())
 `
 
 type CreateNoteInfoParams struct {
@@ -123,6 +129,7 @@ type CreateNoteInfoParams struct {
 	Name       []byte
 	ObjectID   []byte
 	CopiedFrom pgtype.Int8
+	CopyDate   pgtype.Timestamptz
 }
 
 func (q *Queries) CreateNoteInfo(ctx context.Context, arg CreateNoteInfoParams) error {
@@ -134,6 +141,7 @@ func (q *Queries) CreateNoteInfo(ctx context.Context, arg CreateNoteInfoParams) 
 		arg.Name,
 		arg.ObjectID,
 		arg.CopiedFrom,
+		arg.CopyDate,
 	)
 	return err
 }
@@ -455,7 +463,7 @@ func (q *Queries) GetNoteUpdate(ctx context.Context, id int64) error {
 }
 
 const GetOwnedNotes = `-- name: GetOwnedNotes :many
-select notes.name, notes.name_hash, notes.copied_from,
+select notes.name, notes.name_hash, notes.copied_from, notes.copy_date,
 exists (select 1 from public_notes where note_id=notes.id)
 from notes where notes.owner=$1
 `
@@ -464,6 +472,7 @@ type GetOwnedNotesRow struct {
 	Name       []byte
 	NameHash   []byte
 	CopiedFrom pgtype.Int8
+	CopyDate   pgtype.Timestamptz
 	Exists     bool
 }
 
@@ -480,6 +489,7 @@ func (q *Queries) GetOwnedNotes(ctx context.Context, owner int64) ([]GetOwnedNot
 			&i.Name,
 			&i.NameHash,
 			&i.CopiedFrom,
+			&i.CopyDate,
 			&i.Exists,
 		); err != nil {
 			return nil, err

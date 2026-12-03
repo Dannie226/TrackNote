@@ -3,14 +3,16 @@ package routes
 import (
 	"encoding/json/v2"
 	"net/http"
+	"time"
 
 	"github.com/Dannie226/TrackNote/server/internal/middleware"
 	"github.com/Dannie226/TrackNote/server/internal/queries"
 )
 
 type copyInfo struct {
-	FileName string `json:"file_name"`
-	Owner    string `json:"owner"`
+	FileName string    `json:"file_name"`
+	Owner    string    `json:"owner"`
+	CopyTime time.Time `json:"copy_time"`
 }
 
 type noteInfo struct {
@@ -127,6 +129,7 @@ func GetAccessibleNotes(w http.ResponseWriter, r *http.Request) {
 			c = new(copyInfo)
 			c.FileName = string(name)
 			c.Owner = string(email)
+			c.CopyTime = f.CopyDate.Time
 		}
 
 		notes[i] = noteInfo{

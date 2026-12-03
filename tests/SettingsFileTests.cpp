@@ -22,6 +22,7 @@ static SavedSettings Changed() {
     settings.trackpadRotation = 90.0f;
     settings.trackpadAreaLocked = true;
     settings.shortcuts = {{"Pen", 80}, {"Zoom in", 0}};
+    settings.notesFolder = "C:/Users/me/Documents/Notes été";
     settings.app.theme = ThemeKind::HighContrast;
     settings.app.accent = 0xFFEB6325; // #2563EB
     settings.app.uiScale = 1.25f;
@@ -80,6 +81,28 @@ static void TestAutosaveDelay() {
     // A change is a change, so it gets written
     SavedSettings a, b;
     b.app.autosaveDelay = 10;
+    CHECK(!(a == b));
+}
+
+// The notes folder comes back for the next launch. A file from before
+// it was kept, or a broken value, means the sample notes
+static void TestNotesFolder() {
+    SavedSettings read;
+    CHECK(read.notesFolder.empty());
+    CHECK(SettingsFromJson(R"({"saving": {}})", read));
+    CHECK(read.notesFolder.empty());
+    CHECK(SettingsFromJson(
+        R"({"library": {"notesFolder": "D:\\School\\Notes"}})", read));
+    CHECK(read.notesFolder == "D:\\School\\Notes");
+
+    SavedSettings kept;
+    kept.notesFolder = "D:/Notes";
+    CHECK(SettingsFromJson(R"({"library": {"notesFolder": 5}})", kept));
+    CHECK(kept.notesFolder == "D:/Notes");
+
+    // Choosing another folder is a change, so it gets written
+    SavedSettings a, b;
+    b.notesFolder = "D:/Notes";
     CHECK(!(a == b));
 }
 
@@ -249,6 +272,7 @@ int main() {
     TestSettingsRoundTrip();
     TestMissingValuesKeepDefaults();
     TestAutosaveDelay();
+    TestNotesFolder();
     TestCrashRecoveryTurnedOff();
     TestBrokenValuesAreSkipped();
     TestNotJsonIsRefused();

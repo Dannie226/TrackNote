@@ -42,6 +42,13 @@ void Read(const json& object, const char* key, bool& value) {
     }
 }
 
+void Read(const json& object, const char* key, std::string& value) {
+    auto it = object.find(key);
+    if (it != object.end() && it->is_string()) {
+        value = it->get<std::string>();
+    }
+}
+
 void Read(const json& object, const char* key, float& value) {
     auto it = object.find(key);
     if (it != object.end() && it->is_number()) {
@@ -160,7 +167,8 @@ bool operator==(const SavedSettings& a, const SavedSettings& b) {
            a.app.sidebarSide == b.app.sidebarSide &&
            a.app.sidebarCollapsed == b.app.sidebarCollapsed &&
            a.app.toolbar == b.app.toolbar &&
-           a.app.editorMenus == b.app.editorMenus;
+           a.app.editorMenus == b.app.editorMenus &&
+           a.notesFolder == b.notesFolder;
 }
 
 std::string SettingsToJson(const SavedSettings& settings) {
@@ -192,6 +200,7 @@ std::string SettingsToJson(const SavedSettings& settings) {
           {"editorTools",
            kToolbarNames[static_cast<int>(settings.app.toolbar) % 2]},
           {"editorMenus", settings.app.editorMenus}}},
+        {"library", {{"notesFolder", settings.notesFolder}}},
     };
     return root.dump(2);
 }
@@ -243,6 +252,10 @@ bool SettingsFromJson(const std::string& text, SavedSettings& settings) {
         Read(*layout, "sidebarCollapsed", settings.app.sidebarCollapsed);
         ReadName(*layout, "editorTools", kToolbarNames, settings.app.toolbar);
         Read(*layout, "editorMenus", settings.app.editorMenus);
+    }
+    auto library = root.find("library");
+    if (library != root.end() && library->is_object()) {
+        Read(*library, "notesFolder", settings.notesFolder);
     }
     return true;
 }

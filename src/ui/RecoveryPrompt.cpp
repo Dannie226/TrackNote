@@ -37,20 +37,35 @@ static bool DrawCopy(App& app, size_t index) {
     if (kind == RestoreKind::AsNewNote) {
         ImGui::TextDisabled("The note was deleted, so it comes back as a "
                             "new note");
+    } else if (kind == RestoreKind::SwitchFolder) {
+        if (copy.notesFolder.empty()) {
+            ImGui::TextDisabled("From the sample notes");
+        } else {
+            ImGui::TextDisabled("From %s", copy.notesFolder.c_str());
+        }
     } else if (!CanRestore(kind)) {
         ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(Palette::Warning),
                            "%s", RestoreProblem(kind));
     }
 
     bool changed = false;
+    bool switchFolder = kind == RestoreKind::SwitchFolder;
+    const char* restore = !switchFolder ? "Restore###restore"
+                          : copy.notesFolder.empty()
+                              ? "Open sample notes and restore###restore"
+                              : "Open folder and restore###restore";
     ImGui::BeginDisabled(!CanRestore(kind));
-    if (ImGui::Button("Restore")) {
+    if (ImGui::Button(restore)) {
         app.RestoreCopy(index);
         changed = true;
     }
     ImGui::EndDisabled();
-    ImGui::SetItemTooltip("Opens the note with these changes, unsaved, so "
-                          "you can look before saving");
+    ImGui::SetItemTooltip(switchFolder
+                              ? "Opens the notes folder it came from in the "
+                                "library, then the note with these changes, "
+                                "unsaved"
+                              : "Opens the note with these changes, unsaved, "
+                                "so you can look before saving");
     ImGui::SameLine();
     if (ImGui::Button("Discard")) {
         app.DiscardCopy(index);

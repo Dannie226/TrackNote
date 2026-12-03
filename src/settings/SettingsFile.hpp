@@ -29,6 +29,9 @@ struct SavedSettings {
     float trackpadRotation = 0.0f;
     bool trackpadAreaLocked = false;
     SavedChords shortcuts;
+    // The library's notes folder, opened again at launch. Empty for the
+    // sample notes
+    std::string notesFolder;
 };
 
 bool operator==(const SavedSettings& a, const SavedSettings& b);

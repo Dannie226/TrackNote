@@ -365,7 +365,8 @@ static void LoadManualNames(ManualUi& ui) {
             continue;
         }
 
-        std::string name = e.path().stem();
+        // Paths are wide on Windows, so the name is converted explicitly
+        std::string name = e.path().stem().u8string();
 
         size_t index = name.find('_');
 

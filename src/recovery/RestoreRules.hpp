@@ -13,7 +13,10 @@ enum class RestoreKind : unsigned char {
     SignInFirst, // a shared note, and shared notes need the account
     NotShared,   // signed in, but the note isn't shared with the user now
     ViewOnly,    // shared with the user to read now, so it can't change
-    OtherFolder, // written from another notes folder than the one open
+    // From another notes folder than the one open, which is still there
+    // (or the sample notes), so it's opened and then the copy restored
+    SwitchFolder,
+    OtherFolder, // from another notes folder that isn't there anymore
     NoFolder,    // a deleted sample note, with no folder to make it in
 };
 
@@ -23,6 +26,8 @@ struct RestoreContext {
     bool signedIn = false;
     bool noteExists = false; // in the library, the same kind as the copy
     bool viewOnly = false;   // the note is shared to read
+    // The folder the copy was written from is still there
+    bool copyFolderExists = false;
 };
 
 RestoreKind HowToRestore(const RecoveryCopy& copy,

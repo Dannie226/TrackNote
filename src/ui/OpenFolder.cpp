@@ -9,8 +9,11 @@
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
-#include <shellapi.h>
 #include <windows.h>
+
+// After windows.h, whose types and macros it uses. The blank line keeps
+// clang-format's include sorting from moving it first
+#include <shellapi.h>
 #else
 #include <spawn.h>
 #include <sys/wait.h>

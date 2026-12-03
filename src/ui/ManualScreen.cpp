@@ -117,6 +117,8 @@ static void LoadManualFile(ManualUi& ui, const std::string& filename,
                 shortcutId = ShortcutId::kShortcutSettings;
             } else if (name == "text") {
                 shortcutId = ShortcutId::kShortcutText;
+            } else if (name == "lasso") {
+                shortcutId = ShortcutId::kShortcutLasso;
             } else if (name == "prev_page") {
                 shortcutId = ShortcutId::kShortcutPreviousPage;
             } else if (name == "next_page") {

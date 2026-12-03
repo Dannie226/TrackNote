@@ -10,6 +10,7 @@
 #include "editor/Canvas.hpp"
 #include "editor/Overlay.hpp"
 #include "editor/SaveRules.hpp"
+#include "editor/ViewZoom.hpp"
 #include "files/export/ExportController.hpp"
 #include "files/import/ImportController.hpp"
 #include "input/InputManager.h"
@@ -52,7 +53,13 @@ enum class Screen : uint8_t {
 };
 
 // The tabs on the Settings screen, in the order they're shown
-enum class SettingsTab : uint8_t { Saving, Shortcuts, Trackpad, Appearance };
+enum class SettingsTab : uint8_t {
+    Saving,
+    Shortcuts,
+    Trackpad,
+    Appearance,
+    Phone
+};
 
 struct SettingsUi {
     SettingsTab tab = SettingsTab::Saving; // the tab that's showing
@@ -85,6 +92,9 @@ struct LoginUi {
     // logo couldn't be loaded.
     uint32_t providerIcons[static_cast<int>(OAuthProvider::Count)] = {};
     uint32_t logo = 0; // the TrackNote wordmark, 0 if it couldn't be loaded
+    // The same with black drawn white, for the dark theme's card
+    uint32_t providerIconsWhite[static_cast<int>(OAuthProvider::Count)] = {};
+    uint32_t logoWhite = 0;
     bool iconsLoaded = false;
 };
 
@@ -210,7 +220,14 @@ struct EditorUi {
     bool focusSettings = false;     // uncollapse and focus it next frame
     SettingsUi settingsWindow;      // its tab, apart from the screen's
     float headerWidth = 0.0f;       // right-aligned header buttons, last frame
-    bool showHistory = false;       // the undo tree window
+    // The bars keep their full layout in a narrow window and scroll
+    // instead. They end at barsRight, the window's edge or past it to fit
+    // what the rows needed last frame (barsNeed), with this gap between
+    // the left and right groups
+    static constexpr float kBarsGap = 32.0f;
+    float barsRight = 0.0f;
+    float barsNeed = 0.0f;
+    bool showHistory = false; // the undo tree window
     ShareUi sharing;
     TextEdit textEdit;
     char newTag[64] = "";
@@ -253,6 +270,9 @@ struct EditorUi {
     // when the canvas is resized
     std::string cameraNoteId;
     Vector2 cameraCanvas = Vector2(0, 0);
+    // Where jumps like a zoom to a selection left the view, for Previous
+    // view. Cleared when another note opens
+    ViewHistory viewHistory;
     Canvas cueCanvas; // cue mode strokes, cleared when cue mode ends
     // The screen overlay is up and reading the input, so the note under
     // it doesn't draw too
@@ -267,7 +287,8 @@ struct EditorUi {
 
     CommentUi comments; // placing, reading and listing comments
 
-    bool showLayers = true; // the Pages and layers window
+    bool showLayers = false;      // the Pages and layers window
+    bool showViewButtons = false; // Pages / Layers to Template, folded away
 
     bool showPluginCommands = false; // the Plugin commands window
     char pluginFilter[64] = "";
@@ -460,6 +481,17 @@ struct AccountUi {
     std::future<std::string> deleteSending; // why it failed, if it did
 };
 
+// What the phone touchpad listens on, for the Phone tab in settings. main
+// fills it in once the listener starts. Not available where there's no
+// phone input (only Linux has it so far), or when the port was taken
+struct PhoneLink {
+    bool available = false;
+    std::string error; // why it isn't available, shown in place of the code
+    std::string token; // the pairing code
+    uint16_t port = 0;
+    std::function<bool()> connected; // a phone is paired right now
+};
+
 /*
  * State shared by every screen. Each screen is drawn by its own
  * function so screens stay independent of each other
@@ -544,6 +576,9 @@ struct App {
     // Mouse and trackpad strokes, from every backend main adds
     InputManager input;
 
+    // Address and pairing code of the phone touchpad, shown in settings
+    PhoneLink phoneLink;
+
     // The absolute tracking app, opened from the editor
     TrackingAppLauncher trackingApp;
     OverlayUi overlayUi;
@@ -588,6 +623,8 @@ struct App {
      * the cloud stays. False if it couldn't be removed
      */
     bool DeleteLocalNote(const std::string& id);
+
+    std::string MoveNote(const std::string& id, const std::string& folderId);
 
     /*
      * Deletes the user's cloud copy of a note in the background. The

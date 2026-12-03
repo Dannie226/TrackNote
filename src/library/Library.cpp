@@ -416,3 +416,43 @@ std::string Library::CopyLocalNote(const std::string& id,
     notes.push_back(std::move(copied));
     return result;
 }
+std::string Library::MoveNote(const std::string& id, const std::string& folderId) {
+
+    NoteSummary* note = FindNote(id);
+
+    if (!source || !note || IsOnServer(id) || (!folderId.empty() && !FindFolder(folderId))) {
+
+        return "";
+
+    }
+
+    if (note->folderId == folderId) {
+
+        return id;
+
+    }
+
+    size_t slash = id.rfind('/');
+    std::string name = slash == std::string::npos ? "" : id.substr(slash + 1);
+    std::string dest = folderId.empty() ? name : folderId + "/" + name;
+
+    if (FindNote(dest) || IsInCloud(dest)) {
+
+        return "";
+
+    }
+
+    NoteSummary moved = source->MoveNote(*note, folderId);
+
+    if (moved.id.empty()) {
+
+        return "";
+
+    }
+
+    *note = moved;
+
+    ListCloudOnly();
+    return dest;
+
+}

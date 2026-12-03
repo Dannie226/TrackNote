@@ -24,6 +24,8 @@
 #include <utility>
 #include <vector>
 
+#include "ml/TextIndex.h"
+
 // The TrackNote server, which the paths in ServerClient go after. The same
 // address auth/Auth.cpp logs in to
 static const std::string kServerUrl = "https://tracknoteapp.com";
@@ -871,6 +873,47 @@ bool App::DeleteLocalNote(const std::string& id) {
     return true;
 }
 
+std::string App::MoveNote(const std::string& id, const std::string& folderId) {
+
+    std::string newId = library.MoveNote(id, folderId);
+
+    if (newId.empty() || newId == id) {
+
+        return newId;
+    }
+
+    auto node = editorUi.canvases.extract(id);
+
+    if (!node.empty()) {
+
+        node.key() = newId;
+        editorUi.canvases.insert(std::move(node));
+    }
+
+    editorUi.importer.RenameNote(id, newId);
+
+    if (editorUi.cameraNoteId == id) {
+
+        editorUi.cameraNoteId = newId;
+    }
+
+    if (openNoteId == id) {
+
+        openNoteId = newId;
+    }
+
+    editorUi.sharing.shares.erase(id);
+    editorUi.sharing.publicState.erase(id);
+
+    if (editorUi.cloudNoteId == id) {
+
+        editorUi.cloudNoteId.clear();
+    }
+
+    textindex::MoveNote(id, newId);
+    return newId;
+}
+
 bool App::DeleteCloudCopy(const std::string& id) {
     LibraryUi& ui = libraryUi;
     std::string file = library.CloudFile(id);
@@ -1604,21 +1647,6 @@ bool App::RenameOpenNote(const std::string& title) {
     return true;
 }
 
-// The editor lays out its own rows, so the bands behind the title row
-// and the toolbar are drawn here, sized from the same style values
-static void DrawEditorBands() {
-    const ImGuiStyle& style = ImGui::GetStyle();
-    ImVec2 pos = ImGui::GetWindowPos();
-    float right = pos.x + ImGui::GetWindowWidth();
-    float row = ImGui::GetFrameHeight();
-    float title = pos.y + style.WindowPadding.y + row + style.ItemSpacing.y / 2;
-    float toolbar = title + row + style.ItemSpacing.y;
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(pos, ImVec2(right, title), Palette::HeaderBg);
-    draw->AddRectFilled(ImVec2(pos.x, title), ImVec2(right, toolbar),
-                        Palette::BarBg);
-}
-
 static ManualUi intro;
 
 void App::Frame() {
@@ -1658,7 +1686,6 @@ void App::Frame() {
         DrawLibraryScreen(*this);
         break;
     case Screen::Editor:
-        DrawEditorBands();
         DrawEditorScreen(*this);
         break;
     case Screen::Marketplace:

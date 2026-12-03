@@ -69,6 +69,8 @@ Settings: "$settings$", Settings
 
 Text: "$text$", Editor
 
+Lasso: "$lasso$", Editor
+
 Previous Page: "$prev_page$", Editor
 
 Next Page: "$next_page$", Editor

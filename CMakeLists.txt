@@ -1,7 +1,11 @@
 cmake_minimum_required(VERSION 3.20)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-set(CMAKE_BUILD_TYPE DEBUG)
+# set(CMAKE_BUILD_TYPE DEBUG)
+
+if (NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release)
+endif()
 
 # Oldest macOS the app runs on. Set before project(), ignored elsewhere
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Oldest macOS to run on")
@@ -98,6 +102,16 @@ add_executable(TrackNote
 
     # Lets plugins draw on the open note
     src/plugins/CanvasPluginHost.cpp
+
+        src/ml/GlyphImage.cpp
+
+        ../packaging/AppPaths.cpp
+        src/ml/StrokeExport.h
+        src/ml/NoteIndex.h
+        src/ml/TextIndex.h
+        src/ml/Speech.h
+        src/audio/Audio.cpp
+
 )
 # MT's DrawingController isn't built into the app. Its Stroke and Color
 # share names with the app's, and two types with one name crash at runtime
@@ -114,6 +128,7 @@ target_include_directories(TrackNote PRIVATE
 )
 
 target_include_directories(TrackNote PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/libraries/miniaudio
     ${CMAKE_CURRENT_SOURCE_DIR}/libraries/stb_image
 )
 
@@ -238,7 +253,8 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_executable(abstrack_linux_poll
         src/abstrack/tracking/linux_poll/poll.c
         src/abstrack/tracking/linux_poll/device.c
-        src/abstrack/tracking/linux_poll/write.c)
+        src/abstrack/tracking/linux_poll/write.c
+    )
     set_target_properties(abstrack_linux_poll PROPERTIES
         OUTPUT_NAME linux_poll
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/abstrack")
@@ -472,7 +488,7 @@ target_compile_definitions(ExamplePluginsTests PRIVATE
 )
 add_test(NAME ExamplePluginsTests COMMAND ExamplePluginsTests)
 set_tests_properties(ExamplePluginsTests PROPERTIES TIMEOUT 60)
-# 
+#
 # add_executable(LibraryTests tests/LibraryTests.cpp)
 # target_link_libraries(LibraryTests PRIVATE tracknote_library)
 # add_test(NAME LibraryTests COMMAND LibraryTests)
@@ -541,6 +557,24 @@ add_executable(ReadModeTests
 target_include_directories(ReadModeTests PRIVATE src)
 target_link_libraries(ReadModeTests PRIVATE tracknote_tools glfw)
 add_test(NAME ReadModeTests COMMAND ReadModeTests)
+
+if (CMAKE_SYSTEM_NAME STREQUAL Linux)
+    find_package(Threads REQUIRED)
+    add_executable(MobileInputTests
+        tests/MobileInputTests.cpp
+        src/input/AndroidTouchBackend.cpp
+        src/input/InputManager.cpp
+        src/gestures/GestureMatcher.cpp
+        src/gestures/GestureBridge.cpp
+    )
+    target_include_directories(MobileInputTests PRIVATE src libraries/json/include)
+    # GLFW is only here for its clock, so no OpenGL headers are needed
+    target_compile_definitions(MobileInputTests PRIVATE GLFW_INCLUDE_NONE)
+    target_link_libraries(MobileInputTests PRIVATE
+        tracknote_tools glfw OpenSSL::Crypto Threads::Threads)
+    add_test(NAME MobileInputTests COMMAND MobileInputTests)
+endif()
+
 
 # The editor's shortcuts, the app settings' defaults and zooming about the
 # canvas center. ImGui only for key names, so no window is needed
@@ -672,7 +706,9 @@ if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         target_sources(TrackNote PRIVATE
                 src/LinuxDrawing/LinuxDrawingBackend.hpp
                 src/LinuxDrawing/LinuxDrawingBackend.cpp
+                src/input/AndroidTouchBackend.cpp
         )
+        target_include_directories(TrackNote PRIVATE libraries/json/include)
         target_compile_definitions(TrackNote PRIVATE TRACK_LINUX)
         add_subdirectory(src/LinuxDrawing/poll)
         # OpenFolder waits for xdg-open on a thread
@@ -685,6 +721,7 @@ if (CMAKE_SYSTEM_NAME STREQUAL Linux)
                 target_link_libraries(TrackNote PRIVATE X11::X11)
                 target_compile_definitions(TrackNote PRIVATE TRACKNOTE_X11)
         endif()
+        target_link_libraries(TrackNote PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
 
         install(TARGETS TrackNote linux_poll DESTINATION bin)
         install(CODE "execute_process (
@@ -710,6 +747,18 @@ elseif (CMAKE_SYSTEM_NAME STREQUAL Windows)
                 comctl32
                 shell32 # ShellExecuteW, for Open folder
         )
+        if (MINGW)
+            # So users don't need the compiler's runtime DLLs
+            target_link_options(TrackNote PRIVATE -static-libgcc -static-libstdc++ -static)
+            target_link_options(AbsTrackGui PRIVATE -static-libgcc -static-libstdc++ -static)
+        endif()
+
+        install(TARGETS TrackNote AbsTrackGui RUNTIME DESTINATION .)
+        if (TARGET pdfium)
+            install(FILES "${PDFium_DIR}/bin/pdfium.dll" DESTINATION .)
+        endif()
+        install(DIRECTORY assets/ DESTINATION assets)
+        install(FILES libraries/LICENSES.md DESTINATION .)
 elseif (CMAKE_SYSTEM_NAME STREQUAL Darwin)
     target_sources(TrackNote PRIVATE
         src/MacTrackpad/MacTouchpadBackend.cpp
@@ -717,6 +766,13 @@ elseif (CMAKE_SYSTEM_NAME STREQUAL Darwin)
     )
     target_compile_definitions(TrackNote PRIVATE TRACK_MACOS)
     # MultitouchSupport is private, so it isn't on the default path
+    target_link_options(TrackNote PRIVATE
+            -F/System/Library/PrivateFrameworks
+            "SHELL:-framework MultitouchSupport"
+            "SHELL:-framework CoreFoundation"
+            "SHELL:-framework CoreAudio"
+            "SHELL:-framework AudioToolbox"
+    )
     target_link_options(TrackNote PRIVATE
         -F/System/Library/PrivateFrameworks
         "SHELL:-framework MultitouchSupport"

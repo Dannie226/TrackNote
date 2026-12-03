@@ -11,12 +11,14 @@ abstrack::HotkeyEditor MakeShortcuts() {
     shortcuts.map.Add("Pen", ImGuiKey_P);
     shortcuts.map.Add("Eraser", ImGuiKey_E);
     shortcuts.map.Add("Settings", ImGuiKey_A);
+    shortcuts.map.Add("Lasso", ImGuiKey_L);
     shortcuts.map.Add("Text", ImGuiKey_T);
     shortcuts.map.Add("Previous Page", ImGuiKey_LeftArrow);
     shortcuts.map.Add("Next Page", ImGuiKey_RightArrow);
-    // = is the + key without Shift
     shortcuts.map.Add("Zoom in", ImGuiKey_Equal);
     shortcuts.map.Add("Zoom out", ImGuiKey_Minus);
+    shortcuts.map.Add("Zoom to selection", ImGuiKey_Z);
+    shortcuts.map.Add("Previous view", ImGuiMod_Alt | ImGuiKey_LeftArrow);
     shortcuts.map.Add("Draw on screen (in any app)",
                       ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_D);
     return shortcuts;

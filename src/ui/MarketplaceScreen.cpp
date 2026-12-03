@@ -99,7 +99,7 @@ static void DrawGetButton(App& app, const PluginListing& listing,
     if (ui::Button("##get", app.fonts, installed ? Icon::Check : Icon::Download,
                    installed ? "Installed" : label, !installed, height)) {
         InstallPlugin(app, listing);
-    }
+                   }
     ImGui::EndDisabled();
     ImGui::PopID();
 }

@@ -1,5 +1,4 @@
 #include "./CanvasCue.hpp"
-#include "./Icons.hpp"
 #include "./Widgets.hpp"
 #include "./editor/Canvas.hpp"
 #include "tools/Cue.hpp"
@@ -98,12 +97,13 @@ void DrawCueToggle(EditorUi& ui, Canvas& note) {
     float modeWidth =
         ImGui::CalcTextSize("Absolute").x + style.FramePadding.x * 2;
     float spacing = style.ItemSpacing.x;
-    float iconSize = ImGui::GetFrameHeight();
     float width = ImGui::CalcTextSize("Drawing mode").x + spacing + modeWidth +
-                  spacing + iconSize + spacing + CheckboxWidth("Cue");
+                  spacing + CheckboxWidth("Cue");
     ImGui::SameLine();
-    float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
-    ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), right - width));
+    ui.barsNeed = std::max(ui.barsNeed,
+                           ImGui::GetCursorPosX() + EditorUi::kBarsGap + width);
+    ImGui::SetCursorPosX(
+        std::max(ImGui::GetCursorPosX(), ui.barsRight - width));
     ImGui::AlignTextToFramePadding();
     ui::ToolbarLabel("Drawing mode");
     ImGui::SameLine();
@@ -137,16 +137,6 @@ void DrawCueToggle(EditorUi& ui, Canvas& note) {
         ImGui::SetItemTooltip("Relative: the trackpad moves the cursor, and "
                               "clicking or %s draws. %s switches",
                               drawKey.c_str(), modeKey.c_str());
-    }
-    ImGui::SameLine();
-    std::string areaTip = "Trackpad area: the part of the pad that maps onto "
-                          "the canvas (" +
-                          ShortcutName(ui.shortcuts, kShortcutSettings) + ")";
-    if (ui::IconButton("##trackpadArea", ImGui::GetFont(), Icon::Settings,
-                       ImVec2(iconSize, iconSize),
-                       SettingsWindowShows(ui, SettingsTab::Trackpad),
-                       areaTip.c_str())) {
-        ToggleSettingsWindow(ui, SettingsTab::Trackpad);
     }
     ImGui::SameLine();
     // Only the label uses the text color, the check mark keeps its own

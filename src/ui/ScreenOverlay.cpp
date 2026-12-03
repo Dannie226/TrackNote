@@ -331,9 +331,13 @@ static void DrawSaveMessage(App& app, GLFWwindow* mainWindow) {
         }
     }
     ImGui::SameLine();
+    // Its own id, since the toolbar's close button has the same icon
+    ImGui::PushID("save-message");
     if (ImGui::SmallButton(Icon::Close)) {
         ui.saveMessage.clear();
     }
+    ui::Tooltip("Dismiss");
+    ImGui::PopID();
 }
 
 // A small bar at the top of the screen, movable, with the overlay's tools

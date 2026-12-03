@@ -15,6 +15,7 @@ inline constexpr const char* CloudUpload = "\xee\x82\x91";  // cloud-upload
 inline constexpr const char* LayoutGrid = "\xee\x83\xbf";   // layout-grid
 inline constexpr const char* List = "\xee\x96\x8a";         // rows-3
 inline constexpr const char* ChevronDown = "\xee\x81\xad";  // chevron-down
+inline constexpr const char* ChevronLeft = "\xee\x81\xae";  // chevron-left
 inline constexpr const char* ChevronRight = "\xee\x81\xaf"; // chevron-right
 inline constexpr const char* ArrowLeft = "\xee\x81\x88";    // arrow-left
 inline constexpr const char* ArrowRight = "\xee\x81\x89";   // arrow-right

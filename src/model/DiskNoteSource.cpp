@@ -334,3 +334,42 @@ NoteSummary DiskNoteSource::CopyNote(const NoteSummary& original,
     SaveNote(note);
     return note;
 }
+
+NoteSummary DiskNoteSource::MoveNote(const NoteSummary& note, const std::string& folderId) {
+
+    std::string name = fs::path(note.id).filename().generic_string();
+    std::string dest = (folderId.empty() ? "" : folderId + "/") + name;
+
+    if (!IsSafeNoteId(note.id) || !IsSafeNoteId(dest)) {
+
+        return {};
+
+    }
+
+    std::error_code error;
+
+    fs::path from = root / note.id;
+    fs::path to = root / dest;
+
+    if (!fs::is_directory(to.parent_path(), error) || fs::exists(to, error) || error) {
+
+        return {};
+
+    }
+
+    fs::rename(from, to, error);
+
+    if (error) {
+
+        return {};
+
+    }
+
+    NoteSummary moved = note;
+    moved.id = dest;
+    moved.folderId = folderId;
+    index.erase(note.id);
+    SaveNote(moved);
+    return moved;
+
+}

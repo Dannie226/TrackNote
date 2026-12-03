@@ -46,6 +46,12 @@ public:
         return {};
     }
 
+    virtual NoteSummary MoveNote(const NoteSummary&, const std::string&) {
+
+        return {};
+
+    }
+
     /*
      * Called after the library changes a note's info
      */

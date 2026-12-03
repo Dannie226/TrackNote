@@ -16,6 +16,8 @@
 #include "ui/ScreenCapture.hpp"
 #include "ui/ScreenOverlay.hpp"
 
+#include "../packaging/AppPaths.hpp"
+
 // Files dropped on the window are placed in the open note on the next frame
 static void OnDrop(GLFWwindow* window, int count, const char** paths) {
     App* app = static_cast<App*>(glfwGetWindowUserPointer(window));
@@ -53,6 +55,7 @@ static LRESULT CALLBACK TouchpadSubclass(HWND hwnd, UINT msg, WPARAM wParam,
 
 #ifdef TRACK_LINUX
 #include "LinuxDrawing/LinuxDrawingBackend.hpp"
+#include "input/AndroidTouchBackend.h"
 #endif
 
 int main(int argc, char** argv) {
@@ -87,19 +90,30 @@ int main(int argc, char** argv) {
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
+    static std::string iniPath = (AppPaths::DataDir() / "imgui.ini").string();
+    ImGui::GetIO().IniFilename = iniPath.c_str();
     ImGui::StyleColorsLight();
     ImGui::GetStyle().FontSizeBase = 15.0f;
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init(glslVersion);
 
-    // Optional argument: the folder to load notes from
-    App app(argc > 1 ? argv[1] : "");
+    // Optional argument: the folder to load notes from. Otherwise a notes
+    // folder in the app's data folder, made on first run
+    std::filesystem::path notesDir =
+        argc > 1 ? std::filesystem::path(argv[1])
+                 : AppPaths::DataDir() / "notes";
+    std::error_code ec;
+    std::filesystem::create_directories(notesDir, ec);
+
+    App app(notesDir.string());
     app.input.addBackend(std::make_unique<GlfwMouseBackend>(window));
 
 #ifdef TRACK_WINDOWS
     WindowsTouchpadReader touchpadReader;
     HWND hwnd = glfwGetWin32Window(window);
-    touchpadReader.Register(hwnd);
+    if (!touchpadReader.Register(hwnd)) {
+        fprintf(stderr, "Touchpad register failed: %lu\n", GetLastError());
+    }
     SetWindowSubclass(hwnd, TouchpadSubclass, 1, (DWORD_PTR)&touchpadReader);
     app.input.addBackend(
         std::make_unique<WindowsTouchpadBackend>(touchpadReader));
@@ -113,6 +127,24 @@ int main(int argc, char** argv) {
 #ifdef TRACK_LINUX
     app.input.addBackend(std::make_unique<LinuxDrawingBackend>());
 
+    // The phone touchpad
+    auto phone = std::make_unique<AndroidTouchBackend>();
+    if (!phone->start()) {
+        fprintf(stderr, "Phone input is off: port 5600 is not available\n");
+        app.phoneLink.error = "Phone input is off: port 5600 is not "
+                              "available. Another program may be using it.";
+    } else {
+        printf("Phone pairing code: %s\n", phone->token().c_str());
+        fflush(stdout);
+        // The backend moves into app.input below, which keeps it alive
+        // for as long as app.phoneLink can be called
+        AndroidTouchBackend* backend = phone.get();
+        app.phoneLink.available = true;
+        app.phoneLink.token = backend->token();
+        app.phoneLink.port = backend->port();
+        app.phoneLink.connected = [backend] { return backend->connected(); };
+    }
+    app.input.addBackend(std::move(phone));
 #endif
 
     glfwSetWindowUserPointer(window, &app);

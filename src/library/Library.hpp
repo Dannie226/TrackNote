@@ -97,6 +97,7 @@ public:
      * it couldn't be saved
      */
     std::string SaveCloudCopy(const std::string& id, const std::string& bytes);
+    std::string AddLocalNoteFile(const std::string& id, const std::string& bytes);
 
     /*
      * Dates sort newest first, names and tags A to Z

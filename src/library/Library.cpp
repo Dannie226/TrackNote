@@ -155,7 +155,15 @@ std::string Library::SaveCloudCopy(const std::string& id,
     if (!IsCloudOnly(id)) {
         return "";
     }
-    NoteSummary note = source->AddNoteFile(CloudFile(id), bytes);
+    return AddLocalNoteFile(CloudFile(id), bytes);
+}
+
+std::string Library::AddLocalNoteFile(const std::string& id,
+                                      const std::string& bytes) {
+    if (!source || FindNote(id)) {
+        return "";
+    }
+    NoteSummary note = source->AddNoteFile(id, bytes);
     if (note.id.empty()) {
         return "";
     }

@@ -109,13 +109,20 @@ struct SharedFetch {
 
 struct CopyUi {
     enum class Kind { Local, Owned, Shared, Public } kind = Kind::Local;
+    enum class Destination { Local, Cloud, Both } destination = Destination::Local;
+    struct Result {
+        std::string error;
+        std::string localFile;
+        std::string bytes;
+        bool cloudCreated = false;
+    };
     bool open = false;
     bool cloudNotice = false;
-    std::string sourceId, file, owner, folder;
+    std::string sourceId, file, folder;
     char name[256] = "";
     char publicLink[512] = "";
     std::string error, notice;
-    std::future<std::string> task;
+    std::future<Result> task;
     uint64_t session = 0;
 };
 

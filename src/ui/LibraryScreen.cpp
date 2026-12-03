@@ -90,13 +90,17 @@ static void AskToCopy(App& app, const NoteSummary* note, CopyUi::Kind kind) {
     if (ui.task.valid())
         return;
     ui.kind = kind;
+    ui.destination = kind == CopyUi::Kind::Local ||
+                             (note && UsingDisk(app) &&
+                              !app.library.IsOnServer(note->id))
+                         ? CopyUi::Destination::Local
+                         : CopyUi::Destination::Cloud;
     ui.sourceId = note ? note->id : "";
     ui.file =
         note ? (kind == CopyUi::Kind::Shared  ? SharedNoteFile(*note)
                 : kind == CopyUi::Kind::Owned ? app.library.CloudFile(note->id)
                                               : note->id)
              : "";
-    ui.owner = note ? note->owner.id : "";
     ui.folder.clear();
     if (kind == CopyUi::Kind::Local || kind == CopyUi::Kind::Owned) {
         auto slash = ui.file.rfind('/');
@@ -130,15 +134,28 @@ static void DrawCopyDialog(App& app) {
     CopyUi& ui = app.libraryUi.copying;
     if (ui.task.valid() && ui.task.wait_for(std::chrono::seconds(0)) ==
                                std::future_status::ready) {
-        std::string error = ui.task.get();
+        auto result = ui.task.get();
         if (ui.session == app.sessionGeneration) {
-            ui.error = error;
-            if (error.empty()) {
+            ui.error = std::move(result.error);
+            if (ui.error.empty() && !result.localFile.empty() &&
+                app.library.AddLocalNoteFile(result.localFile, result.bytes)
+                    .empty()) {
+                ui.error = "Couldn't save the copy in the notes folder.";
+            }
+            if (result.cloudCreated || ui.error.empty()) {
                 ui.open = false;
-                ui.notice = "Copy created in your cloud.";
-                ui.cloudNotice = true;
-                app.libraryUi.refreshShared = true;
-                ShowCopyDestination(app, true, "");
+                ui.cloudNotice = result.cloudCreated;
+                app.libraryUi.refreshShared |= result.cloudCreated;
+                if (!ui.error.empty()) {
+                    ui.notice = "Copy created in My Cloud. " + ui.error;
+                } else if (!result.cloudCreated) {
+                    ui.notice = "Copy created on this computer.";
+                } else if (result.localFile.empty()) {
+                    ui.notice = "Copy created in My Cloud.";
+                } else {
+                    ui.notice = "Copy created on this computer and in My Cloud.";
+                }
+                ShowCopyDestination(app, result.cloudCreated, ui.folder);
             }
         }
     }
@@ -156,33 +173,45 @@ static void DrawCopyDialog(App& app) {
     }
     bool busy = ui.task.valid();
     ImGui::BeginDisabled(busy);
-    const NoteSummary* source = app.library.FindNote(ui.sourceId);
-    if ((ui.kind == CopyUi::Kind::Local || ui.kind == CopyUi::Kind::Owned) &&
-        source && UsingDisk(app) && !app.library.IsOnServer(source->id) &&
-        app.library.IsInCloud(source->id) && app.server.Ready()) {
+    const bool publicLink = ui.kind == CopyUi::Kind::Public;
+    const bool cloudSource = ui.kind != CopyUi::Kind::Local;
+    const bool canCopyLocal = UsingDisk(app) && !publicLink;
+    const bool canCopyCloud = cloudSource && app.server.Ready();
+    if (canCopyLocal && canCopyCloud) {
         ImGui::TextUnformatted("Copy destination");
-        if (ImGui::RadioButton("This computer only",
-                               ui.kind == CopyUi::Kind::Local)) {
-            ui.kind = CopyUi::Kind::Local;
+        if (ImGui::RadioButton("This computer",
+                               ui.destination == CopyUi::Destination::Local)) {
+            ui.destination = CopyUi::Destination::Local;
             ui.error.clear();
         }
         ImGui::SameLine();
-        if (ImGui::RadioButton("My Cloud only",
-                               ui.kind == CopyUi::Kind::Owned)) {
-            ui.kind = CopyUi::Kind::Owned;
+        if (ImGui::RadioButton("My Cloud",
+                               ui.destination == CopyUi::Destination::Cloud)) {
+            ui.destination = CopyUi::Destination::Cloud;
+            ui.error.clear();
+        }
+        ImGui::SameLine();
+        if (ImGui::RadioButton("Both",
+                               ui.destination == CopyUi::Destination::Both)) {
+            ui.destination = CopyUi::Destination::Both;
             ui.error.clear();
         }
     }
-    bool local = ui.kind == CopyUi::Kind::Local;
-    ImGui::TextWrapped(
-        "%s",
-        local ? "Creates a local copy from the last version saved on this computer."
-              : "Creates a cloud copy from the version saved on the server.");
+    const bool local = ui.destination != CopyUi::Destination::Cloud;
+    const bool cloud = ui.destination != CopyUi::Destination::Local;
+    const NoteSummary* source = app.library.FindNote(ui.sourceId);
+    const bool fromDisk = local && !cloud &&
+                          !app.library.IsOnServer(ui.sourceId);
     if (!ui.file.empty())
-        ImGui::TextWrapped("Source: %s", ui.file.c_str());
+        ImGui::TextWrapped("Source: %s (%s)", ui.file.c_str(),
+                           fromDisk ? "saved on this computer" : "saved in the cloud");
     ImGui::TextWrapped("Destination: %s / %s",
-                       local ? "This computer" : "My Cloud",
+                       local && cloud ? "This computer and My Cloud"
+                       : local       ? "This computer"
+                                     : "My Cloud",
                        ui.folder.empty() ? "Library" : ui.folder.c_str());
+    if (cloudSource && !publicLink && !canCopyLocal)
+        ImGui::TextDisabled("Set a notes folder to copy to this computer.");
     if (ui.kind == CopyUi::Kind::Public) {
         ImGui::SetNextItemWidth(-1);
         ImGui::InputTextWithHint("##public-source", "Public note link or ID",
@@ -191,7 +220,7 @@ static void DrawCopyDialog(App& app) {
     ImGui::SetNextItemWidth(-1);
     ImGui::InputText("##copy-name", ui.name, sizeof(ui.name));
     ImGui::TextDisabled("Note name (.trkn is added automatically)");
-    bool copy = ImGui::Button(local ? "Copy locally" : "Copy to My Cloud");
+    bool copy = ImGui::Button("Copy");
     ImGui::SameLine();
     if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
         ui.open = false;
@@ -214,11 +243,15 @@ static void DrawCopyDialog(App& app) {
         else if (CopyNameTaken(app, destination))
             ui.error = "That name is already in use on this computer or in "
                        "My Cloud. Choose another name for the copy.";
-        else if (!local && !app.server.Ready())
-            ui.error = "Sign in to copy notes in the cloud.";
+        else if (!publicLink && !source)
+            ui.error = "The source note is no longer in your library.";
+        else if (local && !canCopyLocal)
+            ui.error = "Set a notes folder to copy to this computer.";
+        else if (!fromDisk && !app.server.Ready())
+            ui.error = "Sign in to copy notes from the cloud.";
         else if (ui.kind == CopyUi::Kind::Public && publicId.empty())
             ui.error = "Enter a public note ID or TrackNote public link.";
-        else if (local) {
+        else if (fromDisk) {
             if (app.library.CopyLocalNote(ui.sourceId, destination, app.now)
                     .empty())
                 ui.error = "Couldn't copy the saved note. Check the name and "
@@ -233,12 +266,35 @@ static void DrawCopyDialog(App& app) {
             ui.task = std::async(
                 std::launch::async,
                 [server = app.server, kind = ui.kind, file = ui.file,
-                 owner = ui.owner, publicId, destination] {
-                    if (kind == CopyUi::Kind::Public)
-                        return CopyPublicNote(server, publicId, destination);
-                    if (kind == CopyUi::Kind::Shared)
-                        return CopySharedNote(server, file, owner, destination);
-                    return CopyOwnedNote(server, file, destination);
+                 note = source ? *source : NoteSummary{}, publicId,
+                 destination, local, cloud] {
+                    CopyUi::Result result;
+                    if (cloud) {
+                        if (kind == CopyUi::Kind::Public)
+                            result.error = CopyPublicNote(server, publicId, destination);
+                        else if (kind == CopyUi::Kind::Shared)
+                            result.error = CopySharedNote(server, file, note.owner.id, destination);
+                        else
+                            result.error = CopyOwnedNote(server, file, destination);
+                        if (!result.error.empty())
+                            return result;
+                        result.cloudCreated = true;
+                    }
+                    if (local) {
+                        result.localFile = destination;
+                        if (cloud) {
+                            result.error = FetchOwnNote(server, destination, result.bytes);
+                            if (!result.error.empty()) {
+                                result.error = "Couldn't download the local copy: " +
+                                               result.error;
+                            }
+                        } else if (kind == CopyUi::Kind::Shared) {
+                            result.error = FetchSharedNote(server, note, result.bytes);
+                        } else {
+                            result.error = FetchOwnNote(server, file, result.bytes);
+                        }
+                    }
+                    return result;
                 });
         }
     }
@@ -877,20 +933,21 @@ static void DrawNoteMenu(App& app, const NoteSummary& note) {
     if (library.IsOnServer(note.id) && !cloudOnly) {
         ImGui::TextDisabled("Only the owner can delete this note");
     }
-    if (onDevice && UsingDisk(app) &&
-        ImGui::MenuItem("Copy on this computer...", nullptr, false,
-                        !app.libraryUi.copying.task.valid()))
-        AskToCopy(app, &note, CopyUi::Kind::Local);
+    bool shared = library.IsOnServer(note.id) && !cloudOnly;
+    bool inCloud = library.IsInCloud(note.id) || shared;
+    bool canCopyLocal = onDevice && UsingDisk(app);
+    bool canCopyCloud = inCloud && app.server.Ready();
+    if ((canCopyLocal || inCloud) &&
+        ImGui::MenuItem("Copy...", nullptr, false,
+                        (canCopyLocal || canCopyCloud) &&
+                            !app.libraryUi.copying.task.valid())) {
+        AskToCopy(app, &note, canCopyCloud ? (shared ? CopyUi::Kind::Shared
+                                                    : CopyUi::Kind::Owned)
+                                          : CopyUi::Kind::Local);
+    }
     if (onDevice && UsingDisk(app) && ImGui::MenuItem("Move to folder...")) {
         AskToMove(note);
     }
-    bool shared = library.IsOnServer(note.id) && !cloudOnly;
-    if ((library.IsInCloud(note.id) || shared) &&
-        ImGui::MenuItem("Copy in cloud...", nullptr, false,
-                        app.server.Ready() &&
-                            !app.libraryUi.copying.task.valid()))
-        AskToCopy(app, &note,
-                  shared ? CopyUi::Kind::Shared : CopyUi::Kind::Owned);
     if (cloudOnly && ImGui::MenuItem("Download to this computer")) {
         app.OpenNote(note.id);
     }

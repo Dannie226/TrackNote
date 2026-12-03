@@ -28,3 +28,13 @@ Codex:
 For notes available in both places, the copy dialog now lets you choose This computer only or My Cloud only. A local copy uses the last saved file on your computer. A cloud copy uses the version saved on the server. Each action creates one copy at the selected destination.
 
 TrackNote built and CloudNotesTests passed. SharedNotesTests still has the pre-existing local-copy text-box failure. ./server was untouched.
+
+Daniel:
+Could you try to combine the different copy modes? It is kind of odd having two different copy boxes depending on the note, and where it is. Maybe just have one copy dialog that if the note is local only, only allow a local copy, if the note is on the cloud, allow copying to local or on the cloud, or both. But just have it all be 1 dialog and 1 button to click.
+
+Codex:
+Every eligible note now has one Copy… action and one dialog. Local-only notes copy to This computer. Cloud-backed notes offer This computer, My Cloud, or Both when a local notes folder is configured.
+
+Both uses the same cloud-saved version for both destinations. If the local download fails, the app tells you the cloud copy was created.
+
+TrackNote built and CloudNotesTests passed. SharedNotesTests still reports the pre-existing text-box failure.

@@ -435,6 +435,19 @@ static void TestDiskCloudNotes() {
         CHECK(library.DeleteNote(copied));
         CHECK(fs::exists(root / id));
 
+        CHECK(library.AddLocalNoteFile("Local copy.trkn", bytes) ==
+              "Local copy.trkn");
+        CHECK(fs::exists(root / "Local copy.trkn"));
+        CHECK(!library.IsInCloud("Local copy.trkn"));
+        CHECK(library.AddLocalNoteFile("Local copy.trkn", bytes).empty());
+
+        CHECK(library.AddLocalNoteFile("Both copies.trkn", bytes) ==
+              "Both copies.trkn");
+        library.SetCloudNotes({"Courses/Calc.trkn", "Both copies.trkn"});
+        CHECK(library.IsInCloud("Both copies.trkn"));
+        CHECK(!library.IsCloudOnly("Both copies.trkn"));
+        CHECK(!library.FindNote("cloud:Both copies.trkn"));
+
         // Deleting removes the file and lists the cloud copy again
         CHECK(library.DeleteNote(id));
         CHECK(!fs::exists(root / "Courses" / "Calc.trkn"));

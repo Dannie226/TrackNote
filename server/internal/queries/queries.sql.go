@@ -112,16 +112,17 @@ func (q *Queries) CreateEmailUpdateToken(ctx context.Context, arg CreateEmailUpd
 }
 
 const CreateNoteInfo = `-- name: CreateNoteInfo :exec
-insert into notes (key, iv, owner, name_hash, name, object_id, last_update) values ($1, $2, $3, $4, $5, $6, now())
+insert into notes (key, iv, owner, name_hash, name, object_id, copied_from, last_update) values ($1, $2, $3, $4, $5, $6, $7, now())
 `
 
 type CreateNoteInfoParams struct {
-	Key      []byte
-	Iv       []byte
-	Owner    int64
-	NameHash []byte
-	Name     []byte
-	ObjectID []byte
+	Key        []byte
+	Iv         []byte
+	Owner      int64
+	NameHash   []byte
+	Name       []byte
+	ObjectID   []byte
+	CopiedFrom pgtype.Int8
 }
 
 func (q *Queries) CreateNoteInfo(ctx context.Context, arg CreateNoteInfoParams) error {
@@ -132,6 +133,7 @@ func (q *Queries) CreateNoteInfo(ctx context.Context, arg CreateNoteInfoParams) 
 		arg.NameHash,
 		arg.Name,
 		arg.ObjectID,
+		arg.CopiedFrom,
 	)
 	return err
 }
@@ -426,6 +428,23 @@ func (q *Queries) GetNoteInfo(ctx context.Context, owner int64, nameHash []byte)
 	return i, err
 }
 
+const GetNoteName = `-- name: GetNoteName :one
+select name, name_hash, owner from notes where id=$1
+`
+
+type GetNoteNameRow struct {
+	Name     []byte
+	NameHash []byte
+	Owner    int64
+}
+
+func (q *Queries) GetNoteName(ctx context.Context, id int64) (GetNoteNameRow, error) {
+	row := q.db.QueryRow(ctx, GetNoteName, id)
+	var i GetNoteNameRow
+	err := row.Scan(&i.Name, &i.NameHash, &i.Owner)
+	return i, err
+}
+
 const GetNoteUpdate = `-- name: GetNoteUpdate :exec
 select last_update from notes where id=$1
 `
@@ -436,15 +455,16 @@ func (q *Queries) GetNoteUpdate(ctx context.Context, id int64) error {
 }
 
 const GetOwnedNotes = `-- name: GetOwnedNotes :many
-select notes.name, notes.name_hash,
+select notes.name, notes.name_hash, notes.copied_from,
 exists (select 1 from public_notes where note_id=notes.id)
 from notes where notes.owner=$1
 `
 
 type GetOwnedNotesRow struct {
-	Name     []byte
-	NameHash []byte
-	Exists   bool
+	Name       []byte
+	NameHash   []byte
+	CopiedFrom pgtype.Int8
+	Exists     bool
 }
 
 func (q *Queries) GetOwnedNotes(ctx context.Context, owner int64) ([]GetOwnedNotesRow, error) {
@@ -456,7 +476,12 @@ func (q *Queries) GetOwnedNotes(ctx context.Context, owner int64) ([]GetOwnedNot
 	var items []GetOwnedNotesRow
 	for rows.Next() {
 		var i GetOwnedNotesRow
-		if err := rows.Scan(&i.Name, &i.NameHash, &i.Exists); err != nil {
+		if err := rows.Scan(
+			&i.Name,
+			&i.NameHash,
+			&i.CopiedFrom,
+			&i.Exists,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -84,6 +84,7 @@ type Note struct {
 	ObjectID   []byte
 	LastUpdate time.Time
 	Collab     bool
+	CopiedFrom pgtype.Int8
 }
 
 type NoteSharedWith struct {

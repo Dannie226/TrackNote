@@ -13,6 +13,7 @@ import (
 	"github.com/Dannie226/TrackNote/server/internal/keys"
 	"github.com/Dannie226/TrackNote/server/internal/queries"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -585,6 +586,10 @@ func (s *FileStore) CopyNote(
 		Name:     newEncName,
 		NameHash: newNameHash,
 		ObjectID: objectId[:],
+		CopiedFrom: pgtype.Int8{
+			Int64: info.ID,
+			Valid: true,
+		},
 	})
 
 	if err != nil {

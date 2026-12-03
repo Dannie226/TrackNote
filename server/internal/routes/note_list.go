@@ -8,12 +8,18 @@ import (
 	"github.com/Dannie226/TrackNote/server/internal/queries"
 )
 
+type copyInfo struct {
+	FileName string `json:"file_name"`
+	Owner    string `json:"owner"`
+}
+
 type noteInfo struct {
-	FileName   string `json:"file_name"`
-	Owner      string `json:"owner"`
-	Permission string `json:"permission"`
-	IsOwner    bool   `json:"is_owner"`
-	IsPublic   bool   `json:"is_public"`
+	FileName   string    `json:"file_name"`
+	Owner      string    `json:"owner"`
+	Permission string    `json:"permission"`
+	IsOwner    bool      `json:"is_owner"`
+	IsPublic   bool      `json:"is_public"`
+	CopyInfo   *copyInfo `json:"copy_info"`
 }
 
 type accessibleNotes struct {
@@ -75,12 +81,61 @@ func GetAccessibleNotes(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		var c *copyInfo
+
+		if f.CopiedFrom.Valid {
+			nameInfo, err := q.GetNoteName(r.Context(), f.CopiedFrom.Int64)
+
+			if err != nil {
+				logger.Error("Failed to get original note name", "error", err)
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+
+			sel, err := m.GetUserEncrypter(r.Context(), nameInfo.Owner)
+
+			if err != nil {
+				logger.Error("Failed to get owner user encrypter", "error", err)
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+
+			emailInfo, err := q.GetUserEmail(r.Context(), nameInfo.Owner)
+
+			if err != nil {
+				logger.Error("Failed to get owner email", "error", err)
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+
+			name, err := sel.DecryptData(nameInfo.Name, nameInfo.NameHash)
+
+			if err != nil {
+				logger.Error("Failed to decrypt original note name", "error", err)
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+
+			email, err := sel.DecryptData(emailInfo.Email, emailInfo.EmailHash)
+
+			if err != nil {
+				logger.Error("Failed to decrypt original owner name", "error", err)
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+
+			c = new(copyInfo)
+			c.FileName = string(name)
+			c.Owner = string(email)
+		}
+
 		notes[i] = noteInfo{
 			Owner:      ownerEmail,
 			FileName:   string(fileName),
 			Permission: "Owner",
 			IsOwner:    true,
 			IsPublic:   f.Exists,
+			CopyInfo:   c,
 		}
 	}
 

@@ -50,6 +50,7 @@ void Canvas::BeginStroke(Tool tool, Color color, float width, InputPoint point,
     strokeLayer = activeLayer();
 
     drawing = true;
+    strokeStartMs = timeSource ? timeSource() : -1;
 
     InputPoint mapped = LocalToWorld(point, cam, canvasSize);
 
@@ -190,6 +191,8 @@ void Canvas::EndStroke() {
 
     stroke.id = strokeId;
     where[strokeId] = {strokePage, strokeLayer};
+    Mark(strokeId, strokeStartMs);
+    strokeStartMs = -1;
     Record(Action(strokeId, std::move(d), 0, 0));
 }
 
@@ -203,6 +206,7 @@ bool Canvas::AddStroke(Tool tool, Color color, float width,
     strokeLayer = activeLayer();
     layer.strokes.push_back({tool, color, width, points, {}});
     Reshape(layer.strokes.back());
+    strokeStartMs = timeSource ? timeSource() : -1;
     // EndStroke records whatever stroke is being drawn
     drawing = true;
     EndStroke();
@@ -253,6 +257,8 @@ void Canvas::RecordShape() {
     uint64_t shapeId = tree.GetItemID();
     ShapeData data{*shape.shape};
     shape.id = shapeId;
+    Mark(shapeId, strokeStartMs);
+    strokeStartMs = -1;
     where[shapeId] = {strokePage, strokeLayer};
     Record(Action(shapeId, std::move(data), 0, 0));
 }
@@ -269,6 +275,7 @@ bool Canvas::AddShape(const ShapeParams& params) {
 
     strokePage = curPage;
     strokeLayer = activeLayer();
+    strokeStartMs = timeSource ? timeSource() : -1;
     layer.strokes.push_back(MakeShapeStroke(params));
     RecordShape();
     return true;
@@ -287,6 +294,7 @@ void Canvas::BeginShape(const ShapeParams& base, InputPoint start) {
 
     shapeBase = base;
     shapeStart = start;
+    strokeStartMs = timeSource ? timeSource() : -1;
     layer.strokes.push_back(MakeShapeStroke(ShapeFromDrag(base, start, start)));
     shaping = true;
 }
@@ -430,6 +438,12 @@ void Canvas::RecordTextBox(int page, const TextBox& before,
     if (a.position == b.position && a.width == b.width && a.size == b.size &&
         a.fixedWidth == b.fixedWidth && a.text == b.text) {
         return;
+    }
+
+    if (timeSource && times.count(before.id) == 0) {
+
+        Mark(before.id, timeSource());
+
     }
     tree.AddAction(Action(before.id, std::move(d), page, 0));
 }
@@ -1101,5 +1115,244 @@ void Canvas::setActiveLayer(int i) {
     }
     ResetInteraction();
     page.activeLayer = i;
+
+}
+
+static constexpr int64_t kSamePieceGapMs = 2500;
+static constexpr int64_t kLongestPieceMs = 15000;
+
+void Canvas::Mark(uint64_t id, int64_t ms) {
+
+    if (id != 0 && ms >= 0) {
+
+        times[id] = ms;
+
+    }
+
+}
+
+static bool StrokeBox(const Stroke& stroke, Rect& box) {
+
+    bool first = true;
+
+    auto add = [&](float x, float y, float pad) {
+
+        if (first) {
+
+            box = {x - pad, y - pad, x + pad, y + pad};
+            first = false;
+
+        } else {
+
+            box.x0 = std::min(box.x0, x - pad);
+            box.x1 = std::max(box.x1, x + pad);
+            box.y0 = std::min(box.y0, y - pad);
+            box.y1 = std::max(box.y1, y + pad);
+
+        }
+
+    };
+
+    if (!stroke.ink.empty()) {
+
+        for (const InkPoint& point : stroke.ink) {
+
+            add(point.x, point.y, point.width / 2 + kBoundsPadding);
+
+        }
+
+    } else {
+
+        for (const InputPoint& point : stroke.input) {
+
+            add(point.x, point.y, kBoundsPadding);
+
+        }
+
+    }
+
+    return !first;
+
+}
+
+static Rect TextBoxArea(const TextBox& box) {
+
+    int lines = 1 + static_cast<int>(std::count(box.text.begin(), box.text.end(), '\n'));
+    return { box.x, box.y, box.x + box.width, box.y + box.size * 1.4f * lines};
+
+}
+
+namespace {
+
+    struct TimedItem {
+
+        int64_t ms;
+        uint64_t id;
+        Rect box;
+
+    };
+
+}
+
+bool Canvas::WrittenAt(int64_t ms, Written& out) const {
+
+    int bestPage = -1;
+    int64_t bestMs = -1;
+    uint64_t bestId = 0;
+    std::vector<std::vector<TimedItem>> perPage(pages.size());
+
+    for (size_t page = 0; page < pages.size(); page++) {
+
+        auto take = [&](uint64_t id, const Rect& box) {
+
+            auto it = times.find(id);
+
+            if (it == times.end() || it->second > ms) {
+
+                return;
+
+            }
+
+            perPage[page].push_back( {it->second, id, box} );
+
+            if (it->second > bestMs || (it->second == bestMs && id > bestId)) {
+
+                bestMs = it->second;
+                bestId = id;
+                bestPage = static_cast<int>(page);
+
+            }
+
+        };
+
+        for (const Layer& layer : pages[page].layers) {
+
+            if (!layer.visible) {
+
+                continue;
+
+            }
+
+            for (const Stroke& stroke : layer.strokes) {
+
+                Rect box;
+
+                if (times.count(stroke.id) && StrokeBox(stroke, box)) {
+
+                    take(stroke.id, box);
+
+                }
+
+            }
+
+        }
+
+        for (const TextBox& box : pages[page].textBoxes) {
+
+            if (times.count(box.id)) {
+
+                take(box.id, TextBoxArea(box));
+
+            }
+
+        }
+
+    }
+
+    if (bestPage < 0) {
+
+        return false;
+
+    }
+
+    std::vector<TimedItem>& items = perPage[bestPage];
+
+    std::sort(items.begin(), items.end(), [](const TimedItem& a, const TimedItem& b) {
+
+        return a.ms != b.ms ? a.ms > b.ms : a.id > b.id;
+
+    });
+
+    Rect box = items.front().box;
+    int64_t prev = items.front().ms;
+
+    for (size_t i = 1; i < items.size(); i++) {
+
+        if (prev - items[i].ms > kSamePieceGapMs || bestMs - items[i].ms > kLongestPieceMs) {
+
+            break;
+
+        }
+
+        box.x0 = std::min(box.x0, items[i].box.x0);
+        box.y0 = std::min(box.y0, items[i].box.y0);
+        box.x1 = std::max(box.x1, items[i].box.x1);
+        box.y1 = std::max(box.y1, items[i].box.y1);
+        prev = items[i].ms;
+
+    }
+
+    out.page = bestPage;
+    out.box = box;
+    out.id = bestId;
+    out.startMs = bestMs;
+    return true;
+
+}
+
+bool Canvas::WrittenUnder(InputPoint world, float radius, Written& out) const {
+
+    const Page& page = pages[curPage];
+
+    for (size_t l = page.layers.size(); l-- > 0;) {
+
+        const Layer& layer = page.layers[l];
+
+        if (!layer.visible) {
+
+            continue;
+
+        }
+
+        for (size_t s = layer.strokes.size(); s-- > 0;) {
+
+            const Stroke& stroke = layer.strokes[s];
+
+            auto it = times.find(stroke.id);
+            if (it == times.end() || !Touches(stroke, world, radius)) {
+
+                continue;
+
+            }
+
+            out.page = curPage;
+            out.id = stroke.id;
+            out.startMs = it->second;
+            StrokeBox(stroke, out.box);
+            return true;
+
+        }
+
+    }
+
+    for (size_t b = page.textBoxes.size(); b-- > 0;) {
+
+        const TextBox& box = page.textBoxes[b];
+        auto it = times.find(box.id);
+        Rect area = TextBoxArea(box);
+
+        if (it != times.end() && world.x >= area.x0 && world.x <= area.x1 && world.y >= area.y0 && world.y <= area.y1) {
+
+            out.page = curPage;
+            out.id = box.id;
+            out.startMs = it->second;
+            out.box = area;
+            return true;
+
+        }
+
+    }
+
+    return false;
 
 }

@@ -42,6 +42,8 @@
 #include "ml/PythonRunner.h"
 #include "ml/StrokeExport.h"
 #include "ml/TextIndex.h"
+#include "audio/Audio.hpp"
+#include "audio/Recording.h"
 
 // ---------------------------------------------------------------------------
 // Handwriting recognition: test window, sample recording, page conversion
@@ -823,6 +825,10 @@ static void HandleBrush(EditorUi& ui, Canvas& note, BrushPhase phase,
     }
 }
 
+// While listening with "show writing as it was done" on, strokes started after
+// this many ms into the recording aren't drawn. -1 draws everything
+static int64_t gReplayLimitMs = -1;
+
 static void DrawStrokes(ImDrawList* draw, ImVec2 min, EditorUi& ui,
                         Vector2 canvasSize, const Canvas& canvas) {
     // Bottom layer first. Highlighter goes first within a layer so it sits under the ink
@@ -832,6 +838,13 @@ static void DrawStrokes(ImDrawList* draw, ImVec2 min, EditorUi& ui,
         }
         for (bool under : {true, false}) {
             for (const Stroke& stroke : layer.strokes) {
+                if (gReplayLimitMs >= 0) {
+                    auto time = canvas.Times().find(stroke.id);
+                    if (time != canvas.Times().end() &&
+                        time->second > gReplayLimitMs) {
+                        continue;
+                    }
+                }
                 if (GetToolStyle(stroke.tool).underInk == under) {
                     DrawStroke(draw, min, ui, canvasSize, stroke);
                 }
@@ -1455,9 +1468,434 @@ static void DrawFindWindow(EditorUi& ui, Canvas& canvas, const std::string& note
 // The canvas
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Recording audio while writing, and listening back
+// ---------------------------------------------------------------------------
+
+// Everything about the note's recording. One note at a time: it's reset
+// when another note opens
+struct SyncState {
+    audio::Recorder recorder;
+    audio::Player player;
+    std::string noteId;
+    bool recording = false;
+    bool open = false;          // the Recording window
+    bool triedLoad = false;
+    bool pickMode = false;      // the next tap on writing seeks to it
+    bool replay = true;         // hide writing done after the playback position
+    bool confirmReplace = false;
+    bool confirmDelete = false;
+    bool forceReveal = false;   // move the view even if the writing is the same
+    bool hasHighlight = false;
+    uint64_t lastId = 0;        // the writing the view last moved to
+    Canvas::Written highlight;
+    std::string error;
+    std::string notice;
+};
+static SyncState gSync;
+
+static std::string FormatMs(int64_t ms) {
+    int64_t seconds = std::max<int64_t>(0, ms) / 1000;
+    char text[32];
+    snprintf(text, sizeof(text), "%d:%02d", static_cast<int>(seconds / 60),
+             static_cast<int>(seconds % 60));
+    return text;
+}
+
+// Listening, or about to tap writing: nothing new can be written, and
+// the canvas is treated like a view only note
+static bool SyncLocked() {
+    return gSync.open && !gSync.recording && gSync.player.Loaded() &&
+           (gSync.player.Playing() || gSync.pickMode);
+}
+
+static void SyncLoadPlayer() {
+    gSync.triedLoad = true;
+    if (gSync.player.Loaded() || !recording::Exists(gSync.noteId)) {
+        return;
+    }
+    gSync.error = gSync.player.Load(recording::Wav(gSync.noteId));
+}
+
+static void SyncStopRecording(EditorUi& ui) {
+    if (!gSync.recording) {
+        return;
+    }
+    gSync.recorder.Stop();
+    gSync.recording = false;
+    recording::Finish(gSync.noteId);
+    auto canvas = ui.canvases.find(gSync.noteId);
+    if (canvas != ui.canvases.end()) {
+        canvas->second.SetTimeSource(nullptr);
+        if (!recording::SaveTimes(gSync.noteId, canvas->second.Times())) {
+            gSync.error = "Couldn't save when each piece of writing was done";
+        }
+    }
+    gSync.open = true;
+    gSync.lastId = 0;
+    gSync.notice.clear();
+    SyncLoadPlayer();
+}
+
+static void SyncStartRecording(Canvas& canvas) {
+    gSync.error.clear();
+    gSync.notice.clear();
+    gSync.confirmReplace = false;
+    gSync.pickMode = false;
+    gSync.player.Pause();
+    gSync.player.Unload();
+    if (!recording::MakeFolder(gSync.noteId)) {
+        gSync.error = "Couldn't make a folder for the recording";
+        gSync.open = true;
+        return;
+    }
+    std::string error =
+        gSync.recorder.Start(recording::NewWav(gSync.noteId));
+    if (!error.empty()) {
+        gSync.error = error;
+        gSync.open = true;
+        return;
+    }
+    // Writing from here on is timed from the start of the recording
+    canvas.ClearTimes();
+    canvas.SetTimeSource([] { return gSync.recorder.ElapsedMs(); });
+    gSync.recording = true;
+    gSync.open = false;
+}
+
+static void SyncSwitchNote(EditorUi& ui, Canvas& canvas,
+                           const std::string& noteId) {
+    SyncStopRecording(ui);
+    gSync.player.Pause();
+    gSync.player.Unload();
+    gSync.noteId = noteId;
+    gSync.open = false;
+    gSync.pickMode = false;
+    gSync.triedLoad = false;
+    gSync.confirmReplace = false;
+    gSync.confirmDelete = false;
+    gSync.hasHighlight = false;
+    gSync.lastId = 0;
+    gSync.error.clear();
+    gSync.notice.clear();
+    if (canvas.Times().empty()) {
+        canvas.SetTimes(recording::LoadTimes(noteId));
+    }
+}
+
+// Leaving the note: a recording in progress is finished and kept
+static void SyncLeave(EditorUi& ui) {
+    SyncStopRecording(ui);
+    gSync.player.Pause();
+    gSync.pickMode = false;
+}
+
+static void SyncSeek(int64_t ms) {
+    gSync.player.SeekMs(ms);
+    gSync.forceReveal = true;
+}
+
+// Shows the writing: its page, and if it's out of view the view moves to
+// it. The zoom is kept, so scrubbing doesn't jump in and out
+static void RevealWriting(EditorUi& ui, Canvas& canvas,
+                          const Canvas::Written& written) {
+    if (written.page != canvas.curPageIndex()) {
+        canvas.goToPage(written.page);
+    }
+    if (ui.cameraCanvas.x <= 0 || ui.cameraCanvas.y <= 0) {
+        return;
+    }
+    Vector2 a = ui.camera.LocalToWorldSpace(Vector2(-1, -1));
+    Vector2 b = ui.camera.LocalToWorldSpace(Vector2(1, 1));
+    double x0 = std::min(a.x, b.x), x1 = std::max(a.x, b.x);
+    double y0 = std::min(a.y, b.y), y1 = std::max(a.y, b.y);
+    double mx = (x1 - x0) * 0.08, my = (y1 - y0) * 0.08;
+    const Rect& box = written.box;
+    if (box.x0 >= x0 + mx && box.x1 <= x1 - mx && box.y0 >= y0 + my &&
+        box.y1 <= y1 - my) {
+        return;
+    }
+    ui.camera.SetPosition(
+        Vector2((box.x0 + box.x1) / 2.0, (box.y0 + box.y1) / 2.0));
+}
+
+// Every frame, before the canvas: follows the recording to the writing
+// that was happening, and sets how much of the writing is shown
+static void SyncUpdateView(EditorUi& ui, Canvas& canvas) {
+    gReplayLimitMs = -1;
+    gSync.hasHighlight = false;
+    if (!gSync.open) {
+        gSync.pickMode = false;
+        gSync.player.Pause(); // a closed window shouldn't keep playing
+    }
+    if (gSync.pickMode && ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+        gSync.pickMode = false;
+    }
+    if (!gSync.open || gSync.recording || !gSync.player.Loaded()) {
+        return;
+    }
+    int64_t position = gSync.player.PositionMs();
+    Canvas::Written written;
+    if (canvas.WrittenAt(position, written)) {
+        gSync.highlight = written;
+        gSync.hasHighlight = true;
+        if (written.id != gSync.lastId || gSync.forceReveal) {
+            RevealWriting(ui, canvas, written);
+            gSync.lastId = written.id;
+        }
+    }
+    gSync.forceReveal = false;
+    if (gSync.replay) {
+        gReplayLimitMs = position;
+    }
+}
+
+// Presses on the canvas while it's locked. A tap in pick mode seeks to
+// the writing under it. Returns true when the event is used up
+static bool SyncSwallow(
+    EditorUi& ui, Canvas& canvas, const BrushEvent& event, InputPoint point,
+    Vector2 canvasSize, const std::function<Vector2(float, float)>& toWorld) {
+    if (!SyncLocked()) {
+        return false;
+    }
+    if (event.phase == BrushPhase::Up) {
+        // A stroke that was already started still gets its end
+        if (canvas.IsDrawing() || canvas.IsShaping()) {
+            return false;
+        }
+        canvas.endSelect();
+        return true;
+    }
+    if (gSync.pickMode && event.phase == BrushPhase::Down) {
+        float pxToWorld =
+            static_cast<float>(ui.camera.GetSize().x / canvasSize.x);
+        Vector2 world = toWorld(point.x, point.y);
+        InputPoint at;
+        at.x = static_cast<float>(world.x);
+        at.y = static_cast<float>(world.y);
+        Canvas::Written hit;
+        if (canvas.WrittenUnder(at, 12.0f * pxToWorld, hit)) {
+            SyncSeek(hit.startMs);
+            gSync.pickMode = false;
+            gSync.error.clear();
+            gSync.notice = "Jumped to " + FormatMs(hit.startMs);
+        } else {
+            gSync.notice =
+                "That wasn't written during the recording. Tap something "
+                "that was";
+        }
+    }
+    return true;
+}
+
+// A blue box over the writing that was being done at the playback position
+static void DrawSyncHighlight(
+    ImDrawList* draw, const std::function<ImVec2(float, float)>& project,
+    int page) {
+    if (!gSync.hasHighlight || gSync.highlight.page != page) {
+        return;
+    }
+    const Rect& b = gSync.highlight.box;
+    const float pad = 6.0f; // world units
+    ImVec2 p[4] = {project(b.x0 - pad, b.y0 - pad),
+                   project(b.x1 + pad, b.y0 - pad),
+                   project(b.x1 + pad, b.y1 + pad),
+                   project(b.x0 - pad, b.y1 + pad)};
+    float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(ImGui::GetTime()) * 4.0f);
+    draw->AddConvexPolyFilled(p, 4, IM_COL32(60, 130, 255, 35 + int(25 * pulse)));
+    draw->AddPolyline(p, 4, IM_COL32(40, 100, 230, 230), ImDrawFlags_Closed, 2.5f);
+}
+
+// The tint and the note across the canvas while it's locked
+static void DrawSyncOverlay(ImDrawList* draw, ImVec2 min, ImVec2 max) {
+    if (!SyncLocked()) {
+        return;
+    }
+    bool pick = gSync.pickMode;
+    draw->AddRectFilled(min, max, IM_COL32(30, 40, 70, pick ? 16 : 26));
+    const char* text =
+        pick ? "Tap a piece of writing to jump the recording to it  (Esc to cancel)"
+             : "Listening - writing is paused. Pause the recording to write again.";
+    ImVec2 size = ImGui::CalcTextSize(text);
+    ImVec2 at((min.x + max.x) / 2 - size.x / 2, min.y + 14);
+    draw->AddRectFilled(ImVec2(at.x - 12, at.y - 6),
+                        ImVec2(at.x + size.x + 12, at.y + size.y + 6),
+                        IM_COL32(25, 35, 70, 215), 8.0f);
+    draw->AddText(at, IM_COL32_WHITE, text);
+}
+
+// Starts or stops recording. Red, with a pulsing dot and the time, while
+// it's recording, so it's clear it's on
+static void DrawRecordButton(EditorUi& ui, Canvas& canvas) {
+    bool on = gSync.recording;
+    if (on) {
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.78f, 0.14f, 0.14f, 1));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.88f, 0.22f, 0.22f, 1));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.66f, 0.10f, 0.10f, 1));
+    }
+    std::string label =
+        on ? "      Stop  " + FormatMs(gSync.recorder.ElapsedMs()) + "###record"
+           : "Record###record";
+    bool clicked = ImGui::Button(label.c_str());
+    if (on) {
+        ImGui::PopStyleColor(3);
+        ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        float pulse = 0.55f + 0.45f * std::sin(static_cast<float>(ImGui::GetTime()) * 5.0f);
+        ImGui::GetWindowDrawList()->AddCircleFilled(
+            ImVec2(a.x + 16, (a.y + b.y) / 2), 5.0f,
+            IM_COL32(255, 255, 255, static_cast<int>(255 * pulse)));
+    }
+    ImGui::SetItemTooltip(on ? "Stop recording. Writing you do while recording "
+                               "is tied to the audio"
+                             : "Record audio while you write, to play back with "
+                               "the writing");
+    if (!clicked) {
+        return;
+    }
+    if (on) {
+        SyncStopRecording(ui);
+    } else if (recording::Exists(gSync.noteId)) {
+        gSync.confirmReplace = true;
+    } else {
+        SyncStartRecording(canvas);
+    }
+}
+
+// The Recording window: play, pause, skip, a slider to scrub, and
+// a button to tap writing and jump to it
+static void DrawRecordingWindow(EditorUi&, Canvas& canvas) {
+    if (gSync.confirmReplace) {
+        ImGui::OpenPopup("Replace recording?");
+        gSync.confirmReplace = false;
+    }
+    if (ImGui::BeginPopupModal("Replace recording?", nullptr,
+                               ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextUnformatted("This note already has a recording. Recording again "
+                               "replaces it.");
+        if (ImGui::Button("Replace")) {
+            SyncStartRecording(canvas);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+
+    if (!gSync.open || gSync.recording) {
+        return;
+    }
+    if (!gSync.triedLoad) {
+        SyncLoadPlayer();
+    }
+
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(
+        ImVec2(viewport->WorkPos.x + viewport->WorkSize.x / 2,
+               viewport->WorkPos.y + viewport->WorkSize.y - 16),
+        ImGuiCond_FirstUseEver, ImVec2(0.5f, 1.0f));
+    if (!ImGui::Begin("Recording", &gSync.open,
+                      ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::End();
+        return;
+    }
+
+    if (!gSync.player.Loaded()) {
+        ImGui::TextUnformatted(
+            "No recording yet. Press Record at the top, then write while you talk.");
+        if (!gSync.error.empty()) {
+            ImGui::TextColored(ImVec4(0.85f, 0.2f, 0.2f, 1), "%s",
+                               gSync.error.c_str());
+        }
+        ImGui::End();
+        return;
+    }
+
+    audio::Player& player = gSync.player;
+    int64_t position = player.PositionMs();
+    int64_t length = player.LengthMs();
+
+    if (ImGui::Button("<< 10s")) SyncSeek(position - 10000);
+    ImGui::SameLine();
+    if (ImGui::Button("< 5s")) SyncSeek(position - 5000);
+    ImGui::SameLine();
+    if (ImGui::Button(player.Playing() ? "Pause" : "Play", ImVec2(64, 0))) {
+        if (player.Playing()) {
+            player.Pause();
+        } else {
+            gSync.pickMode = false;
+            gSync.forceReveal = true;
+            player.Play();
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("5s >")) SyncSeek(position + 5000);
+    ImGui::SameLine();
+    if (ImGui::Button("10s >>")) SyncSeek(position + 10000);
+
+    // Dragging seeks as it goes, and the view follows the writing
+    float seconds = static_cast<float>(position) / 1000.0f;
+    ImGui::SetNextItemWidth(360);
+    if (ImGui::SliderFloat("##scrub", &seconds, 0.0f,
+                           std::max(0.1f, static_cast<float>(length) / 1000.0f),
+                           "")) {
+        SyncSeek(static_cast<int64_t>(seconds * 1000.0f));
+    }
+    ImGui::SameLine();
+    ImGui::Text("%s / %s", FormatMs(position).c_str(),
+                FormatMs(length).c_str());
+
+    if (ImGui::Checkbox("Show writing as it was done", &gSync.replay)) {
+        gSync.forceReveal = true;
+    }
+    ImGui::SetItemTooltip("Hides what was written after the playback position, "
+                          "so the page builds up as you listen");
+
+    if (ImGui::Button(gSync.pickMode ? "Tap writing to jump...  (cancel)"
+                                     : "Tap writing to jump")) {
+        gSync.pickMode = !gSync.pickMode;
+        gSync.notice.clear();
+        if (gSync.pickMode) {
+            player.Pause();
+        }
+    }
+    ImGui::SetItemTooltip("Press this, then tap a piece of writing. The "
+                          "recording moves to when it was written");
+    ImGui::SameLine();
+    if (ImGui::Button(gSync.confirmDelete ? "Click again to delete"
+                                          : "Delete recording")) {
+        if (gSync.confirmDelete) {
+            player.Pause();
+            player.Unload();
+            recording::Remove(gSync.noteId);
+            canvas.ClearTimes();
+            gSync.confirmDelete = false;
+            gSync.hasHighlight = false;
+            gSync.notice = "Recording deleted";
+        } else {
+            gSync.confirmDelete = true;
+        }
+    } else if (gSync.confirmDelete && ImGui::IsMouseClicked(0) &&
+               !ImGui::IsItemHovered()) {
+        gSync.confirmDelete = false;
+    }
+
+    if (!gSync.notice.empty()) {
+        ImGui::TextDisabled("%s", gSync.notice.c_str());
+    }
+    if (!gSync.error.empty()) {
+        ImGui::TextColored(ImVec4(0.85f, 0.2f, 0.2f, 1), "%s",
+                           gSync.error.c_str());
+    }
+    ImGui::End();
+}
+
 static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
                        const std::string& noteId, InputManager& input,
                        int64_t now, bool viewOnly) {
+    // While listening, or picking writing to jump to, nothing is drawn
+    viewOnly = viewOnly || SyncLocked();
     ImVec2 min = ImGui::GetCursorScreenPos();
     ImVec2 size = ImGui::GetContentRegionAvail();
     ImVec2 max(min.x + size.x, min.y + size.y);
@@ -1515,6 +1953,9 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
         InputPoint point = ToCanvas(event, min);
         if (event.source == BrushSource::Touchpad) {
             ui.lastTouch = point;
+        }
+        if (!exporting && SyncSwallow(ui, canvas, event, point, dSize, toWorld)) {
+            continue;
         }
 
         if (!exporting) {
@@ -1822,6 +2263,7 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
     // Yellow boxes over the handwriting that Find matched
     if (!capturing) {
         DrawFindHighlights(draw, toScreen, canvas.curPageIndex());
+        DrawSyncHighlight(draw, toScreen, canvas.curPageIndex());
     }
 
     if (!capturing && !ui.shapeTool && ui.tool == Tool::Lasso) {
@@ -1842,6 +2284,9 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
                          : IM_COL32(120, 120, 120, 255);
         draw->AddCircle(*at, ui.width * 2, ring);
     }
+    if (!capturing) {
+        DrawSyncOverlay(draw, min, max);
+    }
     draw->PopClipRect();
     if (ImGui::GetTime() < ui.pageToastUntil) {
     char text[32];
@@ -1854,7 +2299,7 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
                         IM_COL32(0, 0, 0, 150), 6.0f);
     draw->AddText(p, IM_COL32_WHITE, text);
 }
-    if (overPin) {
+    if (overPin || (gSync.pickMode && overCanvas)) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     }
     if (at) {
@@ -2842,6 +3287,7 @@ void DrawEditorScreen(App& app) {
     EditorUi& ui = app.editorUi;
     const NoteSummary* note = app.library.FindNote(app.openNoteId);
     if (ImGui::Button("< Library") || !note) {
+        SyncLeave(ui);
         ui.exporter.Cancel();
         ui.importer.Cancel();
         ui.comments.Reset();
@@ -2858,6 +3304,10 @@ void DrawEditorScreen(App& app) {
 
     Canvas& canvas = ui.canvases[note->id];
     bool viewOnly = app.library.IsOnServer(note->id) && note->viewOnly;
+    if (gSync.noteId != note->id) {
+        SyncSwitchNote(ui, canvas, note->id);
+    }
+    SyncUpdateView(ui, canvas);
 
     // The canvas is drawn at framebuffer resolution, so PDFs and SVGs are
     // rendered at that scale to stay sharp
@@ -2918,6 +3368,20 @@ void DrawEditorScreen(App& app) {
     }
     ImGui::SetItemTooltip("Find handwriting in this note and jump to it (Ctrl+F)");
     ImGui::SameLine();
+    if (!viewOnly) {
+        DrawRecordButton(ui, canvas);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(gSync.recording);
+        if (ImGui::Button("Listen")) {
+            gSync.open = !gSync.open;
+            gSync.triedLoad = false;
+            gSync.error.clear();
+        }
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("Play the recording with the writing, and jump "
+                              "to any part of it");
+        ImGui::SameLine();
+    }
     // Not called "Text", which is the name of the text tool's button
     if (ImGui::Button("Handwriting")) gTextWindowOpen = !gTextWindowOpen;
     ImGui::SetItemTooltip("Search the handwriting in every note, and see related notes");
@@ -2983,6 +3447,7 @@ void DrawEditorScreen(App& app) {
         DrawQuickView(ui, app.fonts, canvas, note->id);
         if (!viewOnly) {
             DrawFindWindow(ui, canvas, note->id);
+            DrawRecordingWindow(ui, canvas);
             DrawRecognitionTest(canvas, note->id);
             DrawLatexWindow(canvas);
             DrawReadAloudWindow(canvas, note->id);

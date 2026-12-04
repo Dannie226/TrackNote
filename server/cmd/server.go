@@ -120,6 +120,9 @@ func getServeMux(pool *pgxpool.Pool, cfg *Config, awsCfg aws.Config, m *keys.Key
 			"/account/delete/",
 			"/public",
 			"/notes/public/",
+			"/home",
+			"/privacy",
+			"/tos",
 		}, userSelector, m),
 	), nil
 }

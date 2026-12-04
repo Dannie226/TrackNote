@@ -329,21 +329,21 @@ if (MINGW)
     endforeach()
 endif()
 
-# add_executable(ColorOptionsTests tests/ColorOptionsTests.cpp)
-# target_link_libraries(ColorOptionsTests PRIVATE tracknote_tools)
-# add_test(NAME ColorOptionsTests COMMAND ColorOptionsTests)
+add_executable(ColorOptionsTests tests/ColorOptionsTests.cpp)
+target_link_libraries(ColorOptionsTests PRIVATE tracknote_tools)
+add_test(NAME ColorOptionsTests COMMAND ColorOptionsTests)
 # 
-# add_executable(ToolTests tests/ToolTests.cpp)
-# target_link_libraries(ToolTests PRIVATE tracknote_tools)
-# add_test(NAME ToolTests COMMAND ToolTests)
+add_executable(ToolTests tests/ToolTests.cpp)
+target_link_libraries(ToolTests PRIVATE tracknote_tools)
+add_test(NAME ToolTests COMMAND ToolTests)
 # 
-# add_executable(CueTests tests/CueTests.cpp)
-# target_link_libraries(CueTests PRIVATE tracknote_tools)
-# add_test(NAME CueTests COMMAND CueTests)
+add_executable(CueTests tests/CueTests.cpp)
+target_link_libraries(CueTests PRIVATE tracknote_tools)
+add_test(NAME CueTests COMMAND CueTests)
 # 
-# add_executable(ShapeTests tests/ShapeTests.cpp)
-# target_link_libraries(ShapeTests PRIVATE tracknote_tools)
-# add_test(NAME ShapeTests COMMAND ShapeTests)
+add_executable(ShapeTests tests/ShapeTests.cpp)
+target_link_libraries(ShapeTests PRIVATE tracknote_tools)
+add_test(NAME ShapeTests COMMAND ShapeTests)
 # # Notes, folders, and library queries. No UI code
 add_library(tracknote_library STATIC
     src/model/MockNoteSource.cpp
@@ -489,13 +489,13 @@ target_compile_definitions(ExamplePluginsTests PRIVATE
 add_test(NAME ExamplePluginsTests COMMAND ExamplePluginsTests)
 set_tests_properties(ExamplePluginsTests PROPERTIES TIMEOUT 60)
 #
-# add_executable(LibraryTests tests/LibraryTests.cpp)
-# target_link_libraries(LibraryTests PRIVATE tracknote_library)
-# add_test(NAME LibraryTests COMMAND LibraryTests)
+add_executable(LibraryTests tests/LibraryTests.cpp)
+target_link_libraries(LibraryTests PRIVATE tracknote_library)
+add_test(NAME LibraryTests COMMAND LibraryTests)
 # 
-# add_executable(DiskNoteSourceTests tests/DiskNoteSourceTests.cpp)
-# target_link_libraries(DiskNoteSourceTests PRIVATE tracknote_library)
-# add_test(NAME DiskNoteSourceTests COMMAND DiskNoteSourceTests)
+add_executable(DiskNoteSourceTests tests/DiskNoteSourceTests.cpp)
+target_link_libraries(DiskNoteSourceTests PRIVATE tracknote_library)
+add_test(NAME DiskNoteSourceTests COMMAND DiskNoteSourceTests)
 
 # Comments: who can change them, threads, resolving, and saving
 add_executable(CommentTests tests/CommentTests.cpp)

@@ -55,6 +55,14 @@ struct Rig {
         glfwSetTime(time);
         input.update(ctx, uiWantsMouse);
     }
+
+    // A single finger is held back a moment in case a second one lands,
+    // so this is the frame its stroke starts on
+    void Land(const InputContext& ctx) {
+        Update(ctx);
+        time += 0.1;
+        Update(ctx);
+    }
 };
 
 static BrushDetails Finger(float x, float y) {
@@ -79,7 +87,7 @@ static bool HasPhase(const std::vector<BrushEvent>& events, BrushPhase phase) {
 static void TestFingerDrawsOutsideReadMode() {
     Rig rig;
     rig.backend->brushes = {Finger(0.5f, 0.5f)};
-    rig.Update(Context(false));
+    rig.Land(Context(false));
     CHECK(rig.input.events().size() == 1);
     CHECK(HasPhase(rig.input.events(), BrushPhase::Down));
     // The middle of the pad is the middle of the canvas
@@ -189,7 +197,7 @@ static void TestClickDragDrawsOutsideReadMode() {
     Rig rig;
     InputContext ctx = Context(false);
     rig.backend->brushes = {Finger(0.3f, 0.5f), MouseDown(400, 300)};
-    rig.Update(ctx);
+    rig.Land(ctx);
     CHECK(HasPhase(rig.input.events(), BrushPhase::Down));
     CHECK(rig.input.events()[0].source == BrushSource::Touchpad);
     rig.backend->brushes = {Finger(0.4f, 0.5f), MouseDown(400, 300)};
@@ -203,7 +211,7 @@ static void TestClickDragDrawsOutsideReadMode() {
 static void TestReadModeEndsStroke() {
     Rig rig;
     rig.backend->brushes = {Finger(0.5f, 0.5f)};
-    rig.Update(Context(false));
+    rig.Land(Context(false));
     CHECK(HasPhase(rig.input.events(), BrushPhase::Down));
     rig.Update(Context(true));
     CHECK(rig.input.events().size() == 1);

@@ -1,6 +1,7 @@
 // Tools give different strokes, and the eraser
 // removes the strokes it touches
 
+#include "Camera.hpp"
 #include "./Check.hpp"
 #include "editor/Canvas.hpp"
 
@@ -111,15 +112,20 @@ static void TestPencilGrainKeepsItsPlaceAsStrokeGrows() {
                                         longer.begin() + shorter.size())));
 }
 
+static const Vector2 kView(800, 600);
+
 static void TestCanvasDrawsStrokes() {
     Canvas canvas;
-    canvas.BeginStroke(Tool::Pen, Color(0, 0, 0), 4.0f, {0, 0});
+    // Looks straight at the canvas, so points land where they are given
+    Camera cam(Vector2(400, 300), kView);
+    canvas.BeginStroke(Tool::Pen, Color(0, 0, 0), 4.0f, {0, 0}, cam,
+                       kView);
     CHECK(canvas.IsDrawing());
-    canvas.AddPoint({10, 0});
-    canvas.AddPoint({10.5f, 0}); // too close, skipped
-    canvas.AddPoint({20, 0});
+    canvas.AddPoint({10, 0}, cam, kView);
+    canvas.AddPoint({10.5f, 0}, cam, kView); // too close, skipped
+    canvas.AddPoint({20, 0}, cam, kView);
     canvas.EndStroke();
-    canvas.AddPoint({30, 0}); // not drawing, ignored
+    canvas.AddPoint({30, 0}, cam, kView); // not drawing, ignored
 
     CHECK(!canvas.IsDrawing());
     CHECK(canvas.GetStrokes().size() == 1);
@@ -128,11 +134,15 @@ static void TestCanvasDrawsStrokes() {
 
 static void TestEraserRemovesTouchedStrokes() {
     Canvas canvas;
-    canvas.BeginStroke(Tool::Pen, Color(0, 0, 0), 4.0f, {0, 0});
-    canvas.AddPoint({100, 0});
+    // Looks straight at the canvas, so points land where they are given
+    Camera cam(Vector2(400, 300), kView);
+    canvas.BeginStroke(Tool::Pen, Color(0, 0, 0), 4.0f, {0, 0}, cam,
+                       kView);
+    canvas.AddPoint({100, 0}, cam, kView);
     canvas.EndStroke();
-    canvas.BeginStroke(Tool::Pen, Color(0, 0, 0), 4.0f, {0, 50});
-    canvas.AddPoint({100, 50});
+    canvas.BeginStroke(Tool::Pen, Color(0, 0, 0), 4.0f, {0, 50}, cam,
+                       kView);
+    canvas.AddPoint({100, 50}, cam, kView);
     canvas.EndStroke();
 
     CHECK(canvas.EraseAt({50, 25}, 5.0f) == 0); // between the lines
@@ -141,7 +151,8 @@ static void TestEraserRemovesTouchedStrokes() {
     CHECK(canvas.GetStrokes()[0].input[0].y == 50);
 
     // A single dot can be erased too
-    canvas.BeginStroke(Tool::Pen, Color(0, 0, 0), 4.0f, {200, 200});
+    canvas.BeginStroke(Tool::Pen, Color(0, 0, 0), 4.0f, {200, 200}, cam,
+                       kView);
     canvas.EndStroke();
     CHECK(canvas.EraseAt({203, 200}, 2.0f) == 1);
 }

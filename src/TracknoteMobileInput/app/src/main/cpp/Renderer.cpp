@@ -253,7 +253,6 @@ void Renderer::initRenderer() {
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
     // get some demo models into memory
-    createModels();
 }
 
 void Renderer::updateRenderArea() {
@@ -328,7 +327,7 @@ void Renderer::handleInput() {
         auto pointerIndex =
             (action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >>
             AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
-        aout << "Pointer(s): ";
+        aout << "t=" << motionEvent.eventTime << " Pointer(s): ";
 
         // get the x and y position of this event if it is not ACTION_MOVE.
         auto& pointer = motionEvent.pointers[pointerIndex];

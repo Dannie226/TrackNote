@@ -444,7 +444,6 @@ void Canvas::RecordTextBox(int page, const TextBox& before,
 
         Mark(before.id, timeSource());
     }
-    tree.AddAction(Action(before.id, std::move(d), page, 0));
 }
 
 // Ids grow with each new item, so boxes stay in the order they were made.

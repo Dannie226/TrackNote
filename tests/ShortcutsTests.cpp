@@ -24,6 +24,7 @@ static void TestIdsKeepTheirOrder() {
         "Pen",
         "Eraser",
         "Settings",
+        "Lasso",
         "Text",
         "Previous Page",
         "Next Page",

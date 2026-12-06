@@ -5,7 +5,7 @@
 TextHighlighter::TextHighlighter() {}
 
 bool TextHighlighter::InfoNeedsUpdate() {
-    ImVec2 size = ImGui::GetWindowSize();
+    ImVec2 size = ImGui::GetContentRegionAvail();
 
     // Because the wrapping only happens on the X
     // axis, that is the only parameter that matters.
@@ -102,7 +102,9 @@ void TextHighlighter::HighlightText(std::vector<size_t> indices, size_t length,
             // have a size... and also the remaining length is
             // 0
             if (len == 0) {
-                break;
+                i++;
+                boxLen--;
+                continue;
             }
 
             // Move box to the right screen position

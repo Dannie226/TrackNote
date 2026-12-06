@@ -98,6 +98,13 @@ void TextHighlighter::HighlightText(std::vector<size_t> indices, size_t length,
             GlyphInfo info = glyphInfo[i];
             size_t len = info.remLength < boxLen ? info.remLength : boxLen;
 
+            // Spaces at the beginning of lines don't really
+            // have a size... and also the remaining length is
+            // 0
+            if (len == 0) {
+                break;
+            }
+
             // Move box to the right screen position
             // Doing the math manually means that the highlight
             // info only needs to be reset on resize, not

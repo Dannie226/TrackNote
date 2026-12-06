@@ -2322,8 +2322,6 @@ static void DrawCanvas(EditorUi& ui, const Fonts& fonts, Canvas& canvas,
     static int n = 0;
     if (++n % 30 == 0) {
         const ViewDelta& d = input.viewDelta();
-        printf("abs=%d pad=%d dx=%.2f scale=%.3f rot=%.3f\n", (int)ui.trackpad,
-               (int)input.trackpad().found, d.dx, d.scale, d.rotation);
     }
 
     static const std::vector<BrushEvent> kNoEvents;

@@ -668,7 +668,8 @@ no second save while one is running
 the retry wait after a failure, and a new change ending it early
 opening another note starting over
 a note's state changing with edits and comments, and matching again after an undo
-**Prompt: **Using the return to previous code, implement a jump to selection function. Update unit tests.
+
+**Prompt:** Using the return to previous code, implement a jump to selection function. Update unit tests.
 **Text: **
 How it works
 A history of views (ViewHistory in ViewZoom.hpp):
@@ -689,8 +690,8 @@ only the newest 20 views are kept;
 opening another note clears the history;
 going back after a window resize.
 In ShortcutsTests: "Previous view" is in the shortcut list in the right order and doesn't clash with any other default key.
-**Prompt: Current zoom readout method has an issue of reading out 0 very quickly, what are some solutions.**
-**Text: Yes. It drops to 0% because zoom has no limit (kMaxZoom is effectively infinite, which matches Sprint 1's "infinite canvas, full double precision" criterion), while the label rounds to whole percents. Anything under 0.5% shows as "0%". A few readouts that don't collapse:
+**Prompt:** Current zoom readout method has an issue of reading out 0 very quickly, what are some solutions.
+**Text:** Yes. It drops to 0% because zoom has no limit (kMaxZoom is effectively infinite, which matches Sprint 1's "infinite canvas, full double precision" criterion), while the label rounds to whole percents. Anything under 0.5% shows as "0%". A few readouts that don't collapse:
 Method
 Zoomed in
 100%
@@ -719,9 +720,9 @@ Percent, then factor past a range
 I'd recommend the last one: percent from 10% to 1000%, where it's most readable, and ×N / ÷N outside that range. It never shows 0, stays short at any zoom (×2.5k, ÷40k), and zooming in and out read the same way, since ÷250 is clearly the mirror of ×250. Plain percent with decimals works too, but gets long ("0.00031%").
 A separate option is to limit the zoom range instead of the readout, for example 1% to 10,000%. Notes don't really need infinite zoom, and it would stop people getting lost in an empty canvas. It would go against Sprint 1's infinite canvas criterion, though, so check with Daniel before changing it.
 Should I switch the readout to "percent, then factor"? Clicking it would still go back to 100%.
-**
-**Prompt: Go ahead and implement the percent, with factor past a range solution.**
-**Text: The zoom readout now shows a percent near 100% and a factor beyond that, so it never reaches 0%. It builds, all tests pass except the usual ReadModeTests, and ViewZoomTests has new checks for the readout. I haven't looked at it in the app yet.
+
+**Prompt:** Go ahead and implement the percent, with factor past a range solution.
+**Text:** The zoom readout now shows a percent near 100% and a factor beyond that, so it never reaches 0%. It builds, all tests pass except the usual ReadModeTests, and ViewZoomTests has new checks for the readout. I haven't looked at it in the app yet.
 What it shows
 Zoom
 Readout
@@ -748,9 +749,9 @@ the percent range;
 zooming out step by step all the way down never shows a zero;
 the rounding edges;
 broken values.
-**
-**Prompt: Currently there is an issue with the main build where it doesn’t compile bug fix. Also since the note path isn’t saved the crash recovery prompt doesn’t work, implement both saving the folder path and also fix changing folders wiping unsaved changes **
-**Text: The recovery fix is done, in three parts, plus a separate fix for two build errors on main. It builds, and RestoreRulesTests, SettingsFileTests and RecoveryStoreTests pass. I haven't tried the crash-and-restore flow in the app.
+
+**Prompt:** Currently there is an issue with the main build where it doesn’t compile bug fix. Also since the note path isn’t saved the crash recovery prompt doesn’t work, implement both saving the folder path and also fix changing folders wiping unsaved changes **
+**Text:** The recovery fix is done, in three parts, plus a separate fix for two build errors on main. It builds, and RestoreRulesTests, SettingsFileTests and RecoveryStoreTests pass. I haven't tried the crash-and-restore flow in the app.
 What was going wrong:
 The notes folder wasn't remembered, so every launch opened the sample notes. Every recovery copy from your real folder looked like it was from "another folder", so Restore was disabled.
 After you opened your folder in the library, the prompt didn't come back if you'd pressed Later, so there was no way to get the changes back.
@@ -766,4 +767,3 @@ Five more test programs fail on today's main, in code none of these changes touc
 ShortcutsTests: shortcuts were added without updating the test's list of names.
 TextBoxSaveTests, TemplateTests and SharedNotesTests: text boxes aren't being saved or loaded.
 AutosaveTests: undoing no longer gets back to the opened version. This could be connected to the text-box problem.
-**

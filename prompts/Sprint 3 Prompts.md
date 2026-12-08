@@ -632,7 +632,7 @@ Trackpad area: TrackpadAreaWindow.cpp now only draws the editor's contents (Draw
 Removed: DrawShortcutsWindow, from Shortcuts.cpp.
 Pending key change: if you click Change on a shortcut and then switch tabs or close the window before pressing a key, the change is still cancelled.
 
-**Prompt:** Complete the implementation of the settings file (check what I currently have and fill in the stubs). Explain your output and design changes.
+**Prompt:** Complete the implementation of the settings file (check what I currently have and fill in the stubs). Explain your output and design changes.    
 **Text:**Where the files go
 Both files are in your TrackNote folder, next to plugins: %APPDATA%\TrackNote on Windows, ~/Library/Application Support/TrackNote on macOS, and ~/.local/share/TrackNote on Linux.
 settings.json (TrackNote): the Saving options, the draw key, the trackpad area (position, size, rotation and the lock) and every shortcut.
@@ -649,8 +649,8 @@ AppPaths: finds the TrackNote folder. The plugins folder now uses it, with the s
 SettingsFile: the JSON conversion, the shortcut save and load, and the file reading and writing.
 App.cpp adds LoadSettings, SaveSettings, and a destructor that saves on exit. Gui.cpp does the same for AbsTrackGui.
 
-**Prompt:** Finish the implementation of autosave detection. Currently what is down is the timer check and basic version checking. Explain your implementation and changes.
-**Text:** When a save is due (Autosave.hpp)
+**Prompt:** Finish the implementation of autosave detection. Currently what is down is the timer check and basic version checking. Explain your implementation and changes.    
+**Text:** When a save is due (Autosave.hpp)  
 Autosave detection is in: the editor now tracks when the open note should be saved, separately for this device and for the cloud. Everything builds and all 24 tests pass, including the new AutosaveTests. Nothing calls the saves yet; that's tasks 3 and 4. So I've only checked this with unit tests, not by watching the app .
 Changes and a pause: the note has unsaved changes, and nothing has changed for 3 seconds. Every change restarts the wait, so the note isn't saved while you're still writing.
 Never mid-action: not during a stroke, a shape, a mouse drag, or while a text box is open for typing. The wait starts once the action ends. Typed text only becomes part of the note when the box closes, so an open box counts as busy.
@@ -667,9 +667,9 @@ never saving while busy
 no second save while one is running
 the retry wait after a failure, and a new change ending it early
 opening another note starting over
-a note's state changing with edits and comments, and matching again after an undo
+a note's state changing with edits and comments, and matching again after an undo  
 
-**Prompt:** Using the return to previous code, implement a jump to selection function. Update unit tests.
+**Prompt:** Using the return to previous code, implement a jump to selection function. Update unit tests.    
 **Text: **
 How it works
 A history of views (ViewHistory in ViewZoom.hpp):
@@ -689,8 +689,9 @@ the same view saved twice in a row is kept once;
 only the newest 20 views are kept;
 opening another note clears the history;
 going back after a window resize.
-In ShortcutsTests: "Previous view" is in the shortcut list in the right order and doesn't clash with any other default key.
-**Prompt:** Current zoom readout method has an issue of reading out 0 very quickly, what are some solutions.
+In ShortcutsTests: "Previous view" is in the shortcut list in the right order and doesn't clash with any other default key.  
+
+**Prompt:** Current zoom readout method has an issue of reading out 0 very quickly, what are some solutions.  
 **Text:** Yes. It drops to 0% because zoom has no limit (kMaxZoom is effectively infinite, which matches Sprint 1's "infinite canvas, full double precision" criterion), while the label rounds to whole percents. Anything under 0.5% shows as "0%". A few readouts that don't collapse:
 Method
 Zoomed in
@@ -721,7 +722,7 @@ I'd recommend the last one: percent from 10% to 1000%, where it's most readable,
 A separate option is to limit the zoom range instead of the readout, for example 1% to 10,000%. Notes don't really need infinite zoom, and it would stop people getting lost in an empty canvas. It would go against Sprint 1's infinite canvas criterion, though, so check with Daniel before changing it.
 Should I switch the readout to "percent, then factor"? Clicking it would still go back to 100%.
 
-**Prompt:** Go ahead and implement the percent, with factor past a range solution.
+**Prompt:** Go ahead and implement the percent, with factor past a range solution.  
 **Text:** The zoom readout now shows a percent near 100% and a factor beyond that, so it never reaches 0%. It builds, all tests pass except the usual ReadModeTests, and ViewZoomTests has new checks for the readout. I haven't looked at it in the app yet.
 What it shows
 Zoom
@@ -748,9 +749,9 @@ the percent range;
 × and ÷ at each size;
 zooming out step by step all the way down never shows a zero;
 the rounding edges;
-broken values.
+broken values.  
 
-**Prompt:** Currently there is an issue with the main build where it doesn’t compile bug fix. Also since the note path isn’t saved the crash recovery prompt doesn’t work, implement both saving the folder path and also fix changing folders wiping unsaved changes **
+**Prompt:** Currently there is an issue with the main build where it doesn’t compile bug fix. Also since the note path isn’t saved the crash recovery prompt doesn’t work, implement both saving the folder path and also fix changing folders wiping unsaved changes  
 **Text:** The recovery fix is done, in three parts, plus a separate fix for two build errors on main. It builds, and RestoreRulesTests, SettingsFileTests and RecoveryStoreTests pass. I haven't tried the crash-and-restore flow in the app.
 What was going wrong:
 The notes folder wasn't remembered, so every launch opened the sample notes. Every recovery copy from your real folder looked like it was from "another folder", so Restore was disabled.

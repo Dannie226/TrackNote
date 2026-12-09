@@ -2,6 +2,7 @@
 #include "../../packaging/AppPaths.hpp"
 #include "editor/Canvas.hpp"
 #include "ml/NoteIndex.h"
+#include "ml/PythonRunner.h"
 #include "ml/StrokeExport.h"
 
 #include <algorithm>
@@ -16,6 +17,8 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <system_error>
+#include <utility>
 #include <vector>
 
 namespace textindex {
@@ -223,13 +226,19 @@ inline std::string IndexPage(Canvas& canvas, int page,
         forget();
         std::ofstream(base + ".txt", std::ios::binary) << typed;
     } else {
-        WriteStrokesJson(strokes, "page_strokes.json");
-        std::string command = ".venv\\Scripts\\python.exe src\\ml\\pipeline.py "
-                              "page_strokes.json \"" +
-                              base + ".txt\" 2> error.txt";
-        int code = std::system(command.c_str());
+        // Scratch files live in the app's data folder, not the working
+        // directory, so this works wherever the app is launched from
+        fs::path strokesFile = AppPaths::DataDir() / "page_strokes.json";
+        fs::path errorFile = AppPaths::DataDir() / "pipeline_error.txt";
+        fs::create_directories(AppPaths::DataDir(), ec);
+        if (!WriteStrokesJson(strokes, strokesFile.string()))
+            return "Couldn't write " + strokesFile.string();
+        int code = pyrun::Run("src/ml/pipeline.py",
+                              {pyrun::Quoted(strokesFile),
+                               pyrun::Quoted(base + ".txt")},
+                              {}, errorFile);
         if (code != 0) {
-            std::ifstream err("error.txt");
+            std::ifstream err(errorFile);
             std::string e((std::istreambuf_iterator<char>(err)),
                           std::istreambuf_iterator<char>());
             return "Failed (code " + std::to_string(code) +

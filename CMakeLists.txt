@@ -4,7 +4,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # set(CMAKE_BUILD_TYPE DEBUG)
 
 if (NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
-    set(CMAKE_BUILD_TYPE Release)
+    set(CMAKE_BUILD_TYPE Debug)
 endif()
 
 # Oldest macOS the app runs on. Set before project(), ignored elsewhere
@@ -725,6 +725,7 @@ if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         target_compile_definitions(TrackNote PRIVATE TRACK_LINUX)
         target_compile_definitions(TrackNote PRIVATE TRACK_LOCAL_DIR="$ENV{HOME}/.local/share/TrackNote")
         add_subdirectory(src/LinuxDrawing/poll)
+        add_dependencies(TrackNote linux_poll)
         # OpenFolder waits for xdg-open on a thread
         find_package(Threads REQUIRED)
         target_link_libraries(TrackNote PRIVATE Threads::Threads)
@@ -739,10 +740,10 @@ if (CMAKE_SYSTEM_NAME STREQUAL Linux)
 
         install(TARGETS TrackNote linux_poll DESTINATION "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}")
         install(CODE "execute_process (
-            COMMAND sudo chown :input /usr/local/bin/linux_poll
+        COMMAND sudo chown :input ${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/linux_poll
         )
         execute_process (
-            COMMAND sudo chmod g+s /usr/local/bin/linux_poll
+            COMMAND sudo chmod g+s ${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}/linux_poll
         )")
         install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-linux-x64/lib/libpdfium.so" DESTINATION "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}")
         install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/" DESTINATION "${ASSET_DIRECTORY}")

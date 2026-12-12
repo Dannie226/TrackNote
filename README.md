@@ -16,4 +16,7 @@ make
 sudo make install
 ```
 The first ```make``` command will ask for a sudo password so that way
-it can set up the proper permissions on the trackpad polling.
+it can set up the proper permissions on the trackpad polling. It is
+recommended to pass in some ```-j``` parameter to the make call because
+the app takes a while to build otherwise. Either that, or skip the tests
+by just building the ```TrackNote``` target.

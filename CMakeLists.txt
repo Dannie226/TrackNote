@@ -502,7 +502,7 @@ target_compile_definitions(ExamplePluginsTests PRIVATE
 add_test(NAME ExamplePluginsTests COMMAND ExamplePluginsTests)
 set_tests_properties(ExamplePluginsTests PROPERTIES TIMEOUT 60)
 #
-add_executable(LibraryTests tests/LibraryTests.cpp)
+add_executable(LibraryTests tests/LibraryTests.cpp tests/MockSource.cpp)
 target_link_libraries(LibraryTests PRIVATE tracknote_library)
 add_test(NAME LibraryTests COMMAND LibraryTests)
 # 
@@ -677,7 +677,7 @@ add_executable(SharingTests tests/SharingTests.cpp)
 target_link_libraries(SharingTests PRIVATE tracknote_account)
 add_test(NAME SharingTests COMMAND SharingTests)
 
-add_executable(SharedNotesTests tests/SharedNotesTests.cpp)
+add_executable(SharedNotesTests tests/SharedNotesTests.cpp tests/MockSource.cpp)
 target_link_libraries(SharedNotesTests PRIVATE tracknote_account
                       tracknote_library)
 add_test(NAME SharedNotesTests COMMAND SharedNotesTests)

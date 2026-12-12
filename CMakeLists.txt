@@ -210,7 +210,7 @@ target_link_libraries(TrackNote PRIVATE
 
 if (TRACKNOTE_INSTALL STREQUAL ON)
     if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        set(ASSET_DIRECTORY "${CMAKE_INSTALL_PREFIX}/share/tracknote/assets")
+        set(ASSET_DIRECTORY "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATAROOTDIR}/tracknote/assets")
     else()
 
     # Let other OS's figure it out
@@ -724,6 +724,7 @@ if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         )
         target_include_directories(TrackNote PRIVATE libraries/json/include)
         target_compile_definitions(TrackNote PRIVATE TRACK_LINUX)
+        target_compile_definitions(TrackNote PRIVATE TRACK_LOCAL_DIR="$ENV{HOME}/.local/TrackNote")
         add_subdirectory(src/LinuxDrawing/poll)
         # OpenFolder waits for xdg-open on a thread
         find_package(Threads REQUIRED)

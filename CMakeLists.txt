@@ -205,10 +205,24 @@ target_link_libraries(TrackNote PRIVATE
         tracknote_recovery
 )
 
+# Add linux install directory, other operating systems build
+# in their own way
+
+if (TRACKNOTE_INSTALL STREQUAL ON)
+    if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        set(ASSET_DIRECTORY "${CMAKE_INSTALL_PREFIX}/share/tracknote/assets")
+    else()
+
+    # Let other OS's figure it out
+        set(ASSET_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets")
+    endif()
+else()
+    set(ASSET_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets")
+endif()
+
 # Fonts are read from the source tree, so the app runs from any folder
-target_compile_definitions(TrackNote PRIVATE
-    TRACKNOTE_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets"
-)
+
+target_compile_definitions(TrackNote PRIVATE TRACKNOTE_ASSETS="${ASSET_DIRECTORY}")
 
 # Absolute tracking app (src/abstrack): maps the trackpad onto the screen
 # for every app. Its own program, since it moves the system cursor and
@@ -227,7 +241,7 @@ add_executable(AbsTrackGui
 target_include_directories(AbsTrackGui PRIVATE src)
 target_link_libraries(AbsTrackGui PRIVATE glfw imgui glad tracknote_settings)
 target_compile_definitions(AbsTrackGui PRIVATE
-    TRACKNOTE_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+    TRACKNOTE_ASSETS="${ASSET_DIRECTORY}"
 )
 # Its own folder, so its linux_poll helper doesn't replace TrackNote's
 set_target_properties(AbsTrackGui PROPERTIES
@@ -723,14 +737,15 @@ if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         endif()
         target_link_libraries(TrackNote PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
 
-        install(TARGETS TrackNote linux_poll DESTINATION bin)
+        install(TARGETS TrackNote linux_poll DESTINATION "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}")
         install(CODE "execute_process (
             COMMAND sudo chown :input /usr/local/bin/linux_poll
         )
         execute_process (
             COMMAND sudo chmod g+s /usr/local/bin/linux_poll
         )")
-        install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-linux-x64/lib/libpdfium.so" DESTINATION /usr/lib)
+        install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/libraries/pdfium-linux-x64/lib/libpdfium.so" DESTINATION "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}")
+        install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets/" DESTINATION "${ASSET_DIRECTORY}")
 elseif (CMAKE_SYSTEM_NAME STREQUAL Windows)
         # Touchpad contacts are read with the tracking app's reader
         target_sources(TrackNote PRIVATE

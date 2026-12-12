@@ -11,7 +11,7 @@ git clone https://github.com/Dannie226/TrackNote.git
 cd TrackNote
 mkdir build
 cd build
-cmake -S ..
+cmake -S .. -DTRACKNOTE_INSTALL=ON -DCMAKE_BUILD_TYPE=Release
 make
 sudo make install
 ```

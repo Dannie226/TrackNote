@@ -236,8 +236,10 @@ bool App::UseNotesFolder(const std::string& path) {
     // Loading drops the server's notes, so they're asked for again
     libraryUi.refreshShared = true;
     libraryUi.notesFolderError.clear();
-    snprintf(libraryUi.notesFolder, sizeof(libraryUi.notesFolder), "%s",
+    // Force nul-terminator
+    snprintf(libraryUi.notesFolder, sizeof(libraryUi.notesFolder) - 1, "%s",
              path.c_str());
+    libraryUi.notesFolder[sizeof(libraryUi.notesFolder) - 1] = '\0';
     return true;
 }
 

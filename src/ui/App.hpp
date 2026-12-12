@@ -109,7 +109,11 @@ struct SharedFetch {
 
 struct CopyUi {
     enum class Kind { Local, Owned, Shared, Public } kind = Kind::Local;
-    enum class Destination { Local, Cloud, Both } destination = Destination::Local;
+    enum class Destination {
+        Local,
+        Cloud,
+        Both
+    } destination = Destination::Local;
     struct Result {
         std::string error;
         std::string localFile;
@@ -295,7 +299,7 @@ struct EditorUi {
 
     CommentUi comments; // placing, reading and listing comments
 
-    bool showLayers = false;      // the Pages and layers window
+    bool showLayers = false; // the Pages and layers window
 
     bool showPluginCommands = false; // the Plugin commands window
     char pluginFilter[64] = "";

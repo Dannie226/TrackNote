@@ -63,10 +63,7 @@ static void DrawNotesFolderPopup(App& app) {
             }
         }
         ImGui::SameLine();
-        if (ui::Button("##samples", app.fonts, "", "Sample notes", false, 32)) {
-            app.UseSampleNotes();
-            ImGui::CloseCurrentPopup();
-        }
+
         if (!ui.notesFolderError.empty()) {
             ImGui::PushStyleColor(ImGuiCol_Text, Palette::Error);
             ImGui::TextWrapped("%s", ui.notesFolderError.c_str());
@@ -90,11 +87,11 @@ static void AskToCopy(App& app, const NoteSummary* note, CopyUi::Kind kind) {
     if (ui.task.valid())
         return;
     ui.kind = kind;
-    ui.destination = kind == CopyUi::Kind::Local ||
-                             (note && UsingDisk(app) &&
-                              !app.library.IsOnServer(note->id))
-                         ? CopyUi::Destination::Local
-                         : CopyUi::Destination::Cloud;
+    ui.destination =
+        kind == CopyUi::Kind::Local ||
+                (note && UsingDisk(app) && !app.library.IsOnServer(note->id))
+            ? CopyUi::Destination::Local
+            : CopyUi::Destination::Cloud;
     ui.sourceId = note ? note->id : "";
     ui.file =
         note ? (kind == CopyUi::Kind::Shared  ? SharedNoteFile(*note)
@@ -153,7 +150,8 @@ static void DrawCopyDialog(App& app) {
                 } else if (result.localFile.empty()) {
                     ui.notice = "Copy created in My Cloud.";
                 } else {
-                    ui.notice = "Copy created on this computer and in My Cloud.";
+                    ui.notice =
+                        "Copy created on this computer and in My Cloud.";
                 }
                 ShowCopyDestination(app, result.cloudCreated, ui.folder);
             }
@@ -200,15 +198,16 @@ static void DrawCopyDialog(App& app) {
     const bool local = ui.destination != CopyUi::Destination::Cloud;
     const bool cloud = ui.destination != CopyUi::Destination::Local;
     const NoteSummary* source = app.library.FindNote(ui.sourceId);
-    const bool fromDisk = local && !cloud &&
-                          !app.library.IsOnServer(ui.sourceId);
+    const bool fromDisk =
+        local && !cloud && !app.library.IsOnServer(ui.sourceId);
     if (!ui.file.empty())
         ImGui::TextWrapped("Source: %s (%s)", ui.file.c_str(),
-                           fromDisk ? "saved on this computer" : "saved in the cloud");
+                           fromDisk ? "saved on this computer"
+                                    : "saved in the cloud");
     ImGui::TextWrapped("Destination: %s / %s",
                        local && cloud ? "This computer and My Cloud"
-                       : local       ? "This computer"
-                                     : "My Cloud",
+                       : local        ? "This computer"
+                                      : "My Cloud",
                        ui.folder.empty() ? "Library" : ui.folder.c_str());
     if (cloudSource && !publicLink && !canCopyLocal)
         ImGui::TextDisabled("Set a notes folder to copy to this computer.");
@@ -266,16 +265,19 @@ static void DrawCopyDialog(App& app) {
             ui.task = std::async(
                 std::launch::async,
                 [server = app.server, kind = ui.kind, file = ui.file,
-                 note = source ? *source : NoteSummary{}, publicId,
-                 destination, local, cloud] {
+                 note = source ? *source : NoteSummary{}, publicId, destination,
+                 local, cloud] {
                     CopyUi::Result result;
                     if (cloud) {
                         if (kind == CopyUi::Kind::Public)
-                            result.error = CopyPublicNote(server, publicId, destination);
+                            result.error =
+                                CopyPublicNote(server, publicId, destination);
                         else if (kind == CopyUi::Kind::Shared)
-                            result.error = CopySharedNote(server, file, note.owner.id, destination);
+                            result.error = CopySharedNote(
+                                server, file, note.owner.id, destination);
                         else
-                            result.error = CopyOwnedNote(server, file, destination);
+                            result.error =
+                                CopyOwnedNote(server, file, destination);
                         if (!result.error.empty())
                             return result;
                         result.cloudCreated = true;
@@ -283,15 +285,19 @@ static void DrawCopyDialog(App& app) {
                     if (local) {
                         result.localFile = destination;
                         if (cloud) {
-                            result.error = FetchOwnNote(server, destination, result.bytes);
+                            result.error =
+                                FetchOwnNote(server, destination, result.bytes);
                             if (!result.error.empty()) {
-                                result.error = "Couldn't download the local copy: " +
-                                               result.error;
+                                result.error =
+                                    "Couldn't download the local copy: " +
+                                    result.error;
                             }
                         } else if (kind == CopyUi::Kind::Shared) {
-                            result.error = FetchSharedNote(server, note, result.bytes);
+                            result.error =
+                                FetchSharedNote(server, note, result.bytes);
                         } else {
-                            result.error = FetchOwnNote(server, file, result.bytes);
+                            result.error =
+                                FetchOwnNote(server, file, result.bytes);
                         }
                     }
                     return result;
@@ -941,9 +947,10 @@ static void DrawNoteMenu(App& app, const NoteSummary& note) {
         ImGui::MenuItem("Copy...", nullptr, false,
                         (canCopyLocal || canCopyCloud) &&
                             !app.libraryUi.copying.task.valid())) {
-        AskToCopy(app, &note, canCopyCloud ? (shared ? CopyUi::Kind::Shared
-                                                    : CopyUi::Kind::Owned)
-                                          : CopyUi::Kind::Local);
+        AskToCopy(app, &note,
+                  canCopyCloud
+                      ? (shared ? CopyUi::Kind::Shared : CopyUi::Kind::Owned)
+                      : CopyUi::Kind::Local);
     }
     if (onDevice && UsingDisk(app) && ImGui::MenuItem("Move to folder...")) {
         AskToMove(note);
@@ -1003,7 +1010,8 @@ static void DrawCopySource(App& app, ImDrawList* draw, ImVec2 pos, float width,
     if (width <= 0) {
         return;
     }
-    std::string attribution = " from " + source.fileName + " by " + source.owner;
+    std::string attribution =
+        " from " + source.fileName + " by " + source.owner;
     std::string label = "Copied";
     if (!source.copyTime.empty()) {
         label += " on " + source.copyTime.substr(0, 10);
@@ -1014,7 +1022,8 @@ static void DrawCopySource(App& app, ImDrawList* draw, ImVec2 pos, float width,
                  visible.c_str());
     float height = ui::Measure(app.fonts.small, label.c_str()).y;
     if (hovered && (visible != label || !source.copyTime.empty()) &&
-        ImGui::IsMouseHoveringRect(pos, ImVec2(pos.x + width, pos.y + height))) {
+        ImGui::IsMouseHoveringRect(pos,
+                                   ImVec2(pos.x + width, pos.y + height))) {
         if (!source.copyTime.empty()) {
             std::string timestamp = source.copyTime;
             timestamp[10] = ' ';

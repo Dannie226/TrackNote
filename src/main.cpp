@@ -100,10 +100,11 @@ int main(int argc, char** argv) {
 
     // Optional argument: the folder to load notes from. Otherwise a notes
     // folder in the app's data folder, made on first run
-    std::filesystem::path notesDir = argc > 1 ? std::filesystem::path(argv[1])
-                                              : AppPaths::DataDir() / "notes";
-    std::error_code ec;
-    std::filesystem::create_directories(notesDir, ec);
+
+    std::filesystem::path notesDir;
+    if (argc > 1) {
+        notesDir.append(argv[1]);
+    }
 
     App app(notesDir.string());
     app.input.addBackend(std::make_unique<GlfwMouseBackend>(window));

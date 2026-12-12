@@ -45,7 +45,7 @@ static std::string FontDir() {
         return std::string(appdir) + "/usr/share/tracknote/assets/fonts/";
     }
 #endif
-    return std::string(TRACKNOTE_ASSETS) + "/fonts/";
+    return std::string(TRACKNOTE_ASSETS "/fonts/");
 }
 static const std::string kFontDir = FontDir();
 #endif

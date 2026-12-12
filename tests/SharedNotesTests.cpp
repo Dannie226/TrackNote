@@ -4,6 +4,8 @@
 #include "library/Library.hpp"
 #include "model/DiskNoteSource.hpp"
 
+#include "./MockSource.hpp"
+
 #include "Check.hpp"
 
 #include <filesystem>
@@ -29,8 +31,9 @@ static ServerClient FakeServer(bool reached, ServerResponse response,
         out = response;
         return reached;
     };
-    server.post = [](const std::string&, const std::string&,
-                     ServerResponse&) { return false; };
+    server.post = [](const std::string&, const std::string&, ServerResponse&) {
+        return false;
+    };
     return server;
 }
 
@@ -177,8 +180,8 @@ static void TestFetch() {
           "Couldn't reach the server");
     CHECK(FetchSharedNotes(FakeServer(true, {500, ""}, &path), notes) ==
           "The server couldn't do that (500)");
-    CHECK(!FetchSharedNotes(FakeServer(true, {200, "{}"}, &path), notes)
-               .empty());
+    CHECK(
+        !FetchSharedNotes(FakeServer(true, {200, "{}"}, &path), notes).empty());
 }
 
 static void TestLibraryShowsThem() {
@@ -343,8 +346,7 @@ static void TestDiskCloudNotes() {
     CHECK(DiskNoteSource::IsSafeNoteId("Courses/Calc 1.trkn"));
     for (const char* bad :
          {"", ".trkn", "A.txt", "../A.trkn", "a/../A.trkn", "/A.trkn",
-          "a//A.trkn", "C:/A.trkn", "a\\A.trkn", ".hidden/A.trkn",
-          "a/.trkn"}) {
+          "a//A.trkn", "C:/A.trkn", "a\\A.trkn", ".hidden/A.trkn", "a/.trkn"}) {
         CHECK(!DiskNoteSource::IsSafeNoteId(bad));
     }
 
@@ -369,9 +371,9 @@ static void TestDiskCloudNotes() {
         DiskNoteSource source(root);
         Library library;
         library.Load(source);
-        library.SetCloudNotes({"Courses/Calc.trkn"},
-                              {{"Courses/Calc.trkn",
-                                {"Original.trkn", "other@example.com"}}});
+        library.SetCloudNotes(
+            {"Courses/Calc.trkn"},
+            {{"Courses/Calc.trkn", {"Original.trkn", "other@example.com"}}});
         CHECK(library.CopySource("cloud:Courses/Calc.trkn"));
         std::string id =
             library.SaveCloudCopy("cloud:Courses/Calc.trkn", bytes);
@@ -392,18 +394,22 @@ static void TestDiskCloudNotes() {
         CHECK(source.AddNoteFile("../Escaped.trkn", bytes).id.empty());
         CHECK(!fs::exists(root.parent_path() / "Escaped.trkn"));
 
-        // Local copying preserves saved content but creates independent metadata.
-        auto copied = library.CopyLocalNote(id, "Courses/Copy of Calc.trkn", 123456);
+        // Local copying preserves saved content but creates independent
+        // metadata.
+        auto copied =
+            library.CopyLocalNote(id, "Courses/Copy of Calc.trkn", 123456);
         CHECK(copied == "Courses/Copy of Calc.trkn");
         auto copy = library.FindNote(copied);
         CHECK(copy && copy->title == "Copy of Calc");
         CHECK(copy && copy->tags == saved.tags);
-        CHECK(copy && copy->createdAt == 123456 && copy->openedAt == 0 && !copy->favorite);
+        CHECK(copy && copy->createdAt == 123456 && copy->openedAt == 0 &&
+              !copy->favorite);
         CHECK(copy && copy->owner.id == library.GetCurrentUser().id);
         CHECK(!library.IsInCloud(copied));
         Canvas loadedCopy;
         std::vector<Comment> copiedComments;
-        CHECK(library.LoadContent(copied, loadedCopy.GetTree(), copiedComments));
+        CHECK(
+            library.LoadContent(copied, loadedCopy.GetTree(), copiedComments));
         loadedCopy.Replay();
         CHECK(loadedCopy.CanUndo());
         CHECK(loadedCopy.TextBoxes(0).size() == 1);
@@ -422,7 +428,8 @@ static void TestDiskCloudNotes() {
         CHECK(!fs::exists(root / "Taken.trkn"));
         CHECK(library.CopyLocalNote(id, "Taken.trkn", 1).empty());
         CHECK(!fs::exists(root / "Taken.trkn"));
-        CHECK(library.CopyLocalNote("cloud:Taken.trkn", "Other.trkn", 1).empty());
+        CHECK(
+            library.CopyLocalNote("cloud:Taken.trkn", "Other.trkn", 1).empty());
         {
             std::ofstream corrupt(root / "Broken.trkn");
             corrupt << "not a note";
@@ -431,7 +438,8 @@ static void TestDiskCloudNotes() {
         broken.id = "Broken.trkn";
         CHECK(source.CopyNote(broken, "Copy of Broken.trkn", 1).id.empty());
         CHECK(!fs::exists(root / "Copy of Broken.trkn"));
-        CHECK(library.CopyLocalNote(id, "Courses/Custom name.trkn", 2) == "Courses/Custom name.trkn");
+        CHECK(library.CopyLocalNote(id, "Courses/Custom name.trkn", 2) ==
+              "Courses/Custom name.trkn");
         CHECK(library.DeleteNote(copied));
         CHECK(fs::exists(root / id));
 

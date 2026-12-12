@@ -8,8 +8,8 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#include <windows.h>
 #include <shlobj.h>
+#include <windows.h>
 #endif
 
 namespace {
@@ -33,7 +33,7 @@ std::filesystem::path MakeDir(std::filesystem::path dir) {
     std::filesystem::create_directories(dir, ec);
     return dir;
 }
-}  // namespace
+} // namespace
 
 namespace AppPaths {
 
@@ -51,8 +51,11 @@ std::filesystem::path ExeDir() {
 std::filesystem::path DataDir() {
 #ifdef _WIN32
     return MakeDir(KnownFolder(FOLDERID_RoamingAppData) / "TrackNote");
+#elif TRACK_LINUX
+    return MakeDir(TRACK_LOCAL_DIR);
 #else
-    return MakeDir({});   // teammates: pick the right folder for your platform
+    return MakeDir({}); // teammates: pick the right folder for your platform
+
 #endif
 }
 
@@ -64,4 +67,4 @@ std::filesystem::path NotesDir() {
 #endif
 }
 
-}  // namespace AppPaths
+} // namespace AppPaths

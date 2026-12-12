@@ -3,6 +3,8 @@
 #include "./Check.hpp"
 #include "library/Library.hpp"
 
+#include "./MockSource.hpp"
+
 static const int64_t kNow = 1'760'000'000;
 
 static std::vector<std::string> Titles(const Library& library,

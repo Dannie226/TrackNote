@@ -43,13 +43,17 @@ App::App(const std::string& notesFolder)
     recovery = RecoveryStore(RecoveryFolder());
     // Opens the notes folder used last time, if there was one
     LoadSettings();
+
     // A folder given when TrackNote starts wins over the remembered one
     if (!notesFolder.empty()) {
         UseNotesFolder(notesFolder);
+
+        // If the remembered one is empty, use the default
+    } else if (libraryUi.notesFolder[0] == '\0') {
+        std::filesystem::path defaultPath = AppPaths::DataDir() / "notes";
+        UseNotesFolder(defaultPath.string());
     }
-    if (libraryUi.notesFolder[0] == '\0') {
-        UseSampleNotes();
-    }
+
     LoadPlugins();
     // Before anything is written this run, so these are all a crash's.
     // Kept even with crash recovery off: they're the user's work
@@ -221,8 +225,12 @@ std::string App::UserName() const {
 bool App::UseNotesFolder(const std::string& path) {
     std::error_code error;
     if (!std::filesystem::is_directory(path, error)) {
-        libraryUi.notesFolderError = "Not a folder: " + path;
-        return false;
+        if (!std::filesystem::create_directories(path, error)) {
+            libraryUi.notesFolderError.clear();
+            libraryUi.notesFolderError.append("Failed to make folder: ");
+            libraryUi.notesFolderError.append(path);
+            return false;
+        }
     }
 
     KeepUnsavedNotes();
@@ -274,17 +282,6 @@ void App::KeepUnsavedNotes() {
     for (const RecoveryCopy& copy : recoveryOffered) {
         recoveryHeld.insert(copy.noteId);
     }
-}
-
-void App::UseSampleNotes() {
-    KeepUnsavedNotes();
-    auto mock = std::make_unique<MockNoteSource>(now);
-    library.Load(*mock);
-    source = std::move(mock);
-    editorUi.canvases.clear();
-    libraryUi.query = {};
-    libraryUi.refreshShared = true;
-    libraryUi.notesFolder[0] = '\0';
 }
 
 bool App::Register() {
@@ -1613,11 +1610,8 @@ bool App::RestoreCopy(size_t index) {
     // one is found again by its note, then restored from there
     if (kind == RestoreKind::SwitchFolder) {
         bool opened = true;
-        if (copy.notesFolder.empty()) {
-            UseSampleNotes();
-        } else {
-            opened = UseNotesFolder(copy.notesFolder);
-        }
+        opened = UseNotesFolder(copy.notesFolder);
+
         if (!opened) {
             restoreError = "Couldn't open " + copy.notesFolder;
             return false;

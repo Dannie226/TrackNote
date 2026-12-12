@@ -770,7 +770,7 @@ struct App {
      * doesn't exist
      */
     bool UseNotesFolder(const std::string& path);
-    void UseSampleNotes();
+
     /*
      * Before the notes change folder, which closes every open note: each
      * one with unsaved changes gets a recovery copy, and the restore

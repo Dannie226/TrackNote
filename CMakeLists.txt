@@ -360,7 +360,6 @@ target_link_libraries(ShapeTests PRIVATE tracknote_tools)
 add_test(NAME ShapeTests COMMAND ShapeTests)
 # # Notes, folders, and library queries. No UI code
 add_library(tracknote_library STATIC
-    src/model/MockNoteSource.cpp
     src/model/DiskNoteSource.cpp
     src/library/Library.cpp
     src/file/FileUtils.cpp
@@ -724,7 +723,7 @@ if (CMAKE_SYSTEM_NAME STREQUAL Linux)
         )
         target_include_directories(TrackNote PRIVATE libraries/json/include)
         target_compile_definitions(TrackNote PRIVATE TRACK_LINUX)
-        target_compile_definitions(TrackNote PRIVATE TRACK_LOCAL_DIR="$ENV{HOME}/.local/TrackNote")
+        target_compile_definitions(TrackNote PRIVATE TRACK_LOCAL_DIR="$ENV{HOME}/.local/share/TrackNote")
         add_subdirectory(src/LinuxDrawing/poll)
         # OpenFolder waits for xdg-open on a thread
         find_package(Threads REQUIRED)

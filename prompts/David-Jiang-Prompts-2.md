@@ -550,6 +550,25 @@ Since `curl_easy_escape` is called twice on `curl.get()`, remember that `CURLOPT
 
 If you apply these and get new errors, paste them and I'll take another look.
 
+#### Prompt: give the updated file
+I've updated `App.cpp`. It fixes all the compile errors and the warning, and I also made a few changes beyond that.
+
+**Compile fixes**
+- `Wipe(void*, size_t)` and `Wipe(std::string&)` are now defined before first use, so the "not declared" and "cannot bind rvalue" errors go away.
+- `CurlPtr` is defined with a deleter that calls `curl_easy_cleanup`.
+- `Register()` now returns on every path.
+- The missing includes (`<cstring>`, `<memory>`, `<string>`) are added.
+- The helper functions are in an anonymous namespace, so they no longer have external linkage.
+
+**Changes beyond the errors**
+- **Escaping:** `EscapeAndWipe` is now `AppendEscapedAndWipe`, which appends directly into `body`. The old version returned a `std::string` temporary that held the escaped password and was never wiped. `body` is also `reserve(512)`'d up front so it can't reallocate and leave stale copies of the password in freed memory.
+- **Register password check:** it now loops only over the typed characters. The old loop ran over all 64 bytes, including the zeroed tail, so every valid password would have been rejected.
+- **Register error messages:** the messages are collected and joined with `". "`. The old code concatenated them with no separator, and the second loop used `+=` on a stale message.
+- **Regex:** it is now `static const`, so it isn't rebuilt on every call.
+- **Register return value:** it currently returns `true` after validation as a stub. If you'd rather it not look like a success before the network code exists, change it to `false`.
+
+`url` in `LogIn()` is still empty, so login will fail with "Could not connect to the server" until you fill in the https endpoint. If the build turns up new errors, paste them and I'll look.
+
 ## Output commit 7e33c49
 #### Prompt: fix the https code in ui/App.cpp in Login() and also add GET support
 Both the `Login()` fix and GET support are in, and `App.cpp` compiles cleanly. I didn't run `LogIn()` itself, but I tested the shared request code (the same options `LogIn()` uses) against a local server. A trusted cert returned 200 with the body, while plain http, a self-signed cert, a hostname mismatch and a refused connection were each rejected with the right error.

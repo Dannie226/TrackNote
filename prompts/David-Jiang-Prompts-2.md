@@ -1,4 +1,300 @@
-## Commit 1299829
+## Output commit 1b07144
+#### Prompt: make go code to check if a email is user@domain.tld and if a password is 15-64 chars taking from ascii [32, 126]
+```go
+package main
+
+import (
+	"fmt"
+	"regexp"
+)
+
+// user@domain.tld: non-empty user, domain labels separated by dots, alphabetic TLD (2+ chars)
+var emailRe = regexp.MustCompile(`^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}$`)
+
+// ValidEmail reports whether s looks like user@domain.tld.
+func ValidEmail(s string) bool {
+	return len(s) <= 254 && emailRe.MatchString(s)
+}
+
+// ValidPassword reports whether s is 15-64 characters long and every
+// character is printable ASCII (codes 32 through 126).
+func ValidPassword(s string) bool {
+	if len(s) < 15 || len(s) > 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < 32 || s[i] > 126 {
+			return false
+		}
+	}
+	return true
+}
+
+func main() {
+	emails := []string{"user@example.com", "bad@", "a@b", "x.y+z@sub.domain.org", "no at.com"}
+	for _, e := range emails {
+		fmt.Printf("%-25q valid=%v\n", e, ValidEmail(e))
+	}
+
+	passwords := []string{
+		"short",
+		"exactly15chars!",
+		"has a space and symbols !@#$%^&*()",
+		"tab\tcharacter-not-allowed",
+		"café-with-non-ascii-chars",
+	}
+	for _, p := range passwords {
+		fmt.Printf("%-40q valid=%v\n", p, ValidPassword(p))
+	}
+}
+```
+
+Notes:
+
+- **Password check:** I iterate over bytes (`s[i]`) rather than runes, so any non-ASCII character, which is multi-byte in UTF-8, fails the 32–126 range check automatically. `len(s)` is also a byte count, which equals the character count for valid ASCII input.
+- **Email check:** the regex is a practical approximation of `user@domain.tld`, not a full RFC 5322 validator. It requires at least one dot in the domain and a letter-only TLD of 2+ characters. If you need stricter or looser rules (e.g. allowing quoted local parts or internationalized domains), adjust the regex or use `net/mail.ParseAddress` as a first pass.
+
+## Output commit 11e6b9c
+#### Prompt:
+```
+bool App::LogIn() {
+    if (loginUi.username[0] == '\0' || loginUi.password[0] == '\0') {
+        loginUi.error = "Enter a username and password";
+        return false;
+    }
+
+    // Client side field check
+    std::regex pattern(R"(^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$)");
+    int password_length = std::strlen(loginUi.password);
+    if (!std::regex_match(loginUi.username, pattern)) {
+        loginUi.error = "Invalid Email";
+        if (password_length < 15 || password_length > 64) {
+            loginUi.error += ". Invalid password length (15 to 64 characters)";
+        }
+        return false;
+    }
+    if (password_length < 15 || password_length > 64) {
+        loginUi.error = "Invalid password length (15 to 64 characters)";
+        return false;
+    }
+    int complexity = 4; // TODO: Password complexity given by zxcvbn
+    if (complexity < 1) {
+        loginUi.error = "Password is too simple, complexity " + std::to_string(complexity) + " < 1";
+        return false;
+    }
+
+    /* https://curl.se/libcurl/c/http-post.html */
+    CURL *curl;
+    CURLcode result = curl_global_init(CURL_GLOBAL_ALL);
+    if (result != CURLE_OK) {
+        return (int) result;
+    }
+
+    curl = curl_easy_init();
+    if (curl) {
+        std::string url = ""; // Must be https
+        curl_easy_setopt(curl, CURLOPT_URL, url);
+
+        std::ostringstream oss;
+        oss << "username=" << loginUi.username << "&password=" << loginUi.password;
+        std::string fmt_credentials = oss.str();
+
+        /* TODO: Major risk, if a user sends arbitrary input then there will be unexpected behaviour that must be handled in the server */
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, fmt_credentials);
+        curl_easy_setopt(curl, CURLOPT_USERNAME, loginUi.username);
+        curl_easy_setopt(curl, CURLOPT_PASSWORD, loginUi.password);
+    }
+
+    
+
+    // The password isnt needed after this, so it doesn't stay in memory
+    std::fill(std::begin(loginUi.password), std::end(loginUi.password), '\0');
+    loginUi.error.clear();
+    screen = Screen::Library;
+    return false;
+}
+
+finish the networking
+```
+#### Output
+Here's a finished version. Beyond adding the request, I fixed several bugs in the original that would have broken it or leaked credentials.
+
+```cpp
+#include <curl/curl.h>
+#include <string>
+#include <cstring>
+#include <memory>
+
+namespace {
+
+// Collects the response body into a std::string
+size_t WriteCallback(char *data, size_t size, size_t nmemb, void *userp) {
+    size_t total = size * nmemb;
+    auto *out = static_cast<std::string *>(userp);
+    // Cap response size so a hostile/buggy server can't exhaust memory
+    constexpr size_t kMaxResponse = 64 * 1024;
+    if (out->size() + total > kMaxResponse) return 0; // aborts transfer
+    out->append(data, total);
+    return total;
+}
+
+// Zeroing that the compiler is not allowed to optimize away
+void SecureWipe(void *p, size_t n) {
+#if defined(_WIN32)
+    SecureZeroMemory(p, n);
+#else
+    explicit_bzero(p, n);   // glibc/BSD; use memset_s on macOS if unavailable
+#endif
+}
+
+void SecureWipe(std::string &s) {
+    if (!s.empty()) SecureWipe(s.data(), s.size());
+    s.clear();
+}
+
+struct CurlEasyDeleter {
+    void operator()(CURL *c) const { if (c) curl_easy_cleanup(c); }
+};
+struct CurlStringDeleter {
+    void operator()(char *s) const { if (s) curl_free(s); }
+};
+using CurlPtr = std::unique_ptr<CURL, CurlEasyDeleter>;
+using CurlStr = std::unique_ptr<char, CurlStringDeleter>;
+
+} // namespace
+
+bool App::LogIn() {
+    if (loginUi.username[0] == '\0' || loginUi.password[0] == '\0') {
+        loginUi.error = "Enter a username and password";
+        return false;
+    }
+
+    // Client side field check (static: compile the regex once)
+    static const std::regex pattern(
+        R"(^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$)");
+    const size_t password_length = std::strlen(loginUi.password);
+    const bool bad_length = password_length < 15 || password_length > 64;
+
+    if (!std::regex_match(loginUi.username, pattern)) {
+        loginUi.error = "Invalid Email";
+        if (bad_length) loginUi.error += ". Invalid password length (15 to 64 characters)";
+        return false;
+    }
+    if (bad_length) {
+        loginUi.error = "Invalid password length (15 to 64 characters)";
+        return false;
+    }
+    int complexity = 4; // TODO: Password complexity given by zxcvbn
+    if (complexity < 1) {
+        loginUi.error = "Password is too simple, complexity " + std::to_string(complexity) + " < 1";
+        return false;
+    }
+
+    // ---- Networking ----
+    // NOTE: call curl_global_init(CURL_GLOBAL_DEFAULT) once at app startup and
+    // curl_global_cleanup() at shutdown, not on every login attempt.
+    CurlPtr curl(curl_easy_init());
+    if (!curl) {
+        loginUi.error = "Could not initialize network client";
+        return false;
+    }
+
+    // URL-encode both fields so '&', '=', '%', '+' etc. can't alter the body
+    CurlStr enc_user(curl_easy_escape(curl.get(), loginUi.username, 0));
+    CurlStr enc_pass(curl_easy_escape(curl.get(), loginUi.password, 0));
+    if (!enc_user || !enc_pass) {
+        loginUi.error = "Could not encode credentials";
+        return false;
+    }
+
+    std::string body;
+    body.reserve(std::strlen(enc_user.get()) + std::strlen(enc_pass.get()) + 20);
+    body += "username=";
+    body += enc_user.get();
+    body += "&password=";
+    body += enc_pass.get();
+
+    // The password is no longer needed in the UI buffer. Wipe it right away,
+    // before the (slow) network call, and on every exit path from here on.
+    SecureWipe(loginUi.password, sizeof(loginUi.password));
+    SecureWipe(enc_pass.get(), std::strlen(enc_pass.get()));
+
+    const std::string url = "https://example.com/api/login"; // TODO: real endpoint, must be https
+    std::string response;
+    char errbuf[CURL_ERROR_SIZE] = {0};
+
+    curl_easy_setopt(curl.get(), CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl.get(), CURLOPT_POST, 1L);
+    // COPYPOSTFIELDS makes curl copy the buffer, so `body` can be wiped right after
+    curl_easy_setopt(curl.get(), CURLOPT_POSTFIELDSIZE, static_cast<long>(body.size()));
+    curl_easy_setopt(curl.get(), CURLOPT_COPYPOSTFIELDS, body.c_str());
+
+    curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, WriteCallback);
+    curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &response);
+    curl_easy_setopt(curl.get(), CURLOPT_ERRORBUFFER, errbuf);
+
+    // Hardening
+    curl_easy_setopt(curl.get(), CURLOPT_PROTOCOLS_STR, "https");
+    curl_easy_setopt(curl.get(), CURLOPT_FOLLOWLOCATION, 0L);   // don't forward creds via redirects
+    curl_easy_setopt(curl.get(), CURLOPT_SSL_VERIFYPEER, 1L);
+    curl_easy_setopt(curl.get(), CURLOPT_SSL_VERIFYHOST, 2L);
+    curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT, 15L);
+    curl_easy_setopt(curl.get(), CURLOPT_CONNECTTIMEOUT, 7L);
+    curl_easy_setopt(curl.get(), CURLOPT_NOSIGNAL, 1L);
+
+    CURLcode rc = curl_easy_perform(curl.get());
+    SecureWipe(body);   // credentials no longer needed
+
+    if (rc != CURLE_OK) {
+        loginUi.error = std::string("Network error: ") +
+                        (errbuf[0] ? errbuf : curl_easy_strerror(rc));
+        return false;
+    }
+
+    long http_code = 0;
+    curl_easy_getinfo(curl.get(), CURLINFO_RESPONSE_CODE, &http_code);
+
+    if (http_code == 401 || http_code == 403) {
+        loginUi.error = "Incorrect email or password";   // keep generic; don't reveal which
+        return false;
+    }
+    if (http_code == 429) {
+        loginUi.error = "Too many attempts, try again later";
+        return false;
+    }
+    if (http_code != 200) {
+        loginUi.error = "Server error (" + std::to_string(http_code) + ")";
+        return false;
+    }
+
+    // TODO: parse `response` (e.g. a session token / JSON) and store it securely
+    // session.token = ParseToken(response);
+
+    loginUi.error.clear();
+    screen = Screen::Library;
+    return true;
+}
+```
+
+**Bugs fixed from your original**
+- `curl_easy_setopt` with a `std::string` is undefined behavior (it's variadic). It needs `.c_str()`.
+- `CURLOPT_POSTFIELDS` doesn't copy the buffer, so `COPYPOSTFIELDS` plus an explicit size is safer.
+- `CURLOPT_USERNAME`/`PASSWORD` do HTTP Basic auth, which duplicates the form body and sends the credentials twice. I removed them.
+- Your "major risk" TODO is solved by `curl_easy_escape`. Without it, a password containing `&admin=true` would inject extra fields.
+- `return (int) result;` in a `bool` function would return `true` on failure for any nonzero code.
+- The function returned `false` on the success path, and the easy handle was never cleaned up.
+- `std::fill` on a buffer that's never read again can be optimized out, so I used `explicit_bzero`/`SecureZeroMemory`.
+- Wiping now happens before the network call and on every error path, not just on success.
+
+**Things to check**
+- `CURLOPT_PROTOCOLS_STR` needs libcurl 7.85+. On older versions use `CURLOPT_PROTOCOLS, CURLPROTO_HTTPS`.
+- `curl_easy_perform` blocks, so your UI will freeze during login. Run it on a worker thread, or use the multi interface, and set `screen` back on the main thread.
+- The server should enforce its own validation and rate limiting, since the client-side checks are only UX.
+- Prefer a token-based response over keeping the credentials around, and store that token in the OS keychain (Keychain, Credential Manager, libsecret) rather than in a plain file.
+
+I can also show the async version or a JSON response parser if you want those next.
+
+## Output commit 1299829
 #### Prompt:
 finish 
 
@@ -254,24 +550,40 @@ Since `curl_easy_escape` is called twice on `curl.get()`, remember that `CURLOPT
 
 If you apply these and get new errors, paste them and I'll take another look.
 
-#### Prompt: give the updated file
-I've updated `App.cpp`. It fixes all the compile errors and the warning, and I also made a few changes beyond that.
+## Output commit 7e33c49
+#### Prompt: fix the https code in ui/App.cpp in Login() and also add GET support
+Both the `Login()` fix and GET support are in, and `App.cpp` compiles cleanly. I didn't run `LogIn()` itself, but I tested the shared request code (the same options `LogIn()` uses) against a local server. A trusted cert returned 200 with the body, while plain http, a self-signed cert, a hostname mismatch and a refused connection were each rejected with the right error.
 
-**Compile fixes**
-- `Wipe(void*, size_t)` and `Wipe(std::string&)` are now defined before first use, so the "not declared" and "cannot bind rvalue" errors go away.
-- `CurlPtr` is defined with a deleter that calls `curl_easy_cleanup`.
-- `Register()` now returns on every path.
-- The missing includes (`<cstring>`, `<memory>`, `<string>`) are added.
-- The helper functions are in an anonymous namespace, so they no longer have external linkage.
+**What was wrong in `LogIn()`:**
+- **Empty URL:** `url` was `""`, so it could never connect. I did not invent a server address. It now reads `TRACKNOTE_LOGIN_URL`, from a compile definition (`-DTRACKNOTE_LOGIN_URL=\"https://…\"`) or an environment variable. If that isn't https, login fails with "The login server isn't set up" and your password buffer is still wiped.
+- **No `curl_global_init`:** it is now called once, lazily, the first time it's needed.
+- **`CURLOPT_PROTOCOLS_STR` needs libcurl 7.85 or newer:** older versions silently ignored it, which left the https-only restriction off. It now falls back to `CURLOPT_PROTOCOLS`.
+- **TLS version:** TLS 1.2 or newer is now required.
+- **Error messages:** certificate and TLS failures now say "Could not make a secure connection", and an oversized response gets its own message. Before, everything but a timeout said "Could not connect".
+- **Response cleanup:** the response body is wiped on every exit path, since it will eventually hold a session token.
 
-**Changes beyond the errors**
-- **Escaping:** `EscapeAndWipe` is now `AppendEscapedAndWipe`, which appends directly into `body`. The old version returned a `std::string` temporary that held the escaped password and was never wiped. `body` is also `reserve(512)`'d up front so it can't reallocate and leave stale copies of the password in freed memory.
-- **Register password check:** it now loops only over the typed characters. The old loop ran over all 64 bytes, including the zeroed tail, so every valid password would have been rejected.
-- **Register error messages:** the messages are collected and joined with `". "`. The old code concatenated them with no separator, and the second loop used `+=` on a stale message.
-- **Regex:** it is now `static const`, so it isn't rebuilt on every call.
-- **Register return value:** it currently returns `true` after validation as a stub. If you'd rather it not look like a success before the network code exists, change it to `false`.
+**GET support:** I added `bool HttpsGet(const std::string& url, HttpResponse& out)`, declared in `App.hpp`. It uses the same options as login: https only, certificate and hostname verified, no redirects, 15-second timeout and a 64 KB response cap. It returns `true` whenever the server answered, so check `out.status`. It returns `false` with `out.error` set if the request couldn't be completed. It sends no auth header yet, so adding the session token later will need a small extension.
 
-`url` in `LogIn()` is still empty, so login will fail with "Could not connect to the server" until you fill in the https endpoint. If the build turns up new errors, paste them and I'll look.
+**One thing I left alone:** at the top of `LogIn()`, empty username or password skips the network and goes straight to the Library, but the header comment says the opposite. That looks like a dev bypass. Once the server exists, you probably want to remove it, otherwise anyone can sign in with blank fields.
+
+I didn't touch `CMakeLists.txt`, since it already links libcurl.
+
+#### Prompt: make post and get their own function
+GET and POST are now separate functions, `HttpsGet(url, out)` and `HttpsPost(url, body, out)`, both declared in `App.hpp` and defined in `App.cpp`. `App.cpp` compiles with no new warnings, and I tested both functions against a local https server. GET returned the page, POST sent `username=a&password=b%26c` intact, and an http:// URL was refused.
+
+Both are thin wrappers around one internal function, `HttpsRequest`, so the https and TLS settings live in a single place. `LogIn()` now builds the form body, wipes the password field, and calls `HttpsPost`. It no longer touches curl directly, except for a handle it still creates to URL-escape the two fields.
+
+I didn't change what `LogIn()` does. The error messages and wiping behavior are the same, and the blank-fields shortcut at the top is still there. The updated `App.cpp` and `App.hpp` are attached.
+
+
+#### Prompt: File upload
+I fixed your uploaded `App.cpp` and `App.hpp`, and the pair now compiles with no errors or warnings in those files. I made three changes, and the rest of your code is untouched.
+
+1. **The error you hit:** `PostCredentials` was still using `loginUi.username`, `loginUi.password` and `loginUi.error`, which only exist inside `App::` methods. It now uses its own parameters: `username`, `password` and `passwordSize` for wiping, and `error` for the message.
+2. **`HttpsGet` and `HttpsPost`:** they were inside the anonymous namespace, so nothing outside the file could call them, and the compiler would warn they were unused. I moved them out and declared them in `App.hpp`, so GET is usable from other code.
+3. **Status code in the registration error:** the message was `"... (" + status + ")"`, which shows "409" when an email already exists. That undoes the enumeration protection you asked for, so the number is gone. The generic "Server error (code)" message for other failures stays, since it can't reveal anything about an account.
+
+Your simplifications still work as written. With the empty `url`, requests fail with "Could not connect to the server" until you fill in the URLs, and libcurl's https-only setting still blocks any non-https address.
 
 ## Commit 1bbc9c2
 #### Prompt: how should i handle session management
@@ -342,3 +654,404 @@ I kept the behaviour the same, including the existing quirk that empty username 
 `src/auth/go.sum` was already in that folder and I left it alone.
 
 The files are in `TrackNote.tar`; it's a fresh archive of the whole project, so it replaces your upload.
+## Output commit e7135d3
+#### Prompt: port zoom and pan to web-viewer
+I ported the desktop camera's pan, zoom and rotate into `web-viewer/script.ts` and recompiled `script.js`. It compiles clean under `--strict`, and I checked the camera math in Node. I haven't run it in a browser.
+
+The camera now has the same `localToWorldSpace`, `worldSpaceToLocal`, `panLocal`, `zoomAbout` and `rotateAbout` as `src/Camera.cpp`, with a rotation field. `setViewProjMatrix` includes rotation. The Node tests confirm that zoom and rotate keep the point under the pivot fixed, that pan drags content with the pointer at several rotations, and that the matrix agrees with `worldSpaceToLocal`.
+
+**Controls**
+- **Mouse or one finger:** drag to pan.
+- **Two fingers:** pan, pinch to zoom and twist to rotate, all about their midpoint.
+- **Wheel or trackpad scroll:** pans.
+- **Ctrl/Cmd + wheel, or a trackpad pinch in Chrome/Firefox:** zooms about the cursor.
+- **Safari trackpad pinch and twist:** zoom and rotate about the cursor.
+- **Double-click or Home:** resets the view.
+
+I also added a redraw-on-change loop, and resizing keeps the current zoom, as `FitCamera` does on desktop.
+
+**Things that behave differently from before**
+- **Y direction:** World space is now y-down, like the desktop app, so the two demo strokes render flipped from before. I did this so loaded notes will match the app.
+- **Zoom limit:** `MAX_ZOOM` is `Number.MAX_VALUE`, mirroring `kMaxZoom`, so there is effectively no limit. Float32 shaders will jitter at extreme zoom, so you may want a real cap.
+- **Wheel behavior:** Plain wheel pans and Ctrl/Cmd + wheel zooms, as in Figma. A mouse-wheel user may expect plain wheel to zoom, but I can't tell a mouse from a trackpad reliably. It's one `if` in the wheel handler.
+- **HTML/CSS fixes:** `index.html` had `<link type="stylesheet">` (it needs `rel`), so the stylesheet never loaded. I fixed that and the stray closing `<html>`, and added `touch-action: none` to the canvas so the browser doesn't steal touch gestures.
+
+I installed TypeScript 5 to recompile and checked that it reproduced your original `script.js` byte-for-byte before my changes. The compile flags are `--target ES2022 --lib ES2022,DOM,ESNext --strict`.
+
+Files are in `/mnt/user-data/outputs/web-viewer/`:
+- `script.ts`
+- `script.js`
+- `index.html`
+- `style.css`
+
+#### Prompt: finish the rest of the pan/zoom
+Let me look at script.ts first, since its contents didn't come through in the message.
+
+I finished the pan/zoom in `script.ts`. It type-checks cleanly with `tsc`, but I haven't run it in a browser.
+
+Controls:
+- **One finger or mouse drag:** pans, with the content following the pointer.
+- **Two fingers:** pan with the midpoint and pinch to zoom, so the point between your fingers stays put. Extra fingers are ignored.
+- **Wheel or trackpad scroll:** pans, and line and page scroll modes are normalized.
+- **Ctrl + wheel or trackpad pinch:** zooms about the cursor. I kept your `^5` tuning for this.
+- **Resize:** the canvas and camera adjust while keeping the same zoom level.
+- **`0` or `Home`:** resets the view.
+- **First draw:** a `requestDraw()` at the end, since nothing was triggering one before.
+
+I also made three changes to your existing code:
+- **`zoomAbout`:** the hard-coded `factor^5` is now an `exponent` parameter that defaults to 5, so the wheel feel is unchanged. Pinch passes 1, because the exponent would otherwise make two-finger zoom run away from your fingers.
+- **Zoom limits:** `zoomByFactor` clamps zoom to `MIN_SCALE` and `MAX_SCALE`, which I set to 0.02 and 100. Adjust them to suit your notes.
+- **`resetView`:** I removed `camera.rotation = 0`. `Camera` has no `rotation` field, so it wouldn't compile. If you want rotation later, the CSS comment suggests you planned it, so it would need adding to `Camera` and the matrix.
+
+`index.html` loads `./script.js`, so remember to compile the `.ts` first.
+
+## Output commit cc923ac
+#### Prompt: add 6 and 7
+6. As a user, I would like to easily find and use plugins
+
+#
+Task Description
+Estimated Time
+Owner
+1
+Create a plugin market menu
+2 hours
+Pedro
+2
+Connect the plugin market to the server
+2 hours
+Pedro
+3
+Allow users to search through the plugin market
+1 hour
+Pedro
+4
+Allow users to upload plugins to the marketplace
+2 hours
+Daniel
+5
+Allow the client to download plugins from the server
+1 hour
+Daniel
+6
+Validate downloaded plugin integrity
+1 hour
+David
+7
+Automatically import any downloaded plugins
+1 hour
+David
+
+
+Acceptance Criteria
+
+* Given the app is opened, when the user clicks on the "Plugin Market" button, then they should be taken to a screen that displays a list of uploaded user plugins
+* Given the user is connected to the internet and the server is online, when the plugin market is open, then the user should be able to view all uploaded plugins
+* Given a user is connected to the internet and the server is online, when a user downloads a plugin, then the plugin should be automatically imported
+* Given a plugin is downloaded, when the user returns to the same plugin, then they should be unable to download it again
+* Given a download request has started, when the data is corrupted or the download fails, then the downloaded data should be discarded and the user should be given an error
+* Given a user is logged in, when the user uploads a plugin, then the plugin should be viewable by other users after a refresh of the app in the marketplace
+
+I'll start by looking at what's in the archive.
+
+I couldn't open TrackNote.7z. This environment has no 7-Zip tools, and I can't install any because the sandbox has no network access. So I haven't seen your existing document and can't add the new content to it yet.
+
+If you can re-upload the archive as a .zip, or just the file that holds your user stories (a .docx, .md, .xlsx or whatever it is), I'll add the content there and match the existing formatting.
+
+I also want to check what you meant by "add 6 and 7". Your message has one user story, number 6 ("easily find and use plugins"), with a table of seven tasks, where tasks 6 and 7 are "Validate downloaded plugin integrity" and "Automatically import any downloaded plugins". Did you mean the whole of story 6 including all seven tasks, or only tasks 6 and 7, added to a story that already exists in your file? If there's also a separate story 7 you haven't pasted yet, send it along.
+#### Prompt: implement #6 and 7 of story 6. if the codes not there then make it so the needed things can just be inserted in
+Quick update: I'm getting the UI files to syntax-check on this machine so I can verify my edits to them, then I'll write the integrity and import code.
+
+Both UI files compile cleanly as a baseline. Next, the SHA-256 implementation, since there's no crypto library in the project and the checksum check needs one.
+
+SHA-256 matches `sha256sum` on the standard test vectors and on the padding edge cases. Now task 6, the integrity checks.
+
+Task 6 compiles clean. Now task 7, the importer that installs a verified plugin into the plugins folder.
+
+Both modules compile clean. Next, tests. I'm checking the existing test helpers so I can also confirm that an imported plugin actually loads and runs in the real runtime.
+
+Lua is built as C++ in this project, so I'll rebuild it the same way.
+
+Baseline runtime tests build and pass with plain g++, so I can verify the importer against the real plugin runtime. Writing the tests now.
+
+One test failed because an oversized file got the vague "damaged or cut short" message instead of a clear "too big" one. I'm fixing the message in the code, not loosening the test.
+
+Now the app integration: the install hook, the import-then-load flow, and the result display on the marketplace screen.
+
+CMake is wired. Now the plugin-format documentation, so whoever builds the server side (task 4) and the download step (task 5) knows the package format and checks.
+
+All 7 plugin test programs pass: 3 existing suites unchanged, Sandbox and Runtime unchanged, plus the 2 new ones. Packaging the changes so you can drop them into the repo.
+
+Tasks 6 and 7 of story 6 are implemented. I built and ran all 7 plugin test programs with plain `g++` and they pass. I couldn't run CMake or the app here, so the UI edits are only syntax-checked. The repo had no server or download code, so I built these two tasks around a few clear insertion points.
+
+**Task 6, validate downloaded plugin integrity** (`PluginIntegrity.hpp/.cpp`, `Sha256.hpp/.cpp`). Before anything touches disk, it checks:
+- **Checksum:** the download's SHA-256 against the marketplace listing's. A missing or malformed checksum is rejected, since an unchecked download isn't trusted.
+- **Package contents:** it must unpack within size and file-count limits, with no path escaping the plugin folder (`../`, absolute paths, `\`, `:`) and no duplicate paths.
+- **Manifest:** `plugin.json` must pass the existing manifest rules and match the listing's id and version, and the `main` file must be in the package.
+
+**Task 7, automatically import downloaded plugins** (`PluginImporter.hpp/.cpp`, `App::ImportPlugin`).
+- **Install:** a verified plugin is staged next to the plugins folder and moved into place in one step, then the app reloads plugins, so it works without pressing Reload.
+- **Failure:** a corrupted download, a bad manifest or a failed write is discarded, nothing is installed, and the reason shows on the marketplace screen.
+- **No re-download:** a plugin that's already installed shows "Installed" and can't be fetched again.
+
+The tests include real imports into a temp folder and loading the imported plugin in the actual Lua runtime. I also broke the checks on purpose to confirm the tests fail when they should.
+
+**Insertion points and open items:**
+- **Task 5 hook:** `MarketplaceUi::fetchPlugin` is empty. Daniel's downloader fills it in, returning the bytes plus the listing's id, version and SHA-256. Until it's set, **Get** behaves as the old mock.
+- **Package format:** I defined a simple one (`TNPK`, documented in `PluginFormat.md`), since no archive library is in the project. If the server will send zip, pass a different unpacker to `ImportDownloadedPlugin`. Its files get the same checks. Daniel needs to agree on this.
+- **Not handled:**
+  - Updating an installed plugin is refused as "already installed".
+  - A plugin whose dependencies aren't installed installs but doesn't run, and the marketplace shows why.
+
+The zip has the 14 changed files at their repo paths, and the patch applies to your original (5 files modified, 9 new).
+
+Files are in `/mnt/user-data/outputs`:
+- `story6-tasks6-7-files.zip`
+- `story6-tasks6-7.patch`
+## Output commit 3a3ee4a
+#### Prompt:
+12. As a user, I would like to leave comments on a note
+
+#
+Task Description
+Estimated Time
+Owner
+1
+Create UI for creating a new comment and replies
+2 hours
+David
+2
+Create comment data structure 
+1 hour
+David
+3
+Allow comments to be placed as objects on the canvas
+2 hours
+David
+4
+Save and load comments
+3 hours
+David
+5
+Allow comments to be edited and deleted, with permissioning
+3 hours
+David
+6
+Save resolved comments
+1 hour
+David
+7
+Create UI for navigating existing and resolved comments
+1 hour
+David
+
+
+
+Acceptance Criteria
+Given a note is open, when the user places a comment on the canvas and types a message, then a comment marker should appear at that spot with their name and time
+Given a comment exists on a shared note, when another user with access opens the note, then they should see the comment
+Given a comment exists, when a user replies to it, then the reply should appear under it in the same thread
+Given the user wrote a comment, then they should be able to edit or delete it, and another user should not
+Given a comment is resolved, then it should be hidden from the canvas and still listed as resolved in the comments panel
+
+I'll start by looking at what's in the uploaded project.
+
+I'm still reading through the TrackNote source to see how notes are saved and how the canvas works, so the comments feature fits the existing code. Next I'm checking the note file reader and writer.
+
+Now I understand the architecture. Before designing, I'm checking the save flow, the other callers I'd need to touch, and whether I can build here.
+
+I have what I need. The note file already has an app-specific metadata block, so comments can go there without changing the file format. Writing the data model first (task 2).
+
+Now saving and loading (task 4). I'm extending the app's metadata block to version 2. Older notes still open as they are, and a damaged comment block won't stop the strokes from loading.
+
+Now wiring the note source, library and app (loading comments when a note opens, saving them with it).
+
+Core logic is in place. Adding a test for the comment rules (permissions, threads, resolve) and for the save and load round trip, then compiling it.
+
+Only warnings that were already in the project. Running the tests:
+
+The earlier output was cut off by `head`, so I'll rebuild and look for actual errors.
+
+It builds, but the test crashes. Rebuilding with address sanitizer to find where.
+
+All checks pass, including under address and undefined-behavior sanitizers. Now the UI (tasks 1, 3, 7). First I'm checking the theme and any existing time formatting, so the new UI matches the app.
+
+Now hooking it into the editor: toolbar buttons, canvas click handling, drawing the pins, and the windows.
+
+Now let me check that the UI code at least compiles. The full app needs GL and windowing libraries, so I'll syntax-check the files I touched against the bundled headers.
+
+Good catch from the compiler: the phase is called `Drawing`, not `Move`. Fixing that.
+
+GLFW wants Wayland tooling this sandbox doesn't have. I'll turn that off, since I only need the test target anyway.
+
+The sandbox is missing X11 dev packages. Ubuntu's package mirror is reachable, so I'll try installing them to attempt a full build.
+
+Installed. Now trying the full CMake build, which is the best check that the editor changes work with everything else.
+
+The test builds and passes through CMake. Now the real check: building the whole TrackNote app with the editor changes.
+
+The full app builds and links. I'd like to see it work, not just compile, so I'll try running it under a virtual display with software rendering and clicking through the feature.
+
+The app runs. Opening the note and selecting the Comment tool:
+
+Background processes don't survive between my commands, so I'll run the whole interaction as one script.
+
+The hover registered but the click was too quick for the app to see as a press. I'll add a pause between press and release.
+
+I built most of story 12 in a copy of your project, but I only saw part of it working on screen, and the changes aren't packaged yet. Your message was just the story with no explicit ask, so I assumed you wanted it implemented. The changes are in my sandbox copy at `/home/claude/work/TrackNote`, and I haven't created a patch or tarball for you.
+
+**How it maps to your tasks**
+- **Tasks 1 and 3 (UI and canvas placement):** There is a new **Comment** tool in the toolbar. You click the note to drop a pin and type a message. The pin shows the author's avatar plus a chip with their name and time. Clicking a pin opens a thread window with replies, Edit, Delete (with a yes/no confirm) and Resolve. This is in the new `src/ui/CommentsUi.cpp` and hooked into `EditorScreen.cpp`.
+- **Task 2 (data structure):** The new `Comment.hpp` and `CommentBoard` hold all the comment rules, such as editing, deleting and resolving.
+- **Task 4 (save and load):** Comments are stored in the note file's existing app-specific metadata block, bumped to version 2. Old notes still open. A damaged comment block is skipped so the strokes still load, and changing a note's tags keeps its comments.
+- **Task 5 (permissions):** Only the author, matched by user id rather than name, can edit or delete a message. Anyone with access can resolve or reopen a thread.
+- **Tasks 6 and 7 (resolved and navigation):** Resolved comments leave the canvas but stay in the data. A **Comments (n)** panel has Open and Resolved tabs, and clicking an entry jumps to its page and spot. Resolved entries have a Reopen button.
+
+**What I checked**
+- A new `CommentTests` target passes, including under address and undefined-behavior sanitizers. It covers permissions, threads, resolving, deleting pages, and a save-and-reopen round trip (including newlines and unicode).
+- The full TrackNote app builds and links through CMake.
+- I ran the app under a virtual display, opened a note and clicked the Comment tool. Clicking the canvas gave a faded pin and a working "New comment" window, and my typed text showed in it.
+
+**What I did not see working**
+- I ran out of tool calls before viewing the screenshot after pressing Enter to post.
+- The posted pin and its name-and-time chip, the thread window, the panel tabs, resolve and reopen, and reopening a saved note were not checked on screen. Saving and loading is only covered by the unit tests. Your acceptance criteria 2 to 5 are covered by tests of the logic, not by me watching the UI.
+
+**Things to know**
+- **Concurrent saves:** Saving rewrites the whole file, as it already did for strokes. If two people save the same shared file at once, the last save wins and the other's new comments are lost.
+- **Interface change:** `NoteSource::LoadContent` and `SaveContent` now also take the comment list. Older app builds will ignore version-2 metadata, so they lose the owner and created date.
+- **Pins in any tool:** Pins can be clicked with any tool, not only the Comment tool, and that press won't also draw.
+- **No export:** Pins don't appear in PNG, SVG or PDF exports.
+- **Typing guard:** While you're typing in a comment box, tool hotkeys and the draw key are now ignored.
+- **CMake fix:** I added `Vector2.cpp` to `tracknote_tools`, because the test wouldn't link without it. That gap is probably why the other test targets are commented out.
+
+I can package the changes as a patch or tarball next, and finish the on-screen checks if you want.
+
+## Output commit 24dd09f
+#### Prompt: add a button to switch between registration and login and hook it up to the register function
+I'll extract the project and look at how registration and login are currently set up.
+
+Now the edits. First the state and `App::Register`:
+
+Now the login screen: mode-dependent subtitle/labels, the toggle button, and layout accounting.
+
+Imgui is vendored, so I can do a syntax-only compile of the two changed files.
+
+The login card now has a toggle button that switches between logging in and registering, and registering calls `App::Register()`. Both changed files pass a syntax-only compile, but I haven't built the whole app or run it, so the new screen is unseen.
+
+**What it does**
+- **Toggle:** The accent-coloured text button at the bottom of the card reads "New here? Create an account" or "Already have an account? Log in". Switching clears any error or notice and wipes the password field.
+- **Register mode:** The subtitle becomes "Create your account", the fields read "Email" and "Password (15 to 64 characters)", and the main button reads "Create account". The button and Enter in the password field both call `app.Register()`. The login path is the same as before.
+- **After a successful registration:** `App::Register()` moves the "Sent confirmation email…" message into a new `loginUi.notice` field and flips the card back to login mode. It shows as normal text, because the old `error` string is drawn in red. Registration errors still show in red.
+- **Other changes:** I added the notice and the toggle row to the card-height calculation so the card stays centred. `LogOut` also resets the new state.
+
+**Still a stub:** `RegisterAccount` in `Auth.cpp` has `url = ""`, so submitting valid details will fail with a networking error until the real endpoint is set. Client-side validation (email format, 15 to 64 character password, ASCII only) runs before that and its messages display correctly.
+
+The changes are in `src/ui/LoginScreen.cpp`, `App.cpp` and `App.hpp`.
+
+## Output commit ce3a919
+#### Prompt:add the code for session management client side
+Now a test file, then compile and run it.
+
+I added client-side session management on top of the existing in-memory `Session`. The new `SessionTests` pass, and `App.cpp` and `LoginScreen.cpp` pass a syntax-only compile. I haven't built the full app, and nothing was run against a real server since the URLs are still empty.
+
+- **Reading the token:** `ParseLoginResponse` is now implemented. It expects JSON like `{"token":"..."}`, because your TODO said the format was undecided. It only accepts 16 to 512 characters of `A-Z a-z 0-9 - . _ ~ + / =`. Anything else is refused, since the token goes straight into a header. If you pick a different format, only that one function changes.
+- **Fresh token each login:** `Authenticate` clears any old token before sending the login, which matches the session-fixation note in `Session.md`.
+- **Logout:** `App::LogOut` now calls a new `EndSession`. It wipes the token locally and sends the revoke request on a background thread, so a slow connection can't freeze the UI.
+- **Expired sessions:** `HttpsGet` and `HttpsPost` now take a non-const `Session*`. A 401 on any authenticated request calls `Session::Expire()`, which wipes the token and sets a flag. `App::Frame` checks that flag each frame and returns to the login screen with "Your session expired. Log in again." This works from the autosave thread too.
+- **Tests:** `tests/SessionTests.cpp` covers the token lifecycle, release, expiry, and the parser, including rejected header-injection input. I registered it in `CMakeLists.txt`.
+
+The tar has all changed files with their project paths and includes the earlier login/register changes.
+
+**Left open:**
+- **Server URLs:** The logout URL in `EndSession` is `""`, like the login and register URLs, so revocation does nothing yet.
+- **Login bypass:** `App::LogIn` still goes straight to the library when either field is empty. I left it because the empty login URL means real logins can't succeed yet, so removing it would lock you out of the app. Remove it once the server exists, or the login screen will not actually gate anything.
+- **No persistence:** The token is memory-only, so users log in again after every restart. Keeping them signed in would need OS keychain storage.
+## Output commit 9dd6fd7
+#### Prompt: not in server_auth?
+There is a `.git` folder in the tar (I'd skipped it earlier), and it has a `server_auth` branch. I'll look at that.
+
+The extracted repo is owned by a different user, so git refuses it. I'll allow it for read-only commands only, without changing any config.
+
+The server does exist: it's a full Go server in `server/` on the `server_auth` branch. I'll read how it handles login and sessions, since my client assumed a bearer token in JSON.
+
+Now the route mounting in `server.go`, to see the full paths and whether there's a logout.
+
+Yes, it's there. The server is a Go service in `server/` on the `server_auth` branch. I missed it earlier because I excluded `.git` when listing files, and the repo wouldn't open without a safe-directory override. I also told you it should be able to talk to the server, and that was wrong. My client was written against an assumed contract, and the real server differs from it in several ways.
+
+| | My client sends or expects | The real server does |
+|---|---|---|
+| **Register** | `POST` form-encoded `username` and `password` | `POST /account/basic/create/new` with JSON `{"username","password","email"}`. It needs a separate `email` field |
+| **Login** | `POST` form-encoded, expects `{"token":"..."}` | `POST /account/basic/verify` with JSON. It replies 200 with an empty body and the session in a `Set-Cookie: TrackNote_SessionID=...` header |
+| **Authenticated requests** | `Authorization: Bearer <token>` | Reads only the `TrackNote_SessionID` cookie, so my bearer header would get a 401 |
+| **Logout** | `POST` with the bearer token | No logout route exists |
+| **Error codes** | 401 or 403 for a bad password, 409 for a duplicate account | Returns 500 for every failure on register and login |
+
+In the current state, registration and login would both fail. Login would show "Login failed (server error 500)", even for a bad password.
+
+**What matches:** the server returns 401 for a missing or invalid cookie, so my sign-out-on-401 handling works. The session id is 24 random bytes in base64url, and sessions last 2 hours with a sliding expiry. Both fit my token checks. The server also enforces Argon2id hashing and email verification, matching your `Storage.md` and `Session.md` notes.
+
+**Client changes I'd make:**
+- Use the real paths and JSON bodies.
+- Read the session from `Set-Cookie` and send it back as a `Cookie` header.
+- Send the email field on register. The client has only one box, so I'd send the same value as both username and email, unless you want a separate username field. Which do you prefer?
+- Make the 500 responses show sensible messages.
+- Remove or adapt the logout request until the server has a route.
+
+**Server changes for whoever owns it:** a logout route that deletes the session row, and 401 or 409 instead of 500 for bad credentials and duplicates.
+
+Want me to make the client changes? I'd also add the server's base URL (`https://tracknoteapp.com` is hard-coded there) as the single URL constant.
+#### Prompt: make the client changes
+I'll rewrite `Auth.cpp` around the server's real contract, then update the session, HTTP layer, header and tests to match.
+
+Now the HTTP layer: capture the session cookie from `Set-Cookie` and send the `Content-Type` header.
+
+Now the tests (they covered the old bearer header and JSON token) and the login field label.
+
+The client now follows the `server_auth` branch's contract. I haven't run it against the real server, because that needs Postgres and S3 and the client only talks HTTPS to a fixed host. The unit tests pass, and a scratch check on the `Set-Cookie` parsing and JSON escaping passed. I also syntax-checked the UI files, but I haven't built the full app.
+
+- **Register:** it posts JSON `{"username","password","email"}` to `/account/basic/create/new`. The email box value is sent as both username and email. A 500 shows "Couldn't create account. It may already exist, or the server had a problem." Success reads "Check your email to confirm your account".
+- **Login:** it posts JSON to `/account/basic/verify` and reads the session id from the `Set-Cookie: TrackNote_SessionID=…` header. The id is checked before use, and the request is sent with `Content-Type: application/json`. A 500, which is what the server sends for a wrong password or an unconfirmed account, shows "Couldn't log in. Check your email and password, and that you've confirmed your account."
+- **Authenticated requests:** they send `Cookie: TrackNote_SessionID=<id>` instead of the bearer header. A 401 still signs the user out.
+- **Logout:** it wipes the id locally. The server has no logout route, so the id stays valid there for up to 2 hours of inactivity. I left a TODO where the revoke call goes once the route exists.
+- **Server address:** the base URL is one constant, `kServerBase = "https://tracknoteapp.com"` in `Auth.cpp`, copied from the hard-coded address in the server code.
+- **Login field label:** I changed it from "Username" to "Email", since accounts are created with the email as the username.
+- **Removed:** the JSON token parsing and the background logout request, since neither matches the server.
+- **Tests:** `SessionTests` now checks the cookie header format and the session-id validator.
+
+Two things stay open. The empty-field bypass in `App::LogIn` is still there. The server also needs a logout route that deletes the session row, and 401 or 409 instead of 500 for bad credentials and duplicate accounts, which would give users clearer messages.
+
+The tar has all the changed client files, with the earlier login/register changes.
+## Output commit 4e004a8
+#### Prompt: add a regression test
+Which bug or behavior should the regression test cover? Nothing in what you sent says what broke, and there's no test setup in the project yet.
+
+The test is written and runs, and it shows two real bugs in `script.ts`, so I'm sending it over now.
+
+I added `tests/camera.test.mjs`, a plain Node script for the camera zoom and pan math. 7 of its 9 tests pass and 2 fail, because they've found real bugs in `script.ts`. I haven't changed `script.ts`.
+
+The script runs without installing anything. To test the real code without editing it, the test cuts out `Vector2` and `Camera`, strips the types, and runs them in a vm. It also feeds `setViewProjMatrix` a fake GL object, so it can check where things end up on screen.
+
+**Passing:**
+- `zoomAbout` keeps the world point under the cursor fixed.
+- It magnifies for factors above 1, applies the exponent, and ignores 0, negative and NaN factors.
+- Zooming in then out by the same factor restores the camera.
+- The camera position lands at the screen center, and panning doesn't change zoom.
+
+**Failing:**
+1. **Pan direction is inverted.** The pointer handler passes `last - next` to `panLocal`, which then subtracts it again. The two negations cancel, so content moves opposite to the finger and the wheel. The test reports content moving −0.2 for a finger move of +0.2. The y axis is also inverted.
+2. **Zoom about the cursor is wrong in y.** `localToWorld` treats local y as pointing down, but the projection matrix has world y pointing up. A cursor at the top of the screen therefore pivots about a point at the bottom, and the point under the cursor visibly drifts when zooming. The test reports clip y of 3 where it should be 1.
+
+Because of these two bugs, the suite will keep failing until the code is fixed. Fixing both is a small change in `Camera`: flip the y sign in `localToWorld`, `worldToLocal` and `panLocal`, and make the sign in `panLocal` match what `panByPixels` passes. I can make that change and confirm all 9 tests pass, if you want.
+
+I copied your three files into `/home/claude/tracknote/`. The test file reads `script.ts` from one folder above `tests/`.
+
+## Output commit 50db991
+#### Prompt: add logout in the settings
+I can't fully compile it here because GLFW isn't installed. I'm leaving it as a code-level change.
+
+I added a **Log out** card to the Settings screen, between Password and Delete account. I couldn't build or run it, because the sandbox has no GLFW. Please compile and try it on your side.
+
+- **Settings screen (`ui/SettingsScreen.cpp`):** The new card has a "Log out" button. It calls `app.LogOut()`, which already existed. That function clears the session and returns to the login screen.
+- **App cleanup (`ui/App.cpp`):** `LogOut()` now also wipes the typed password fields and resets the account settings state. This stops the next person who signs in from seeing the previous user's name, email or half-typed passwords. It uses the existing `Wipe` helper, and I added its include.
+- **Server session:** The server has no logout route yet, so the session id stays valid there until it expires after 2 hours without use. That limit is already noted in `EndSession`. Once the server has a route, the revoke call goes in `EndSession`.
+

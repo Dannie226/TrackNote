@@ -1050,3 +1050,377 @@ I added a **Log out** card to the Settings screen, between Password and Delete a
 - **App cleanup (`ui/App.cpp`):** `LogOut()` now also wipes the typed password fields and resets the account settings state. This stops the next person who signs in from seeing the previous user's name, email or half-typed passwords. It uses the existing `Wipe` helper, and I added its include.
 - **Server session:** The server has no logout route yet, so the session id stays valid there until it expires after 2 hours without use. That limit is already noted in `EndSession`. Once the server has a route, the revoke call goes in `EndSession`.
 
+## Planning week 4
+Pedro:
+We're starting Sprint 2. Read the Sprint 2 planning document and tell me what I have to do for week 4. Analyze the current state of the repo and how my tasks will play with my teammates' work.
+
+Claude:
+Your week 4 tasks in the Gantt chart are parsing Markdown (story 10 task 2), the account settings screen (story 8 task 1), the share dialog (story 4 task 4), and the note permissions table (story 4 task 1). Since the Sprint 1 merge, `main` only has a new prompts file from David. Alex's `login-menu` adds a login screen in front of the library and is the only open branch. Nobody has pushed server code yet, so every server call your screens need (Daniel's share and account endpoints, David's sessions) doesn't exist yet. Your screens can still check their input and leave the server calls as TODOs.
+
+Pedro:
+Daniel hasn't pushed his server yet. Is there a task I can switch for the permissions table and do the table later? Would that be better?
+
+Claude:
+Yes. The table belongs in Daniel's database, so writing it now means guessing his schema. Story 10 task 1, adding and editing text boxes on the canvas, is a good swap: it's the same story as the parser, needs no server, and sets up rendering Markdown next week. The table moves to early week 5, before Daniel's share endpoints on 10/27, which need it.
+
+Pedro:
+Explain the settings screen choice in clearer terms. What's the issue and what's the difference between a full screen and a modal?
+
+Claude:
+The app has one line listing its screens. Alex's login branch edits that line to add Login, so if your commit adds Settings to the same line, git can't merge the two by itself and someone retypes the line with both. A pop-up avoids that line but isn't really a screen. You picked a full screen, and I checked that this one line is the only conflict with Alex's branch.
+
+## Markdown parser
+Pedro:
+Parse Markdown for the text boxes: headings, bold, italics, and the other common ones. Keep it plain C++ with no UI code so it can be tested on its own.
+
+Claude:
+`ParseMarkdown` turns text into blocks (headings 1 to 6, bullets, numbered items, quotes, fenced code, rules, paragraphs), and `ParseInline` turns a line into styled spans (bold, italic, code, strikethrough). It lives in its own `tracknote_markdown` library with `MarkdownTests`, the only test target CMake builds right now, since the others are still commented out on `main`.
+
+Pedro:
+Notes have math in them, so things like `2 * 3` or `snake_case` shouldn't turn into italics, and a lone `**` shouldn't break the rest of the line.
+
+Claude:
+A marker only opens before a word and closes after one, underscores inside a word stay plain, and a marker with nothing to close it stays as text. `\` makes the next character plain. Markers are paired after the whole line is read, so `***both***` and `**bold *and italic***` come out right too.
+
+## Account settings screen
+Pedro:
+Create the account settings screen with options to change the password, change the email and display name, and delete the account. The server endpoints are Daniel's, so check everything on our side and leave the calls for later.
+
+Claude:
+An Account Settings page in your library style with three cards: Profile (display name and email), Password (current, new, confirm), and Delete account. The checks live in `src/account/Account.cpp` (`IsValidEmail`, `PasswordError`) so the share dialog and the week 6 tests can use them. Each card shows its error next to its button, and the three endpoint calls are TODOs. The page says plainly that saving needs sign-in.
+
+Pedro:
+How do you get to it? And deleting an account shouldn't be one click.
+
+Claude:
+The account footer at the bottom of the sidebar is now a button with a gear icon, and it lights up on the settings page. Delete account opens a popup where you type your email again before Delete turns on, and it says that local notes stay on disk.
+
+## Share dialog
+Pedro:
+Create the share dialog in the editor. I want to enter another user's email and pick view or edit, see who has access, change their level, and remove them. Only the owner should be able to share.
+
+Claude:
+A Share button in the editor header opens a dialog titled with the note's name: an email field, a Can view or Can edit picker, and the people with access, starting with you as owner. Each person can be changed or removed. The rules are in `AddShare` (`src/account/Sharing.cpp`): a valid email, not your own, compared ignoring case, and sharing again with another level changes it. The roles match the owner, editor, and viewer levels of the permissions table. On a note someone shared with you, the button is greyed out with a tooltip. The share and remove endpoint calls are TODOs, and the dialog says nothing is sent yet.
+
+Pedro:
+Test adding a few people in a row with Enter.
+
+Claude:
+Enter added the first person, then the field lost focus, so the next email went nowhere. The field now takes the focus back after each Enter. A repeat shows "bob@example.com already can view".
+
+## Text boxes
+Pedro:
+Let users add and edit text boxes on the canvas. With a Text tool, clicking the canvas should place a box and start typing, and clicking a box should edit it. It should move and zoom with the note like strokes do.
+
+Claude:
+A Text tool (a T icon) after Lasso. A click starts a box at that spot, a click on a box edits it, and clicking elsewhere or pressing Escape finishes. An empty box is removed. Boxes live on the page (`Page::textBoxes`) in world coordinates, so they pan and zoom with the note, and their text wraps at the box's width. While the Text tool is on, boxes get a light outline so you can see where to click. Saving them, undo, and rendering the Markdown are the next tasks, so they're TODOs.
+
+Pedro:
+Typing in a second box showed the first box's text, and pressing Escape lost what I typed.
+
+Claude:
+Two ImGui behaviors. A field keeps its own copy of the text while it's active, so reusing the same id carried the first box's text into the next one. Each edit now gets a new id. Escape in an ImGui field undoes the typing, so Escape is now checked before the field is drawn. The field was also wrapping a little earlier than the box, since it keeps room for a scrollbar, so it's widened by that.
+
+Pedro:
+Check that this doesn't break MT's lasso code in the same file.
+
+Claude:
+One of your text box variables had the same name as one in the lasso block, so it's renamed to `zoom`. Also, `ToolName` read past the end of its list for Lasso, since Lasso was never added to the names. It now has Lasso and Text, which also clears a compiler warning.
+
+## Moving text boxes
+Pedro:
+What about moving the text box around? The story says it should be selected and moved like other objects, so let's add it this week.
+
+Claude:
+The Select tool already picks and drags imported images, so text boxes now work the same way. A click on a box selects it with the same blue outline, dragging moves it in note coordinates so it follows the pointer at any zoom, and Delete removes it. Boxes are drawn above images, so they're checked first, and clicking empty canvas clears the selection. The hit test that the Text tool used is now shared as `TextBoxAt`. Undo isn't in yet, since it comes with saving the boxes in the note file.
+
+## Planning week 5
+Pedro:
+Set up this week's tasks like the last weeks. One task from last week was postponed to this week, so account for it. Check my teammates' work and plan around it.
+
+Claude:
+Your week 5 tasks are quick view (story 11 task 1), jumping to a page (11.2), the plugin market menu (6.1), rendering Markdown in text boxes (10.3), and the permissions table (4.1) moved from week 4. Since last week Daniel pushed a server with a database and share endpoints, David pushed a login client on the login branch, and Alex pushed Lua plugins with a manifest format. None of it is merged into `main`. Alex's plugin branch and the login branch each meet your branch on one line, and this week's work adds no new conflicts.
+
+Pedro:
+How would you make a patch on Daniel's branch without committing on his stuff?
+
+Claude:
+In a separate scratch copy of the repo I check out his branch without making a branch of my own, add the changes there, and save the difference as a patch file in `ToCommit/week5/`. His branch on GitHub and yours are never touched. Once his branch is merged into `main`, you apply the patch on your branch and commit it yourself, or send it to him.
+
+## Note permissions
+Pedro:
+Do the permissions table on top of Daniel's database as a patch I apply after his branch merges. Install Go and sqlc so the generated code is checked.
+
+Claude:
+His migration already has the table (`note_shared_with` with Viewer and Editor levels, and the owner on `notes`), so I didn't add a second one. The patch adds what your share dialog and Shared with me need: sharing again now changes the level instead of failing, and four new queries check ownership, get a user's level on a note, list who a note is shared with, and list the notes shared with a user. A new migration adds an index for looking shares up by user. I regenerated the Go code with the same sqlc version he used, and the server builds.
+
+## Render Markdown in text boxes
+Pedro:
+Render the formatted Markdown inside the text boxes once the user stops editing, using my parser.
+
+Claude:
+`DrawMarkdown` (`src/ui/MarkdownView.cpp`) lays out the parser's blocks word by word, so styles can change mid line and still wrap at the box's width. Headings are bold and larger, code has a tinted background, quotes have a bar, bullets and numbered items are indented, and code blocks keep their lines. Bold uses the Bold font you already ship. There's no italic font file, so italic text is the regular font slanted. The box being typed in still shows the Markdown as written.
+
+Pedro:
+Clicking and selecting boxes should still match what's on screen.
+
+Claude:
+Clicks, the Select tool's outline, and the Text tool's outlines used the raw text's size, so the same function now measures the rendered text without drawing it. The field you type in still uses the raw size.
+
+Pedro:
+When I click outside a box I'm typing in, it renders fine but also adds a new text box. The first click outside should just render the text, and the second one should make a new box.
+
+Claude:
+Your click handler finished the box being typed in and then always started a new one. Now a click off the box only finishes it when one is being typed in, and the next click starts a new box.
+
+Pedro:
+Pressing Enter should render the text box and click out of it, and Shift+Enter should make a new line, like most apps.
+
+Claude:
+Your text field now finishes the box on Enter, the same way clicking away does, and Shift+Enter (or Ctrl+Enter) adds a new line. ImGui supports this directly, so it's two flags on the field and a check of what it returns.
+
+## Quick view
+Pedro:
+Create the quick view menu to look through all the pages of a note. Clicking a page should go there and close it.
+
+Claude:
+A Quick view button in the toolbar opens every page in a grid, in order, with the current page outlined. It builds on the Pages window's previews, which only showed ink, so the previews now also show the page's imported images and rendered text boxes. Only pages scrolled into view are drawn, so a long PDF isn't rendered all at once. Escape or the X closes it.
+
+## Jump to a page
+Pedro:
+Allow users to jump to a specific page by number, with an error for a page that doesn't exist.
+
+Claude:
+Quick view has a "Go to page" field at the top. Enter or Go jumps there and closes it. A number outside the note shows "There's no page 9. This note has 5 pages", and anything else asks for a page number. The check is `ParsePageNumber` in plain C++, so Alex's story 11 tests can use it.
+
+## Plugin market menu
+Pedro:
+Create the plugin market menu. It should show a list of uploaded user plugins. Check what Alex's plugin branch already has so it fits.
+
+Claude:
+The market screen from week 3 had its plugins written into the drawing code. Now it lists `PluginListing`s, which have the fields of Alex's `plugin.json` (id, name, version, author, description, dependencies) plus category and downloads, so the server's list can fill them in 6.2. The samples include Alex's two example plugins. Cards show the author and version, which plugins it needs, and downloads, most downloaded first, with the top one featured. An installed plugin can't be downloaded again. The screen says the listings are samples until the market connects to the server. `MarketTests` covers filtering, sorting and the download counts.
+
+Pedro:
+The plugin market shows a Dear ImGui error about two visible items with conflicting IDs.
+
+Claude:
+The featured plugin is also in the grid below it, so its two Get buttons had the same ID. The featured one now gets its own ID, and the error is gone.
+
+## Text box fit and resize
+Pedro:
+When typing in a text box, there should be a vertical bar showing where the text will go.
+
+Claude:
+ImGui already draws the caret, but your field had no inner padding, so a caret at the start of the text sat on the field's left border and disappeared. That's every new box and every box you click back into. The field now has padding, and clicking a box puts the caret after its text.
+
+Pedro:
+The text box should only be as wide as its text, with padding on the left, right, top and bottom.
+
+Claude:
+`DrawMarkdown` now returns the width of its widest line along with its height. Your boxes use that width, up to the 280 pixels they start with, then wrap. The same padding is used by the outline, the click area, and the field you type in, which grows with the raw text as you type.
+
+Pedro:
+Let the user resize a text box after they've typed in it.
+
+Claude:
+With Select, a picked box shows a blue handle on each side, like your images' corners. Dragging one moves that side and keeps the other, and the text rewraps. A resized box keeps its width from then on instead of fitting its text (`TextBox::fixedWidth`).
+
+Pedro:
+After Shift+Enter, the first line scrolled out of the field.
+
+Claude:
+ImGui doesn't measure an empty last line, so the field was a line short until you typed on the new line. Your field's height now counts it.
+
+## Drag text boxes with the Text tool
+Pedro:
+I'd like to move a text box by pressing on it and dragging, without picking the Select tool every time.
+
+Claude:
+With the Text tool, a press on a box now waits to see what you do. If you drag, the box follows the pointer, and if you let go without dragging, it opens for editing like before. The move uses the same conversion as your Select tool, so it's right when the view is zoomed or turned.
+
+## T key for the Text tool
+Pedro:
+T should pick the text box tool, not open the trackpad tracking area.
+
+Claude:
+T now picks the Text tool and the trackpad area window moves to A, which no other shortcut uses. Both can still be changed in your Shortcuts window. Typing a T inside a text box still types it.
+
+## PR review fixes for the sharing queries
+Pedro:
+Daniel left comments on my pull requests, can you take a look?
+
+Claude:
+On #3 Daniel wants a separate query for changing a share's level instead of the insert doing it, no 404 for an email with no account so nobody can check who has one, and no extra index, since the unique constraint already covers it. Matthew is waiting on his answers before closing the PR.
+
+Pedro:
+Apply the PR patches we discussed with Matthew and Daniel. Daniel already wrote his own update query and endpoint, so trim my PR down to the two list queries.
+
+Claude:
+Daniel's `note_listing` branch now has `GetSharePermission`, `UpdateSharePermission` and `POST /notes/update_share`, so your PR keeps only `ListNoteShares` and `ListNotesSharedWithUser`. Sharing again is a plain insert like before, and `IsNoteOwner`, `GetNotePermission` and the index migration are gone. I regenerated the Go code with sqlc 1.31.1 and the server builds. Against `server_auth` the PR now only adds the two queries.
+
+## PR review fixes for the editor toolbar and settings
+Pedro:
+Why do this and not add Text to `kToolCount`? Check all of Matthew's questions again.
+
+Claude:
+Lasso and Text had their own buttons after the tool loop, so the count only covered the ink tools. Now every tool is drawn by the loop and the count is 7. Text keeps its tooltip and T key, and the cue test loops over the ink tools by name. For the email, nothing on the client has it yet, so Settings and the share dialog get a TODO until the server returns the account's info.
+
+## Unit tests for saving text boxes
+Pedro:
+Write the unit tests for Markdown parsing and saving.
+
+Claude:
+Your parser already had `MarkdownTests`, so I added `TextBoxSaveTests` for the saving half. It checks undo and redo of text, moves, resizes and deletes, that a click without a change records nothing, that order is kept, and that a note written to disk comes back with its Markdown, its pages and its history. `Canvas.cpp` needed `Vector2`, `Vector3`, `Matrix3` and `Camera` in `tracknote_tools` to link outside the app.
+
+## Unit tests for account changes
+Pedro:
+Write the unit tests for account changes.
+
+Claude:
+`AccountTests` checks `IsValidEmail` on good and bad addresses and every message `PasswordError` gives, including a password exactly at the minimum length.
+
+## Unit tests for sharing and permissions
+Pedro:
+Write the unit tests for sharing and permissions.
+
+Claude:
+`SharingTests` checks that `AddShare` trims and lowercases the email, refuses a bad email, the owner's own email and a second owner, changes the level instead of adding a duplicate, and still works while the owner's email is empty.
+
+## Add nlohmann/json for reading the server's replies
+Pedro:
+My code needs a JSON parser to read the server's replies. Use the same nlohmann/json file at the same path as Alex's lua-plugins branch.
+
+Claude:
+I added `libraries/json/` with the exact same two files as `lua-plugins`, the same git hashes, so when PR #7 merges git sees the same file on both sides and there's nothing to resolve.
+
+## Fill Shared with Me from the server
+Pedro:
+Before I start these commits, check everything and make sure no issues will be caused with these commits, revise and confirm this.
+
+Claude:
+I read the whole diff again and trial-merged it with `main` and the open branches. One gap was in your Shared with Me code: switching notes folders dropped the shared notes until the Shared chip was picked again, so the library now asks the server again after it reloads.
+
+## Load the plugin market from the server and search it
+Pedro:
+Connect the plugin market to the server and let users search it.
+
+Claude:
+The market asks for `GET /plugins/list_all` once and shows those plugins in place of the samples, keeping the samples if the request fails. Search stays in your `FilterListings`, so typing doesn't send a request per key. The server's plugins have no version, downloads or category, so the cards hide those.
+
+## Send share dialog changes to the server
+Pedro:
+Connect the share dialog to Daniel's share, update and unshare endpoints.
+
+Claude:
+Sharing, changing a level and removing someone now send Daniel's `note_name`, `share_email` and `permission_level` to his three endpoints. The change shows right away and is undone if the server refuses it, one at a time, with the controls disabled while it's sent. Without sign-in the dialog works locally like before.
+
+## Resize text boxes with the Text tool
+Pedro:
+The resize only shows in the Select tool, not the Text tool. Can't it be both?
+
+Claude:
+With the Text tool, the box under your pointer now shows its handles, and dragging one resizes it the same way Select does, as one undo step. Your resize code is shared by both tools now, so they can't drift apart.
+
+## Show the email as the user's name
+Pedro:
+Daniel said the email is the display name, so drop the display name and greet by the part before the @.
+
+Claude:
+Your sidebar and library greet by the part of the email before the @, and the sidebar footer shows the email. The Settings profile card now just shows the email, since the server has no display names and can't change an email, and the "You sign in with your email" line is gone because basic login uses a username.
+
+## Load the account from the server
+Pedro:
+Daniel added the account info endpoint. Fill Settings from it and hide the password change for Google accounts.
+
+Claude:
+Once signed in, the app asks `GET /account/get_info` in the background. Settings shows the email, the password card tells Google users there's no password to change, and your share dialog now stops you from sharing a note with yourself.
+
+## Change the password through the server
+Pedro:
+Connect Change password to Daniel's endpoint. Daniel says the client only gets "it worked" or "something went wrong", so don't depend on error codes.
+
+Claude:
+Change password checks your fields like before, then sends the current and new password to `POST /account/change_password` in the background. It shows "Password changed" and clears the fields. Daniel's server only says whether it worked, so any refusal says to check your current password, and an unreachable server says so.
+
+## Show who a note is shared with
+Pedro:
+Fill the share dialog's "People with access" list from Daniel's shared-with endpoint.
+
+Claude:
+Opening the share dialog asks `GET /notes/shared_with/{name}` and shows that list. Changes wait until it's loaded so they aren't overwritten, and if it fails the dialog keeps the list it had.
+
+## Sign the app in to the server after login
+Pedro:
+Prepare the login hook so it's ready once David's PR #11 merges.
+
+Claude:
+After a successful login, the app's requests go through David's `HttpsGet` and `HttpsPost` with the session, and the account and shared notes are asked for again. Logging out clears them. The server URL is a single constant, empty until the server is hosted.
+
+## Open notes shared with you
+Pedro:
+Let's just say opening shared notes is mine. Just do it with what we have now.
+
+Claude:
+Clicking a note in Shared with Me now downloads it from Daniel's `get_shared` endpoint and opens it in the editor. If you only have view access, you can page through it and move the view, but the drawing tools, undo, import and page edits are gone, so you can't make changes the server would refuse. Editors can change it, but the app can't upload notes yet, so it says those edits aren't saved. Nothing from a shared note is written to your notes folder.
+
+## Delete the account through the server
+Pedro:
+Daniel says delete will be a POST with no data, and the server emails a confirmation link. Connect the Delete button to it.
+
+Claude:
+After you type your email in the confirm popup, Delete sends the request and tells you to check your email for the link. The card now says the account is removed once that link is clicked.
+
+## Handle repeat delete requests and plugins
+Pedro:
+Daniel finished the delete endpoints. Plugins get deleted too, and asking more than once in a row sends one email and the later requests fail. Make the changes for that.
+
+Claude:
+The delete card now says your plugins are removed too. After the email is sent, it says the link works for 5 minutes. If you ask again while the first link is still active, it tells you to use the link from the first email instead of showing a vague error.
+
+## Update the login hook for the new login PR
+Pedro:
+Matthew says I can merge PR #11 if I need it. Check where it stands.
+
+Claude:
+I reworked your login hook for David's new session code, where a refused token signs the user out. Signing in now connects the app to the server, and signing out (or an expired session) clears the account and shared notes. It builds and passes on top of PR #11 merged with your other patches.
+
+## Open shared notes with comments
+Pedro:
+Comments got merged. What can I do right now to finish Sprint 2? Rebuild opening shared notes on top of it.
+
+Claude:
+I rebuilt your shared notes patch on top of David's comments. A shared note now opens with its owner's comments. If you only have view access, you can open the comments panel and read every thread, but you can't post, reply, resolve or edit. Nothing about a shared note, comments included, is saved on your computer.
+
+## Save notes to the cloud
+Pedro:
+Review the note upload so sharing works end to end. Make sure everything works together and is correct.
+
+Claude:
+Signed in, your notes get a Save to cloud button that saves to disk first and then uploads with Daniel's token and file name headers, so a failed upload keeps the local copy and shows why. Editors of a shared note can now save it back to the owner. I also raised the 64 KB reply limit for the app's requests, since bigger shared notes couldn't open.
+
+## Download and share plugins on the market
+Pedro:
+Daniel fixed the plugin download to take the owner. Start the implementation of the plugin download and upload.
+
+Claude:
+Get in your market now downloads the plugin in the background and hands it to Alex's importer, which checks it against the checksum Daniel's server sends before installing. Alex's Plugins screen has a Share button that packs a running plugin's folder and uploads it, and the market shows it the next time it loads.
+
+## Change the email in Settings
+Pedro:
+Daniel said change email is two POSTs, request_email_update with new_email and update_email with the token from the email, which expires in 10 minutes. Build the Settings side so it's ready.
+
+Claude:
+Your profile card now has a New email field that asks for a code, then a field for the code from the email. Once it works, Settings, the greeting and the sidebar show the new email. Google accounts are told their email comes from Google.
+
+Pedro:
+Daniel keeps the username separate from the email and is adding update_username with new_username and password. Hook it up so changing the email changes the login too.
+
+Claude:
+The code step now also asks for your current password, and Change email updates the email and then the login to it, so you log in with the new email next time. If only the email went through, Settings says so and lets you retry just the login.
+
+## Keep login errors inside the card
+Pedro:
+The login error runs past the card. Can we make the error message not leave the container?
+
+Claude:
+The error and notice lines on the login screen now wrap at the card's width, and the card grows to fit them, so a long message stays inside it.

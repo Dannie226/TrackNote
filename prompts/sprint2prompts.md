@@ -649,4 +649,404 @@ Sample notes: downloads need a real notes folder, not the sample notes.
 Tests: I added tests for the server requests, the cloud and local listings, and real file writes and deletes in a temporary folder, including the unsafe names. Two existing test files, LibraryTests and DiskNoteSourceTests, are commented out in CMake, so I put the new library and disk tests in SharedNotesTests.
 The changes are in 14 files under src/ and tests/, and nothing is committed. Worth a quick manual check before you push: delete a local note, delete a cloud copy, and download one on a second computer.
 
+## Output commit e7135d3
+#### Prompt: port zoom and pan to web-viewer
+I ported the desktop camera's pan, zoom and rotate into `web-viewer/script.ts` and recompiled `script.js`. It compiles clean under `--strict`, and I checked the camera math in Node. I haven't run it in a browser.
+
+The camera now has the same `localToWorldSpace`, `worldSpaceToLocal`, `panLocal`, `zoomAbout` and `rotateAbout` as `src/Camera.cpp`, with a rotation field. `setViewProjMatrix` includes rotation. The Node tests confirm that zoom and rotate keep the point under the pivot fixed, that pan drags content with the pointer at several rotations, and that the matrix agrees with `worldSpaceToLocal`.
+
+**Controls**
+- **Mouse or one finger:** drag to pan.
+- **Two fingers:** pan, pinch to zoom and twist to rotate, all about their midpoint.
+- **Wheel or trackpad scroll:** pans.
+- **Ctrl/Cmd + wheel, or a trackpad pinch in Chrome/Firefox:** zooms about the cursor.
+- **Safari trackpad pinch and twist:** zoom and rotate about the cursor.
+- **Double-click or Home:** resets the view.
+
+I also added a redraw-on-change loop, and resizing keeps the current zoom, as `FitCamera` does on desktop.
+
+**Things that behave differently from before**
+- **Y direction:** World space is now y-down, like the desktop app, so the two demo strokes render flipped from before. I did this so loaded notes will match the app.
+- **Zoom limit:** `MAX_ZOOM` is `Number.MAX_VALUE`, mirroring `kMaxZoom`, so there is effectively no limit. Float32 shaders will jitter at extreme zoom, so you may want a real cap.
+- **Wheel behavior:** Plain wheel pans and Ctrl/Cmd + wheel zooms, as in Figma. A mouse-wheel user may expect plain wheel to zoom, but I can't tell a mouse from a trackpad reliably. It's one `if` in the wheel handler.
+- **HTML/CSS fixes:** `index.html` had `<link type="stylesheet">` (it needs `rel`), so the stylesheet never loaded. I fixed that and the stray closing `<html>`, and added `touch-action: none` to the canvas so the browser doesn't steal touch gestures.
+
+I installed TypeScript 5 to recompile and checked that it reproduced your original `script.js` byte-for-byte before my changes. The compile flags are `--target ES2022 --lib ES2022,DOM,ESNext --strict`.
+
+Files are in `/mnt/user-data/outputs/web-viewer/`:
+- `script.ts`
+- `script.js`
+- `index.html`
+- `style.css`
+
+#### Prompt: finish the rest of the pan/zoom
+Let me look at script.ts first, since its contents didn't come through in the message.
+
+I finished the pan/zoom in `script.ts`. It type-checks cleanly with `tsc`, but I haven't run it in a browser.
+
+Controls:
+- **One finger or mouse drag:** pans, with the content following the pointer.
+- **Two fingers:** pan with the midpoint and pinch to zoom, so the point between your fingers stays put. Extra fingers are ignored.
+- **Wheel or trackpad scroll:** pans, and line and page scroll modes are normalized.
+- **Ctrl + wheel or trackpad pinch:** zooms about the cursor. I kept your `^5` tuning for this.
+- **Resize:** the canvas and camera adjust while keeping the same zoom level.
+- **`0` or `Home`:** resets the view.
+- **First draw:** a `requestDraw()` at the end, since nothing was triggering one before.
+
+I also made three changes to your existing code:
+- **`zoomAbout`:** the hard-coded `factor^5` is now an `exponent` parameter that defaults to 5, so the wheel feel is unchanged. Pinch passes 1, because the exponent would otherwise make two-finger zoom run away from your fingers.
+- **Zoom limits:** `zoomByFactor` clamps zoom to `MIN_SCALE` and `MAX_SCALE`, which I set to 0.02 and 100. Adjust them to suit your notes.
+- **`resetView`:** I removed `camera.rotation = 0`. `Camera` has no `rotation` field, so it wouldn't compile. If you want rotation later, the CSS comment suggests you planned it, so it would need adding to `Camera` and the matrix.
+
+`index.html` loads `./script.js`, so remember to compile the `.ts` first.
+
+## Output commit cc923ac
+#### Prompt: add 6 and 7
+6. As a user, I would like to easily find and use plugins
+
+#
+Task Description
+Estimated Time
+Owner
+1
+Create a plugin market menu
+2 hours
+Pedro
+2
+Connect the plugin market to the server
+2 hours
+Pedro
+3
+Allow users to search through the plugin market
+1 hour
+Pedro
+4
+Allow users to upload plugins to the marketplace
+2 hours
+Daniel
+5
+Allow the client to download plugins from the server
+1 hour
+Daniel
+6
+Validate downloaded plugin integrity
+1 hour
+David
+7
+Automatically import any downloaded plugins
+1 hour
+David
+
+
+Acceptance Criteria
+
+* Given the app is opened, when the user clicks on the "Plugin Market" button, then they should be taken to a screen that displays a list of uploaded user plugins
+* Given the user is connected to the internet and the server is online, when the plugin market is open, then the user should be able to view all uploaded plugins
+* Given a user is connected to the internet and the server is online, when a user downloads a plugin, then the plugin should be automatically imported
+* Given a plugin is downloaded, when the user returns to the same plugin, then they should be unable to download it again
+* Given a download request has started, when the data is corrupted or the download fails, then the downloaded data should be discarded and the user should be given an error
+* Given a user is logged in, when the user uploads a plugin, then the plugin should be viewable by other users after a refresh of the app in the marketplace
+
+I'll start by looking at what's in the archive.
+
+I couldn't open TrackNote.7z. This environment has no 7-Zip tools, and I can't install any because the sandbox has no network access. So I haven't seen your existing document and can't add the new content to it yet.
+
+If you can re-upload the archive as a .zip, or just the file that holds your user stories (a .docx, .md, .xlsx or whatever it is), I'll add the content there and match the existing formatting.
+
+I also want to check what you meant by "add 6 and 7". Your message has one user story, number 6 ("easily find and use plugins"), with a table of seven tasks, where tasks 6 and 7 are "Validate downloaded plugin integrity" and "Automatically import any downloaded plugins". Did you mean the whole of story 6 including all seven tasks, or only tasks 6 and 7, added to a story that already exists in your file? If there's also a separate story 7 you haven't pasted yet, send it along.
+#### Prompt: implement #6 and 7 of story 6. if the codes not there then make it so the needed things can just be inserted in
+Quick update: I'm getting the UI files to syntax-check on this machine so I can verify my edits to them, then I'll write the integrity and import code.
+
+Both UI files compile cleanly as a baseline. Next, the SHA-256 implementation, since there's no crypto library in the project and the checksum check needs one.
+
+SHA-256 matches `sha256sum` on the standard test vectors and on the padding edge cases. Now task 6, the integrity checks.
+
+Task 6 compiles clean. Now task 7, the importer that installs a verified plugin into the plugins folder.
+
+Both modules compile clean. Next, tests. I'm checking the existing test helpers so I can also confirm that an imported plugin actually loads and runs in the real runtime.
+
+Lua is built as C++ in this project, so I'll rebuild it the same way.
+
+Baseline runtime tests build and pass with plain g++, so I can verify the importer against the real plugin runtime. Writing the tests now.
+
+One test failed because an oversized file got the vague "damaged or cut short" message instead of a clear "too big" one. I'm fixing the message in the code, not loosening the test.
+
+Now the app integration: the install hook, the import-then-load flow, and the result display on the marketplace screen.
+
+CMake is wired. Now the plugin-format documentation, so whoever builds the server side (task 4) and the download step (task 5) knows the package format and checks.
+
+All 7 plugin test programs pass: 3 existing suites unchanged, Sandbox and Runtime unchanged, plus the 2 new ones. Packaging the changes so you can drop them into the repo.
+
+Tasks 6 and 7 of story 6 are implemented. I built and ran all 7 plugin test programs with plain `g++` and they pass. I couldn't run CMake or the app here, so the UI edits are only syntax-checked. The repo had no server or download code, so I built these two tasks around a few clear insertion points.
+
+**Task 6, validate downloaded plugin integrity** (`PluginIntegrity.hpp/.cpp`, `Sha256.hpp/.cpp`). Before anything touches disk, it checks:
+- **Checksum:** the download's SHA-256 against the marketplace listing's. A missing or malformed checksum is rejected, since an unchecked download isn't trusted.
+- **Package contents:** it must unpack within size and file-count limits, with no path escaping the plugin folder (`../`, absolute paths, `\`, `:`) and no duplicate paths.
+- **Manifest:** `plugin.json` must pass the existing manifest rules and match the listing's id and version, and the `main` file must be in the package.
+
+**Task 7, automatically import downloaded plugins** (`PluginImporter.hpp/.cpp`, `App::ImportPlugin`).
+- **Install:** a verified plugin is staged next to the plugins folder and moved into place in one step, then the app reloads plugins, so it works without pressing Reload.
+- **Failure:** a corrupted download, a bad manifest or a failed write is discarded, nothing is installed, and the reason shows on the marketplace screen.
+- **No re-download:** a plugin that's already installed shows "Installed" and can't be fetched again.
+
+The tests include real imports into a temp folder and loading the imported plugin in the actual Lua runtime. I also broke the checks on purpose to confirm the tests fail when they should.
+
+**Insertion points and open items:**
+- **Task 5 hook:** `MarketplaceUi::fetchPlugin` is empty. Daniel's downloader fills it in, returning the bytes plus the listing's id, version and SHA-256. Until it's set, **Get** behaves as the old mock.
+- **Package format:** I defined a simple one (`TNPK`, documented in `PluginFormat.md`), since no archive library is in the project. If the server will send zip, pass a different unpacker to `ImportDownloadedPlugin`. Its files get the same checks. Daniel needs to agree on this.
+- **Not handled:**
+  - Updating an installed plugin is refused as "already installed".
+  - A plugin whose dependencies aren't installed installs but doesn't run, and the marketplace shows why.
+
+The zip has the 14 changed files at their repo paths, and the patch applies to your original (5 files modified, 9 new).
+
+Files are in `/mnt/user-data/outputs`:
+- `story6-tasks6-7-files.zip`
+- `story6-tasks6-7.patch`
+## Output commit 3a3ee4a
+#### Prompt:
+12. As a user, I would like to leave comments on a note
+
+#
+Task Description
+Estimated Time
+Owner
+1
+Create UI for creating a new comment and replies
+2 hours
+David
+2
+Create comment data structure 
+1 hour
+David
+3
+Allow comments to be placed as objects on the canvas
+2 hours
+David
+4
+Save and load comments
+3 hours
+David
+5
+Allow comments to be edited and deleted, with permissioning
+3 hours
+David
+6
+Save resolved comments
+1 hour
+David
+7
+Create UI for navigating existing and resolved comments
+1 hour
+David
+
+
+
+Acceptance Criteria
+Given a note is open, when the user places a comment on the canvas and types a message, then a comment marker should appear at that spot with their name and time
+Given a comment exists on a shared note, when another user with access opens the note, then they should see the comment
+Given a comment exists, when a user replies to it, then the reply should appear under it in the same thread
+Given the user wrote a comment, then they should be able to edit or delete it, and another user should not
+Given a comment is resolved, then it should be hidden from the canvas and still listed as resolved in the comments panel
+
+I'll start by looking at what's in the uploaded project.
+
+I'm still reading through the TrackNote source to see how notes are saved and how the canvas works, so the comments feature fits the existing code. Next I'm checking the note file reader and writer.
+
+Now I understand the architecture. Before designing, I'm checking the save flow, the other callers I'd need to touch, and whether I can build here.
+
+I have what I need. The note file already has an app-specific metadata block, so comments can go there without changing the file format. Writing the data model first (task 2).
+
+Now saving and loading (task 4). I'm extending the app's metadata block to version 2. Older notes still open as they are, and a damaged comment block won't stop the strokes from loading.
+
+Now wiring the note source, library and app (loading comments when a note opens, saving them with it).
+
+Core logic is in place. Adding a test for the comment rules (permissions, threads, resolve) and for the save and load round trip, then compiling it.
+
+Only warnings that were already in the project. Running the tests:
+
+The earlier output was cut off by `head`, so I'll rebuild and look for actual errors.
+
+It builds, but the test crashes. Rebuilding with address sanitizer to find where.
+
+All checks pass, including under address and undefined-behavior sanitizers. Now the UI (tasks 1, 3, 7). First I'm checking the theme and any existing time formatting, so the new UI matches the app.
+
+Now hooking it into the editor: toolbar buttons, canvas click handling, drawing the pins, and the windows.
+
+Now let me check that the UI code at least compiles. The full app needs GL and windowing libraries, so I'll syntax-check the files I touched against the bundled headers.
+
+Good catch from the compiler: the phase is called `Drawing`, not `Move`. Fixing that.
+
+GLFW wants Wayland tooling this sandbox doesn't have. I'll turn that off, since I only need the test target anyway.
+
+The sandbox is missing X11 dev packages. Ubuntu's package mirror is reachable, so I'll try installing them to attempt a full build.
+
+Installed. Now trying the full CMake build, which is the best check that the editor changes work with everything else.
+
+The test builds and passes through CMake. Now the real check: building the whole TrackNote app with the editor changes.
+
+The full app builds and links. I'd like to see it work, not just compile, so I'll try running it under a virtual display with software rendering and clicking through the feature.
+
+The app runs. Opening the note and selecting the Comment tool:
+
+Background processes don't survive between my commands, so I'll run the whole interaction as one script.
+
+The hover registered but the click was too quick for the app to see as a press. I'll add a pause between press and release.
+
+I built most of story 12 in a copy of your project, but I only saw part of it working on screen, and the changes aren't packaged yet. Your message was just the story with no explicit ask, so I assumed you wanted it implemented. The changes are in my sandbox copy at `/home/claude/work/TrackNote`, and I haven't created a patch or tarball for you.
+
+**How it maps to your tasks**
+- **Tasks 1 and 3 (UI and canvas placement):** There is a new **Comment** tool in the toolbar. You click the note to drop a pin and type a message. The pin shows the author's avatar plus a chip with their name and time. Clicking a pin opens a thread window with replies, Edit, Delete (with a yes/no confirm) and Resolve. This is in the new `src/ui/CommentsUi.cpp` and hooked into `EditorScreen.cpp`.
+- **Task 2 (data structure):** The new `Comment.hpp` and `CommentBoard` hold all the comment rules, such as editing, deleting and resolving.
+- **Task 4 (save and load):** Comments are stored in the note file's existing app-specific metadata block, bumped to version 2. Old notes still open. A damaged comment block is skipped so the strokes still load, and changing a note's tags keeps its comments.
+- **Task 5 (permissions):** Only the author, matched by user id rather than name, can edit or delete a message. Anyone with access can resolve or reopen a thread.
+- **Tasks 6 and 7 (resolved and navigation):** Resolved comments leave the canvas but stay in the data. A **Comments (n)** panel has Open and Resolved tabs, and clicking an entry jumps to its page and spot. Resolved entries have a Reopen button.
+
+**What I checked**
+- A new `CommentTests` target passes, including under address and undefined-behavior sanitizers. It covers permissions, threads, resolving, deleting pages, and a save-and-reopen round trip (including newlines and unicode).
+- The full TrackNote app builds and links through CMake.
+- I ran the app under a virtual display, opened a note and clicked the Comment tool. Clicking the canvas gave a faded pin and a working "New comment" window, and my typed text showed in it.
+
+**What I did not see working**
+- I ran out of tool calls before viewing the screenshot after pressing Enter to post.
+- The posted pin and its name-and-time chip, the thread window, the panel tabs, resolve and reopen, and reopening a saved note were not checked on screen. Saving and loading is only covered by the unit tests. Your acceptance criteria 2 to 5 are covered by tests of the logic, not by me watching the UI.
+
+**Things to know**
+- **Concurrent saves:** Saving rewrites the whole file, as it already did for strokes. If two people save the same shared file at once, the last save wins and the other's new comments are lost.
+- **Interface change:** `NoteSource::LoadContent` and `SaveContent` now also take the comment list. Older app builds will ignore version-2 metadata, so they lose the owner and created date.
+- **Pins in any tool:** Pins can be clicked with any tool, not only the Comment tool, and that press won't also draw.
+- **No export:** Pins don't appear in PNG, SVG or PDF exports.
+- **Typing guard:** While you're typing in a comment box, tool hotkeys and the draw key are now ignored.
+- **CMake fix:** I added `Vector2.cpp` to `tracknote_tools`, because the test wouldn't link without it. That gap is probably why the other test targets are commented out.
+
+I can package the changes as a patch or tarball next, and finish the on-screen checks if you want.
+
+## Output commit 24dd09f
+#### Prompt: add a button to switch between registration and login and hook it up to the register function
+I'll extract the project and look at how registration and login are currently set up.
+
+Now the edits. First the state and `App::Register`:
+
+Now the login screen: mode-dependent subtitle/labels, the toggle button, and layout accounting.
+
+Imgui is vendored, so I can do a syntax-only compile of the two changed files.
+
+The login card now has a toggle button that switches between logging in and registering, and registering calls `App::Register()`. Both changed files pass a syntax-only compile, but I haven't built the whole app or run it, so the new screen is unseen.
+
+**What it does**
+- **Toggle:** The accent-coloured text button at the bottom of the card reads "New here? Create an account" or "Already have an account? Log in". Switching clears any error or notice and wipes the password field.
+- **Register mode:** The subtitle becomes "Create your account", the fields read "Email" and "Password (15 to 64 characters)", and the main button reads "Create account". The button and Enter in the password field both call `app.Register()`. The login path is the same as before.
+- **After a successful registration:** `App::Register()` moves the "Sent confirmation email…" message into a new `loginUi.notice` field and flips the card back to login mode. It shows as normal text, because the old `error` string is drawn in red. Registration errors still show in red.
+- **Other changes:** I added the notice and the toggle row to the card-height calculation so the card stays centred. `LogOut` also resets the new state.
+
+**Still a stub:** `RegisterAccount` in `Auth.cpp` has `url = ""`, so submitting valid details will fail with a networking error until the real endpoint is set. Client-side validation (email format, 15 to 64 character password, ASCII only) runs before that and its messages display correctly.
+
+The changes are in `src/ui/LoginScreen.cpp`, `App.cpp` and `App.hpp`.
+
+## Output commit ce3a919
+#### Prompt:add the code for session management client side
+Now a test file, then compile and run it.
+
+I added client-side session management on top of the existing in-memory `Session`. The new `SessionTests` pass, and `App.cpp` and `LoginScreen.cpp` pass a syntax-only compile. I haven't built the full app, and nothing was run against a real server since the URLs are still empty.
+
+- **Reading the token:** `ParseLoginResponse` is now implemented. It expects JSON like `{"token":"..."}`, because your TODO said the format was undecided. It only accepts 16 to 512 characters of `A-Z a-z 0-9 - . _ ~ + / =`. Anything else is refused, since the token goes straight into a header. If you pick a different format, only that one function changes.
+- **Fresh token each login:** `Authenticate` clears any old token before sending the login, which matches the session-fixation note in `Session.md`.
+- **Logout:** `App::LogOut` now calls a new `EndSession`. It wipes the token locally and sends the revoke request on a background thread, so a slow connection can't freeze the UI.
+- **Expired sessions:** `HttpsGet` and `HttpsPost` now take a non-const `Session*`. A 401 on any authenticated request calls `Session::Expire()`, which wipes the token and sets a flag. `App::Frame` checks that flag each frame and returns to the login screen with "Your session expired. Log in again." This works from the autosave thread too.
+- **Tests:** `tests/SessionTests.cpp` covers the token lifecycle, release, expiry, and the parser, including rejected header-injection input. I registered it in `CMakeLists.txt`.
+
+The tar has all changed files with their project paths and includes the earlier login/register changes.
+
+**Left open:**
+- **Server URLs:** The logout URL in `EndSession` is `""`, like the login and register URLs, so revocation does nothing yet.
+- **Login bypass:** `App::LogIn` still goes straight to the library when either field is empty. I left it because the empty login URL means real logins can't succeed yet, so removing it would lock you out of the app. Remove it once the server exists, or the login screen will not actually gate anything.
+- **No persistence:** The token is memory-only, so users log in again after every restart. Keeping them signed in would need OS keychain storage.
+## Output commit 9dd6fd7
+#### Prompt: not in server_auth?
+There is a `.git` folder in the tar (I'd skipped it earlier), and it has a `server_auth` branch. I'll look at that.
+
+The extracted repo is owned by a different user, so git refuses it. I'll allow it for read-only commands only, without changing any config.
+
+The server does exist: it's a full Go server in `server/` on the `server_auth` branch. I'll read how it handles login and sessions, since my client assumed a bearer token in JSON.
+
+Now the route mounting in `server.go`, to see the full paths and whether there's a logout.
+
+Yes, it's there. The server is a Go service in `server/` on the `server_auth` branch. I missed it earlier because I excluded `.git` when listing files, and the repo wouldn't open without a safe-directory override. I also told you it should be able to talk to the server, and that was wrong. My client was written against an assumed contract, and the real server differs from it in several ways.
+
+| | My client sends or expects | The real server does |
+|---|---|---|
+| **Register** | `POST` form-encoded `username` and `password` | `POST /account/basic/create/new` with JSON `{"username","password","email"}`. It needs a separate `email` field |
+| **Login** | `POST` form-encoded, expects `{"token":"..."}` | `POST /account/basic/verify` with JSON. It replies 200 with an empty body and the session in a `Set-Cookie: TrackNote_SessionID=...` header |
+| **Authenticated requests** | `Authorization: Bearer <token>` | Reads only the `TrackNote_SessionID` cookie, so my bearer header would get a 401 |
+| **Logout** | `POST` with the bearer token | No logout route exists |
+| **Error codes** | 401 or 403 for a bad password, 409 for a duplicate account | Returns 500 for every failure on register and login |
+
+In the current state, registration and login would both fail. Login would show "Login failed (server error 500)", even for a bad password.
+
+**What matches:** the server returns 401 for a missing or invalid cookie, so my sign-out-on-401 handling works. The session id is 24 random bytes in base64url, and sessions last 2 hours with a sliding expiry. Both fit my token checks. The server also enforces Argon2id hashing and email verification, matching your `Storage.md` and `Session.md` notes.
+
+**Client changes I'd make:**
+- Use the real paths and JSON bodies.
+- Read the session from `Set-Cookie` and send it back as a `Cookie` header.
+- Send the email field on register. The client has only one box, so I'd send the same value as both username and email, unless you want a separate username field. Which do you prefer?
+- Make the 500 responses show sensible messages.
+- Remove or adapt the logout request until the server has a route.
+
+**Server changes for whoever owns it:** a logout route that deletes the session row, and 401 or 409 instead of 500 for bad credentials and duplicates.
+
+Want me to make the client changes? I'd also add the server's base URL (`https://tracknoteapp.com` is hard-coded there) as the single URL constant.
+#### Prompt: make the client changes
+I'll rewrite `Auth.cpp` around the server's real contract, then update the session, HTTP layer, header and tests to match.
+
+Now the HTTP layer: capture the session cookie from `Set-Cookie` and send the `Content-Type` header.
+
+Now the tests (they covered the old bearer header and JSON token) and the login field label.
+
+The client now follows the `server_auth` branch's contract. I haven't run it against the real server, because that needs Postgres and S3 and the client only talks HTTPS to a fixed host. The unit tests pass, and a scratch check on the `Set-Cookie` parsing and JSON escaping passed. I also syntax-checked the UI files, but I haven't built the full app.
+
+- **Register:** it posts JSON `{"username","password","email"}` to `/account/basic/create/new`. The email box value is sent as both username and email. A 500 shows "Couldn't create account. It may already exist, or the server had a problem." Success reads "Check your email to confirm your account".
+- **Login:** it posts JSON to `/account/basic/verify` and reads the session id from the `Set-Cookie: TrackNote_SessionID=…` header. The id is checked before use, and the request is sent with `Content-Type: application/json`. A 500, which is what the server sends for a wrong password or an unconfirmed account, shows "Couldn't log in. Check your email and password, and that you've confirmed your account."
+- **Authenticated requests:** they send `Cookie: TrackNote_SessionID=<id>` instead of the bearer header. A 401 still signs the user out.
+- **Logout:** it wipes the id locally. The server has no logout route, so the id stays valid there for up to 2 hours of inactivity. I left a TODO where the revoke call goes once the route exists.
+- **Server address:** the base URL is one constant, `kServerBase = "https://tracknoteapp.com"` in `Auth.cpp`, copied from the hard-coded address in the server code.
+- **Login field label:** I changed it from "Username" to "Email", since accounts are created with the email as the username.
+- **Removed:** the JSON token parsing and the background logout request, since neither matches the server.
+- **Tests:** `SessionTests` now checks the cookie header format and the session-id validator.
+
+Two things stay open. The empty-field bypass in `App::LogIn` is still there. The server also needs a logout route that deletes the session row, and 401 or 409 instead of 500 for bad credentials and duplicate accounts, which would give users clearer messages.
+
+The tar has all the changed client files, with the earlier login/register changes.
+## Output commit 4e004a8
+#### Prompt: add a regression test
+Which bug or behavior should the regression test cover? Nothing in what you sent says what broke, and there's no test setup in the project yet.
+
+The test is written and runs, and it shows two real bugs in `script.ts`, so I'm sending it over now.
+
+I added `tests/camera.test.mjs`, a plain Node script for the camera zoom and pan math. 7 of its 9 tests pass and 2 fail, because they've found real bugs in `script.ts`. I haven't changed `script.ts`.
+
+The script runs without installing anything. To test the real code without editing it, the test cuts out `Vector2` and `Camera`, strips the types, and runs them in a vm. It also feeds `setViewProjMatrix` a fake GL object, so it can check where things end up on screen.
+
+**Passing:**
+- `zoomAbout` keeps the world point under the cursor fixed.
+- It magnifies for factors above 1, applies the exponent, and ignores 0, negative and NaN factors.
+- Zooming in then out by the same factor restores the camera.
+- The camera position lands at the screen center, and panning doesn't change zoom.
+
+**Failing:**
+1. **Pan direction is inverted.** The pointer handler passes `last - next` to `panLocal`, which then subtracts it again. The two negations cancel, so content moves opposite to the finger and the wheel. The test reports content moving −0.2 for a finger move of +0.2. The y axis is also inverted.
+2. **Zoom about the cursor is wrong in y.** `localToWorld` treats local y as pointing down, but the projection matrix has world y pointing up. A cursor at the top of the screen therefore pivots about a point at the bottom, and the point under the cursor visibly drifts when zooming. The test reports clip y of 3 where it should be 1.
+
+Because of these two bugs, the suite will keep failing until the code is fixed. Fixing both is a small change in `Camera`: flip the y sign in `localToWorld`, `worldToLocal` and `panLocal`, and make the sign in `panLocal` match what `panByPixels` passes. I can make that change and confirm all 9 tests pass, if you want.
+
+I copied your three files into `/home/claude/tracknote/`. The test file reads `script.ts` from one folder above `tests/`.
+
+## Output commit 50db991
+#### Prompt: add logout in the settings
+I can't fully compile it here because GLFW isn't installed. I'm leaving it as a code-level change.
+
+I added a **Log out** card to the Settings screen, between Password and Delete account. I couldn't build or run it, because the sandbox has no GLFW. Please compile and try it on your side.
+
+- **Settings screen (`ui/SettingsScreen.cpp`):** The new card has a "Log out" button. It calls `app.LogOut()`, which already existed. That function clears the session and returns to the login screen.
+- **App cleanup (`ui/App.cpp`):** `LogOut()` now also wipes the typed password fields and resets the account settings state. This stops the next person who signs in from seeing the previous user's name, email or half-typed passwords. It uses the existing `Wipe` helper, and I added its include.
+- **Server session:** The server has no logout route yet, so the session id stays valid there until it expires after 2 hours without use. That limit is already noted in `EndSession`. Once the server has a route, the revoke call goes in `EndSession`.
 

@@ -594,6 +594,31 @@ Both are thin wrappers around one internal function, `HttpsRequest`, so the http
 
 I didn't change what `LogIn()` does. The error messages and wiping behavior are the same, and the blank-fields shortcut at the top is still there. The updated `App.cpp` and `App.hpp` are attached.
 
+#### Prompt: add the netcode to register and fill it out
+`Register()` now does the network call. It runs your existing email and password checks, then POSTs the credentials to a registration URL over https. `App.cpp` compiles with no new warnings, and I tested the shared request code against a local https server. That test showed a correctly encoded body arriving and the password field wiped. It also showed an empty URL giving "The registration server isn't set up" and an http URL giving "The registration server must use https", with the password wiped both times.
+
+- **Registration URL:** like login, it comes from `TRACKNOTE_REGISTER_URL`, either as a compile definition or an environment variable. I didn't guess an address, so it fails with the "isn't set up" message until you set one.
+- **Shared code:** I moved the form-encoding, password wiping and POST into one helper that `Register()` and `LogIn()` both use. `LogIn()` behaves the same as before.
+- **Status codes:**
+  - 200 or 201 means success.
+  - 409 shows "An account with that email already exists".
+  - 400 or 422 shows "The server rejected those details".
+  - Anything else shows a generic server error.
+- **Success doesn't change the screen:** `Register()` returns `true` and leaves the screen alone, because I don't know whether you want the user logged in straight away. `LoginScreen.cpp` doesn't call `Register()` yet, so nothing runs until you wire it to a button.
+- **Password length mismatch:** the password check allows up to 64 characters, but the password field is a 64-byte buffer, so the most anyone can type is 63. You'll want to enlarge the field or lower the limit.
+- **Wire format is a guess:** I send `username=…&password=…`, the same as login, with the email in the `username` field. If your server expects different field names, that's one line in the helper.
+
+The updated `App.cpp` and `App.hpp` are attached.
+
+#### Prompt: dont tell users if an account with an email exists
+The "An account with that email already exists" message is gone. A 409 now shows the same text as a 400 or 422: "Couldn't create the account. Check your details and try again." The updated `App.cpp` is attached, and it compiles with no new warnings.
+
+This only covers what the client says. The server can still reveal that an email is taken in three ways:
+- **Status code:** it should return the same status for a duplicate email as for any other rejection.
+- **Timing:** a duplicate shouldn't respond noticeably faster or slower than a new signup.
+- **Login errors:** the login screen already says "Incorrect username or password" without saying which one was wrong, so that part is fine.
+
+The usual fix is for registration to always answer "check your email". The server then sends a confirmation link to new addresses and a "you already have an account" notice to existing ones, so the screen looks identical either way. That's a server design decision, and the client would just show the one message.
 
 #### Prompt: File upload
 I fixed your uploaded `App.cpp` and `App.hpp`, and the pair now compiles with no errors or warnings in those files. I made three changes, and the rest of your code is untouched.
@@ -605,6 +630,26 @@ I fixed your uploaded `App.cpp` and `App.hpp`, and the pair now compiles with no
 Your simplifications still work as written. With the empty `url`, requests fail with "Could not connect to the server" until you fill in the URLs, and libcurl's https-only setting still blocks any non-https address.
 
 ## Commit 1bbc9c2
+#### Prompt: how expensive is reuse, theres going to be autosave
+Reuse is cheap. The handle itself is a small struct, and keeping it alive costs a few tens of KB plus one idle connection. For autosave it's the better design. A fresh handle repeats DNS, the TCP connect and the TLS handshake on every save, which is a few round trips each time. With a kept handle, curl reuses the open connection, so a save is just the request and the response. I haven't measured it here, so the exact saving depends on your server's latency.
+
+The bigger issue for autosave is that `HttpsGet` and `HttpsPost` block. The timeout is 15 seconds, so if a save runs on the UI thread, a slow network freezes the editor for that long. Autosave should run on a background worker thread.
+
+I'd put the handle inside that worker, as one handle owned by one thread. Then no locking is needed and the "shared handle across threads" problem I mentioned doesn't come up. In practice:
+- **Reset:** call `curl_easy_reset()` before each request so options from the last call don't carry over. This keeps the connection cache and drops everything else, and `SetHttpsOptions` re-applies the https settings every time anyway.
+- **Dropped connections:** if the server closes an idle connection, curl notices and reconnects on its own, so you don't need to handle that.
+- **Failed saves:** a failed autosave shouldn't pop up errors the way login does. Keep the dirty flag set and retry on the next interval.
+
+Do you want me to restructure it that way, with a small client class that owns the handle and runs on a worker thread? The free `HttpsGet` and `HttpsPost` would stay as simple one-shot versions.
+
+#### Prompt: would login make its own curl and autosave make its own curl in another thread
+Yes, and that's the safe way to do it. libcurl's rule is that one handle must not be used from two threads at once, but separate handles on separate threads are fine. Login would keep using the one-shot `HttpsPost`, which makes and discards its own handle. Autosave would own a long-lived handle on its worker thread.
+
+- **Global init:** `curl_global_init` runs once through the function-local static in `CurlReady()`, and C++11 guarantees that is thread safe. Whichever thread makes the first request does it, and no other thread can start a request until it finishes.
+- **No connection sharing between them:** login and autosave would each have their own connection and TLS session. That costs one extra handshake over the app's lifetime, which doesn't matter. Sharing connections across handles needs the curl share interface and locks, and it isn't worth it here.
+- **The session token is the shared part:** login stores it on the UI thread, and autosave reads it from the worker. That needs a mutex (or the token handed to the worker when it starts), and the token still has to be wiped when the user logs out. This is the one real thread-safety issue, and it's in your data, not in curl. The login response parsing is still a TODO, so none of this exists yet.
+- **Logout and re-login:** the worker should drop its token and stop when the user logs out, otherwise autosave could keep sending with a stale one.
+
 #### Prompt: how should i handle session management
 For a native client like this, I'd keep the session logic mostly on the server and keep the client simple.
 
@@ -623,6 +668,7 @@ For a native client like this, I'd keep the session logic mostly on the server a
 Your notes are local files, so a lost session only affects server features like sync. It shouldn't block editing.
 
 I can add the session object, the bearer header support and the 401 handling to `App.cpp` if you want. I'd need to know the shape of the server's login response (JSON field names, or whether it uses a cookie) before parsing it.
+
 #### Prompt: can it be handled in the client and then have a function that parses the response which can be done later
 Yes, that works. I'll build the session handling now with a stub `ParseLoginResponse` for you to fill in later.
 
@@ -673,6 +719,7 @@ I kept the behaviour the same, including the existing quirk that empty username 
 `src/auth/go.sum` was already in that folder and I left it alone.
 
 The files are in `TrackNote.tar`; it's a fresh archive of the whole project, so it replaces your upload.
+
 ## Output commit e7135d3
 #### Prompt: port zoom and pan to web-viewer
 I ported the desktop camera's pan, zoom and rotate into `web-viewer/script.ts` and recompiled `script.js`. It compiles clean under `--strict`, and I checked the camera math in Node. I haven't run it in a browser.
@@ -702,6 +749,15 @@ Files are in `/mnt/user-data/outputs/web-viewer/`:
 - `script.js`
 - `index.html`
 - `style.css`
+
+#### Prompt: no rotation, how does matrix change
+I removed rotation, and the camera tests pass. `script.ts` and `script.js` in `/mnt/user-data/outputs/web-viewer/` are updated, and `script.js` is recompiled from the new `script.ts` with the same `tsc` flags. I haven't run it in a browser.
+
+The matrix is the simplified form from above. The `[1]` and `[3]` slots are always 0, and the tests confirm there are no off-diagonal terms.
+
+What changed in the code:
+- **Camera:** The `rotation` field and `rotateAbout` are gone. `localToWorldSpace`, `worldSpaceToLocal` and `panLocal` are plain scale and offset again.
+- **Input:** The two-finger twist and Safari's rotation are gone. Pinch to zoom, pan and the wheel behavior are unchanged.
 
 #### Prompt: finish the rest of the pan/zoom
 Let me look at script.ts first, since its contents didn't come through in the message.
@@ -778,6 +834,7 @@ I couldn't open TrackNote.7z. This environment has no 7-Zip tools, and I can't i
 If you can re-upload the archive as a .zip, or just the file that holds your user stories (a .docx, .md, .xlsx or whatever it is), I'll add the content there and match the existing formatting.
 
 I also want to check what you meant by "add 6 and 7". Your message has one user story, number 6 ("easily find and use plugins"), with a table of seven tasks, where tasks 6 and 7 are "Validate downloaded plugin integrity" and "Automatically import any downloaded plugins". Did you mean the whole of story 6 including all seven tasks, or only tasks 6 and 7, added to a story that already exists in your file? If there's also a separate story 7 you haven't pasted yet, send it along.
+
 #### Prompt: implement #6 and 7 of story 6. if the codes not there then make it so the needed things can just be inserted in
 Quick update: I'm getting the UI files to syntax-check on this machine so I can verify my edits to them, then I'll write the integrity and import code.
 
@@ -827,6 +884,7 @@ The zip has the 14 changed files at their repo paths, and the patch applies to y
 Files are in `/mnt/user-data/outputs`:
 - `story6-tasks6-7-files.zip`
 - `story6-tasks6-7.patch`
+
 ## Output commit 3a3ee4a
 #### Prompt:
 12. As a user, I would like to leave comments on a note
@@ -985,7 +1043,39 @@ The tar has all changed files with their project paths and includes the earlier 
 - **Server URLs:** The logout URL in `EndSession` is `""`, like the login and register URLs, so revocation does nothing yet.
 - **Login bypass:** `App::LogIn` still goes straight to the library when either field is empty. I left it because the empty login URL means real logins can't succeed yet, so removing it would lock you out of the app. Remove it once the server exists, or the login screen will not actually gate anything.
 - **No persistence:** The token is memory-only, so users log in again after every restart. Keeping them signed in would need OS keychain storage.
+
 ## Output commit 9dd6fd7
+#### Prompt: is there server code
+No, there's no real server in the project. The only server-side code is `src/auth/validation.go`, a Go file with these pieces:
+
+- `ValidEmail` and `ValidPassword`, which mirror the client-side checks.
+- A `main()` that tests them on sample inputs and prints Argon2id hashes. It doesn't listen on a port.
+
+`go.mod` has the `argon2id` library for password hashing. There are no HTTP handlers, no database, and no register, login or logout endpoints. `web-viewer/script.js` is a front-end script, not a server.
+
+That's why the three URLs in `Auth.cpp` (register, login, logout) are still empty strings. The client now expects these endpoints:
+
+- **`POST /register`:** takes form-encoded `username` and `password`. It returns 200 or 201 on success, or 400, 409 or 422 for problems.
+- **`POST /login`:** takes the same form fields. It returns 200 with `{"token":"<opaque id>"}`, or 401 or 403 for bad credentials.
+- **`POST /logout`:** takes an `Authorization: Bearer <token>` header and revokes that token.
+- **Any other authenticated route:** returns 401 when the token is invalid or expired.
+
+Do you want me to write a Go server for these endpoints? I'd use `net/http` with an SQLite database and `argon2id` hashing, per your `Storage.md` and `Session.md`. Registration would send the confirmation email through a stub. It would also need to run over HTTPS, since the client refuses plain HTTP.
+
+#### Prompt: look through the server code
+I looked through everything in the tar, and there is no server in it beyond `validation.go`.
+
+- **`src/auth/validation.go`:** this is the only server-side code. It has `ValidEmail` and `ValidPassword`, plus a `main()` that prints validation results for sample inputs, hashes some passwords with Argon2id and checks that they match. It has no HTTP handlers, routes, database, token generation or email sending. The only dependency is `argon2id`.
+- **`web-viewer/script.js`:** this is a 576-line browser viewer for note files (`Vector2` and similar). It makes no network calls.
+- **`prompts/*.md`:** these are earlier AI chat logs for the client auth code. They mention "the server" but contain no server code.
+- **`story6-connect.bundle`:** this is a git bundle of a `story6-connect` branch, and it's the one place server code could be hiding. I can't open it. It's an incremental bundle that needs two earlier commits (`596915e…` and `cb119a9…`) that aren't in the tar. It isn't in the project's git history either, because the tar has no `.git`.
+
+If the server lives on that branch, or in another repo, I can look at it two ways:
+- Run `git bundle create full.bundle --all` from your real repo and upload that.
+- Upload the server folder or repo as a tar.
+
+Otherwise, tell me if you want me to write the Go server from scratch.
+
 #### Prompt: not in server_auth?
 There is a `.git` folder in the tar (I'd skipped it earlier), and it has a `server_auth` branch. I'll look at that.
 
@@ -1019,6 +1109,7 @@ In the current state, registration and login would both fail. Login would show "
 **Server changes for whoever owns it:** a logout route that deletes the session row, and 401 or 409 instead of 500 for bad credentials and duplicates.
 
 Want me to make the client changes? I'd also add the server's base URL (`https://tracknoteapp.com` is hard-coded there) as the single URL constant.
+
 #### Prompt: make the client changes
 I'll rewrite `Auth.cpp` around the server's real contract, then update the session, HTTP layer, header and tests to match.
 
@@ -1040,6 +1131,20 @@ The client now follows the `server_auth` branch's contract. I haven't run it aga
 Two things stay open. The empty-field bypass in `App::LogIn` is still there. The server also needs a logout route that deletes the session row, and 401 or 409 instead of 500 for bad credentials and duplicate accounts, which would give users clearer messages.
 
 The tar has all the changed client files, with the earlier login/register changes.
+
+#### Prompt: File upload
+The `Screen::Settings` error was my fault. My last tar included `App.hpp`, `App.cpp` and `CMakeLists.txt`, which I hadn't changed in that round. Extracting it over your merged project replaced your merged versions with older copies. Those copies lack everything `main` added, including `Screen::Settings`, the sharing code, the market code and the new CMake targets.
+
+Your merge commit already has the correct versions of those three files, so the fix is to restore them from it. In your repo, run:
+
+```
+git checkout HEAD -- src/ui/App.hpp src/ui/App.cpp CMakeLists.txt
+```
+
+Then extract `client-server-match-v2.tar`, which has only the eight files that changed. I tried this on your upload. `SessionTests` pass, and `App.cpp`, `LoginScreen.cpp`, `Sidebar.cpp` and `SettingsScreen.cpp` pass a syntax-only compile. I haven't built or run the full app.
+
+You also need to run `git add tests/SessionTests.cpp`. Your merge commit references that file in `CMakeLists.txt`, but the file isn't tracked. A fresh checkout or a teammate's pull would fail to configure.
+
 ## Output commit 4e004a8
 #### Prompt: add a regression test
 Which bug or behavior should the regression test cover? Nothing in what you sent says what broke, and there's no test setup in the project yet.
@@ -1073,4 +1178,3 @@ I added a **Log out** card to the Settings screen, between Password and Delete a
 - **Settings screen (`ui/SettingsScreen.cpp`):** The new card has a "Log out" button. It calls `app.LogOut()`, which already existed. That function clears the session and returns to the login screen.
 - **App cleanup (`ui/App.cpp`):** `LogOut()` now also wipes the typed password fields and resets the account settings state. This stops the next person who signs in from seeing the previous user's name, email or half-typed passwords. It uses the existing `Wipe` helper, and I added its include.
 - **Server session:** The server has no logout route yet, so the session id stays valid there until it expires after 2 hours without use. That limit is already noted in `EndSession`. Once the server has a route, the revoke call goes in `EndSession`.
-
